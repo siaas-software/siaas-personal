@@ -140,6 +140,30 @@ try {
         assert.equal(assistant.model_id,null);
         assert.deepEqual(await api('/api/assistants/'+assistant.id+'/media'),[]);
       }
+      if(slug==='business-launch-plan'){
+        const analyst=assistants.find(a=>a.name==='Financial Scenario Analyst');
+        assert(analyst);
+        const title='financial-scenarios.csv';
+        const bytes=await readFile(join(process.env.SIAAS_TEST_RC7_TEMPLATES,'examples','business-launch-plan',title));
+        const doc=await api('/api/documents','POST',{assistant_id:analyst.id,title,kind:'csv',byte_size:bytes.length});
+        assert((await fetch(origin+'/api/local/files/'+doc.id,{method:'PUT',headers,body:bytes})).ok);
+        await api('/api/documents/'+doc.id+'/process','POST');
+        const [dataset]=(await api('/api/local/structured?assistant='+analyst.id)).datasets;
+        await api('/api/local/structured','POST',{assistantId:analyst.id,action:'mapping',id:dataset.id,value:{...dataset.mapping,confirmed:true}});
+        const derived=(as,operator,left,right)=>({op:'derive',as,operator,left:{column:left},right:{column:right}});
+        const value={stages:[{id:'forecast',datasetId:dataset.id,steps:[
+          derived('revenue','multiply','c3','c4'),derived('variable','multiply','c3','c5'),
+          derived('margin','subtract','revenue','variable'),derived('operating','subtract','margin','c6'),
+          derived('net','subtract','operating','c7'),
+          {op:'group',by:['c2'],aggregates:[{as:'net_eur',fn:'sum',column:'net'},{as:'sales_eur',fn:'sum',column:'revenue'}]}
+        ]}],output:'forecast'};
+        const result=await api('/api/local/structured','POST',{assistantId:analyst.id,action:'query',value});
+        assert.deepEqual(result.rows.map(r=>[r.c2,r.sales_eur,r.net_eur]).sort(),[['base','4500','-300'],['stress','2875','-1275']]);
+        assert(result.evidence.length);
+        const peer=assistants.find(a=>a.id!==analyst.id);
+        assert.equal((await api('/api/local/structured?assistant='+peer.id)).datasets.length,0);
+        console.log('PASS Business Launch fixture via desktop financial analyst: base EUR -300, stress EUR -1275 with source evidence.');
+      }
       console.log('PASS official draft template import/export, assistant isolation and inactive capabilities: '+slug);
     }
   }

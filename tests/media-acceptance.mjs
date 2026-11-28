@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 export async function checkMedia({
@@ -13,6 +15,8 @@ export async function checkMedia({
   db,
   until,
 }) {
+  const { checkMediaWorkerExit } = await import("./media-worker-lifecycle.mjs");
+  await checkMediaWorkerExit();
   const media = "/api/assistants/" + assistant.id + "/media";
   const strangerMedia = "/api/assistants/" + stranger.id + "/media";
   const approvals = "/api/projects/" + project.id + "/approvals";
@@ -197,6 +201,123 @@ export async function checkMedia({
     height: 64,
     frames: 24,
   });
+  async function importStudio(slug, reviewer) {
+    const bundle = JSON.parse(
+      await readFile(
+        join(process.env.SIAAS_TEST_RC7_TEMPLATES, "templates", slug + ".json"),
+        "utf8",
+      ),
+    );
+    const destination = await api("/api/projects", "POST", { name: slug }, 201);
+    await api(
+      "/api/project/import?project=" + destination.id,
+      "POST",
+      bundle,
+      201,
+    );
+    const workspace = await api("/api/workspace");
+    const studio = workspace.projects.find((p) => p.id === destination.id);
+    const actor = workspace.assistants.find(
+      (a) => a.project_id === studio.id && a.name === reviewer,
+    );
+    assert(actor);
+    assert.equal(actor.model_id, null);
+    assert.equal(studio.orchestration.enabled, false);
+    return {
+      studio,
+      actor,
+      approvals: "/api/projects/" + studio.id + "/approvals",
+    };
+  }
+  if (process.env.SIAAS_TEST_RC7_TEMPLATES) {
+    const video = await importStudio(
+      "ai-video-studio",
+      "Video Render & QA Reviewer",
+    );
+    const ids = [];
+    for (const png of [red, blue])
+      ids.push(
+        (
+          await api(
+            "/api/assistants/" + video.actor.id + "/media",
+            "POST",
+            { png },
+            201,
+          )
+        ).id,
+      );
+    await api("/api/projects/" + video.studio.id, "PATCH", {
+      name: video.studio.name,
+      orchestration: {
+        ...video.studio.orchestration,
+        enabled: true,
+        assistant_ids: [video.actor.id],
+      },
+    });
+    const route = "/api/projects/" + video.studio.id + "/runs";
+    const run = await api(
+      route,
+      "POST",
+      {
+        question:
+          "/media " +
+          JSON.stringify({
+            kind: "photos-to-video",
+            inputs: ids,
+            width: 64,
+            height: 64,
+          }),
+        action_id: "builtin:media",
+      },
+      202,
+    );
+    const permit = await until(
+      async () => (await api(video.approvals)).pending[0],
+    );
+    await api(video.approvals, "POST", { id: permit.id, outcome: "approved" });
+    const finished = await until(async () =>
+      (await api(route)).find((r) => r.id === run.id && r.status !== "running"),
+    );
+    assert.equal(finished.status, "complete");
+    assert.equal(finished.steps[0].assistant_id, video.actor.id);
+    const url = finished.steps[0].text.match(/\((\/api\/[^)]+)\)/)[1];
+    const bytes = Buffer.from(
+      await (await fetch(origin + url, { headers })).arrayBuffer(),
+    );
+    const probe = JSON.parse(
+      execFileSync(
+        "/usr/bin/ffprobe",
+        [
+          "-v",
+          "error",
+          "-count_frames",
+          "-show_streams",
+          "-of",
+          "json",
+          "pipe:0",
+        ],
+        { input: bytes },
+      ),
+    ).streams[0];
+    assert.equal(probe.codec_name, "h264");
+    assert.equal(Number(probe.nb_read_frames), 24);
+    const blocked = await api(
+      route,
+      "POST",
+      { question: '/media {"kind":"generate-video"}' },
+      202,
+    );
+    const stopped = await until(async () =>
+      (await api(route)).find(
+        (r) => r.id === blocked.id && r.status !== "running",
+      ),
+    );
+    assert.equal(stopped.status, "error");
+    assert.match(JSON.stringify(stopped), /verified backend/);
+    console.log(
+      "PASS imported AI Video Studio real photo assembly and explicit unsupported generative-video outcome.",
+    );
+  }
   if (process.argv.includes("--generate-image")) {
     for (const [component, path] of [
       ["backend", process.env.SIAAS_TEST_SD_ZIP],
@@ -211,8 +332,12 @@ export async function checkMedia({
       threads: 2,
     });
     const prompt = "A red ceramic cup on a white table";
+    const studio = process.env.SIAAS_TEST_RC7_TEMPLATES
+      ? await importStudio("ai-image-studio", "Image Generation Reviewer")
+      : null;
+    const generationApprovals = studio?.approvals ?? approvals;
     const generation = direct(
-      assistant,
+      studio?.actor ?? assistant,
       "/media " +
         JSON.stringify({
           kind: "generate-image",
@@ -221,9 +346,14 @@ export async function checkMedia({
           seed: 41,
         }),
     );
-    const request = await until(async () => (await api(approvals)).pending[0]);
+    const request = await until(
+      async () => (await api(generationApprovals)).pending[0],
+    );
     assert.equal(request.operation, "media_generate");
-    await api(approvals, "POST", { id: request.id, outcome: "approved" });
+    await api(generationApprovals, "POST", {
+      id: request.id,
+      outcome: "approved",
+    });
     const result = await generation;
     assert.equal(result.status, "complete", result.content);
     const url = result.content.match(/\((\/api\/[^)]+)\)/)[1];
