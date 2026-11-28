@@ -73,7 +73,14 @@ export async function runNativeOperation<T>(
       projectPermissions: project.permissions,
     });
   }
-  const decision = policy();
+  const revision = () =>
+    db.sql
+      .prepare("SELECT revision FROM approval_revisions WHERE project_id=?")
+      .get(scope.projectId)?.revision ?? 0;
+  const { decision, originalRevision } = db.transaction(() => ({
+    decision: policy(),
+    originalRevision: revision(),
+  }));
   const store = new ExecutionEventStore(db);
   const audit = (kind: ExecutionEventKind) =>
     store.append({
@@ -96,11 +103,6 @@ export async function runNativeOperation<T>(
   });
   if (decision.decision === "deny")
     throw new ActionError(403, "Tool operation denied.");
-  const revision = () =>
-    db.sql
-      .prepare("SELECT revision FROM approval_revisions WHERE project_id=?")
-      .get(scope.projectId)?.revision ?? 0;
-  const originalRevision = revision();
   const snapshot = JSON.stringify(parameters);
   function revalidate() {
     signal.throwIfAborted();

@@ -2,6 +2,8 @@
 
 Only the Linux x86-64 SDXS CPU image profile and the Linux FFmpeg worker have executable application evidence. The image worker has a 4.5 GiB address-space ceiling, 100 CPU seconds and a 90-second deadline. Deterministic processing has a 1.5 GiB ceiling, 40 CPU seconds and a 30-second deadline. Both use the existing managed worker. Video generation remains a required open gate. This revision rejects it before inference. Enabling generation in Settings selects the CPU image profile.
 
+In a real approved AI Image Studio run on the Work Linux host, SDXS Q8_0 produced a decoded 256×256 PNG using seed 41, one step and two threads. Sampling the sd-cli process status every 50 ms observed VmPeak of 1,220,100 KiB and VmHWM of 834,892 KiB. These measurements cover this job only.
+
 ## Identify the host before acquiring models
 
 On Windows 11, use PowerShell in the native desktop session. These commands only inspect the host. The expected maintainer configuration is an i7-1355U, Intel Iris Xe and approximately 32 GB installed RAM. Record actual results alongside the tested Git SHA.

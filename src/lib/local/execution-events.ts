@@ -113,8 +113,6 @@ export class ExecutionEventStore {
   }
 
   append(input: ExecutionEventInput): ExecutionEventRecord {
-    this.project(input.projectId);
-    if (input.assistantId) this.assistant(input.projectId, input.assistantId);
     requiredId(input.sessionId, "sessionId");
     requiredId(input.traceId, "traceId");
     if (input.parentTraceId) requiredId(input.parentTraceId, "parentTraceId");
@@ -122,6 +120,8 @@ export class ExecutionEventStore {
       throw new Error("Unknown execution event kind.");
     const details = validatedDetails(input.details);
     return this.db.transaction(() => {
+      this.project(input.projectId);
+      if (input.assistantId) this.assistant(input.projectId, input.assistantId);
       const previous = this.db.sql.prepare(
         "SELECT project_id FROM execution_events WHERE session_id = ? LIMIT 1"
       ).get(input.sessionId) as { project_id: string } | undefined;

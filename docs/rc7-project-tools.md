@@ -44,3 +44,5 @@ The separately enabled CPU image generator accepts one locally installed Linux x
 In Impostazioni → Media Engine abilita l’elaborazione CPU, scegli l’assistente e carica i PNG. Seleziona l’operazione e incolla il comando nella chat dell’assistente. Puoi ridimensionare, affiancare o sovrapporre immagini, creare un video dalle foto, applicare una dissolvenza, unire o ricodificare video prodotti dall’app e ispezionare il risultato. Il Gateway mostra i parametri da approvare. I file sono scaricabili dalla sezione dello stesso assistente.
 
 Per generare un’immagine su Linux x86-64, apri la sezione stable-diffusion.cpp, scarica i due componenti dalle fonti indicate, verifica e installa i file locali e abilita la generazione CPU. Il modello produce PNG quadrati da 256 o 512 pixel. Per i video, la combinazione generativa modello e hardware richiede ancora una prova reale.
+
+[Native hardware qualification and outstanding generative video acceptance](rc7-native-media.md)
