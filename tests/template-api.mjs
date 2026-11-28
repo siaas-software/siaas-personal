@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 const ollama = createServer((req, res) => {
@@ -122,6 +122,27 @@ try {
   assert.equal((await request('/api/templates', 'POST', {
     format: 'siaas-project-v1', project: { name: 'Bad key', palette: 'unknown', assistants: [] },
   })).status, 400);
+  if (process.env.SIAAS_TEST_RC7_TEMPLATES) {
+    for (const [slug, count] of [['business-launch-plan',5],['ai-image-studio',2],['ai-video-studio',2]]) {
+      const bundle=JSON.parse(await readFile(join(process.env.SIAAS_TEST_RC7_TEMPLATES,'templates',slug+'.json'),'utf8'));
+      const destination=await api('/api/projects','POST',{name:slug});
+      await api('/api/project/import?project='+destination.id,'POST',bundle);
+      const portable=await api('/api/project/export?project='+destination.id);
+      assert.equal(portable.project.assistants.length,count);
+      assert.deepEqual(portable.project.assistants,bundle.project.assistants);
+      assert.deepEqual(portable.project.orchestration,bundle.project.orchestration);
+      assert.equal(portable.project.orchestration.enabled,false);
+      assert.equal(portable.project.orchestration.share_results,false);
+      assert.equal(portable.project.requested_tools,undefined);
+      assert.deepEqual((await api('/api/projects/'+destination.id+'/mcp')).servers,[]);
+      const assistants=(await api('/api/workspace')).assistants.filter(a=>a.project_id===destination.id);
+      for(const assistant of assistants){
+        assert.equal(assistant.model_id,null);
+        assert.deepEqual(await api('/api/assistants/'+assistant.id+'/media'),[]);
+      }
+      console.log('PASS official draft template import/export, assistant isolation and inactive capabilities: '+slug);
+    }
+  }
   console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 8 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
 } finally {
   server.kill('SIGKILL'); await new Promise(r => server.once('exit', r));

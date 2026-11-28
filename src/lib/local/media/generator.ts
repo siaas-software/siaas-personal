@@ -1,3 +1,5 @@
+import { claimMediaStaging, guardedWorker, workerArgs } from "./worker";
+import type { LocalDatabase } from "../database";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import {
@@ -5,7 +7,6 @@ import {
   statfs,
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
   realpath,
   rm,
@@ -82,12 +83,13 @@ async function requireSpace(dir: string, bytes: number) {
     throw new Error("Insufficient media staging space.");
 }
 export async function installComponent(
-  profile: string,
+  db: LocalDatabase,
   input: z.infer<typeof componentForm>,
   signal: AbortSignal,
 ) {
   if (process.platform !== "linux" || process.arch !== "x64")
     throw new Error("Unsupported CPU build.");
+  const profile = db.directory;
   const path = input.path;
   if (!isAbsolute(path) || (await realpath(path)) !== path)
     throw new Error("Select a local regular file.");
@@ -102,7 +104,7 @@ export async function installComponent(
   let temp: string | undefined;
   try {
     await requireSpace(root, file.size);
-    temp = await mkdtemp(join(root, "install-"));
+    temp = claimMediaStaging(db);
     const staged = join(temp, "verified");
     await hashCopy(path, staged, input.component, signal);
     await rename(staged, location(profile, input.component));
@@ -160,39 +162,38 @@ export async function generateCpu(
   revalidate();
   try {
     await promisify(execFile)(
-      "/usr/bin/prlimit",
-      [
-        "--as=4831838208",
-        "--cpu=100",
-        "--fsize=8388608",
-        "--",
+      guardedWorker,
+      workerArgs(
         join(dir, "sd-cli"),
-        "-m",
-        model,
-        "--prompt-file",
-        "prompt.txt",
-        "--steps",
-        "1",
-        "--cfg-scale",
-        "1",
-        "--backend",
-        "cpu",
-        "--params-backend",
-        "cpu",
-        "--auto-fit",
-        "off",
-        "--disable-image-metadata",
-        "-t",
-        String(threads),
-        "-W",
-        String(width),
-        "-H",
-        String(width),
-        "--seed",
-        String(seed),
-        "-o",
-        "result.png",
-      ],
+        [
+          "-m",
+          model,
+          "--prompt-file",
+          "prompt.txt",
+          "--steps",
+          "1",
+          "--cfg-scale",
+          "1",
+          "--backend",
+          "cpu",
+          "--params-backend",
+          "cpu",
+          "--auto-fit",
+          "off",
+          "--disable-image-metadata",
+          "-t",
+          String(threads),
+          "-W",
+          String(width),
+          "-H",
+          String(width),
+          "--seed",
+          String(seed),
+          "-o",
+          "result.png",
+        ],
+        true,
+      ),
       {
         cwd: dir,
         env: { LANG: "C", NODE_ENV: "production", HOME: dir },

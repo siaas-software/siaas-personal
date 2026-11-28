@@ -1,8 +1,9 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { generateCpu } from "./generator";
 import { promisify } from "node:util";
-import { tmpdir } from "node:os";
+import { claimMediaStaging, guardedWorker, workerArgs } from "./worker";
+import type { LocalDatabase } from "../database";
 import { join } from "node:path";
 import {
   ffmpegPlan,
@@ -53,11 +54,8 @@ export function checkPng(data: Buffer) {
   }
   throw new Error("Unsupported PNG structure.");
 }
-const jobs = ((
-  process as NodeJS.Process & { siaasMediaJobs?: Set<string> }
-).siaasMediaJobs ??= new Set<string>());
 export async function processFrames(
-  profile: string,
+  db: LocalDatabase,
   job: MediaRequest,
   videoInput: boolean,
   inputs: Buffer[],
@@ -70,16 +68,15 @@ export async function processFrames(
     !Number.isInteger(threads) ||
     threads < 1 ||
     threads > 4 ||
-    inputs.length !== job.inputs.length ||
-    jobs.has(profile)
+    inputs.length !== job.inputs.length
   )
     throw new Error("Media worker unavailable.");
   if (!videoInput) inputs.forEach(checkPng);
   signal.throwIfAborted();
-  jobs.add(profile);
+  const profile = db.directory;
   let directory: string | undefined;
   try {
-    directory = await mkdtemp(join(tmpdir(), "siaas-frames-"));
+    directory = claimMediaStaging(db);
     for (let i = 0; i < inputs.length; i++)
       await writeFile(
         join(directory, `frame-${i}.${videoInput ? "mp4" : "png"}`),
@@ -139,7 +136,7 @@ export async function processFrames(
     const { args, video, file, frames } = ffmpegPlan(job, threads, durations);
     revalidate();
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn("/usr/bin/ffmpeg", args, {
+      const proc = spawn(guardedWorker, workerArgs("/usr/bin/ffmpeg", args), {
         cwd: directory,
         env: { LANG: "C", NODE_ENV: "production" },
         stdio: "ignore",
@@ -177,18 +174,14 @@ export async function processFrames(
       mime: video ? "video/mp4" : "image/png",
     };
   } finally {
-    try {
-      if (directory) await rm(directory, { recursive: true, force: true });
-    } finally {
-      jobs.delete(profile);
-    }
+    if (directory) await rm(directory, { recursive: true, force: true });
   }
 }
 
 async function inspectFile(path: string, video: boolean, signal: AbortSignal) {
   const { stdout } = await promisify(execFile)(
-    "/usr/bin/ffprobe",
-    [
+    guardedWorker,
+    workerArgs("/usr/bin/ffprobe", [
       "-v",
       "error",
       "-protocol_whitelist",
@@ -200,7 +193,7 @@ async function inspectFile(path: string, video: boolean, signal: AbortSignal) {
       "-of",
       "json",
       path,
-    ],
+    ]),
     {
       signal,
       killSignal: "SIGKILL",

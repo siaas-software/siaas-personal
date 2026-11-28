@@ -252,7 +252,7 @@ try {
   assert.equal(generated.status, 200, JSON.stringify(generated));
   assert.equal(
     (await api("/api/actions")).body.length,
-    5,
+    builtins.length,
     "preview/cancellation creates no Action",
   );
   assert.equal(

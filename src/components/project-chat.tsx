@@ -397,7 +397,7 @@ export function ProjectChat({
                           · {step.status}
                         </p>
                         <div className="message-text">
-                          <ChatMarkdown content={step.text} />
+                          <ChatMarkdown content={step.text} mediaAssistant={step.execution_path==="media" || step.execution_path==="native-action"?step.assistant_id:undefined}/>
                         </div>
                         {!!step.sources?.length && (
                           <details className="sources">

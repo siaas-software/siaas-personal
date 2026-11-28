@@ -86,7 +86,11 @@ export async function executeMedia(
   raw: unknown,
   signal: AbortSignal,
 ) {
-  const job = mediaRequest.parse(raw),
+  if(raw && typeof raw==="object" && "kind" in raw && raw.kind==="generate-video")
+    throw new ActionError(409,"Generative video requires a verified backend, model and hardware profile. / La generazione video richiede un profilo backend, modello e hardware verificato.");
+  const parsed=mediaRequest.safeParse(raw);
+  if(!parsed.success) throw new ActionError(400,"Invalid media request. Review the operation, files and dimensions. / Richiesta media non valida. Controlla operazione, file e dimensioni.");
+  const job = parsed.data,
     config = settings(db);
   const p = owner(db, a);
   if (p !== trace.projectId || !config.enabled)
@@ -145,7 +149,7 @@ export async function executeMedia(
         "SELECT bytes FROM media_files WHERE id=? AND project_id=? AND assistant_id=?",
       );
       const result = await processFrames(
-        db.directory,
+        db,
         job,
         mime === "video/mp4",
         job.inputs.map((id) =>

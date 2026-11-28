@@ -10,6 +10,7 @@ export async function checkMedia({
   project,
   direct,
   complete,
+  db,
   until,
 }) {
   const media = "/api/assistants/" + assistant.id + "/media";
@@ -63,6 +64,44 @@ export async function checkMedia({
     const output = await fetch(origin + url, { headers });
     assert.equal(output.status, 200);
     const data = Buffer.from(await output.arrayBuffer());
+    if (kind === "resize" && process.argv.includes("--media-download-ui")) {
+      const { chromium } = await import("playwright");
+      const browser = await chromium.launch({
+        headless: true,
+        executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
+      });
+      try {
+        const page = await browser.newPage({
+          extraHTTPHeaders: headers,
+          acceptDownloads: true,
+        });
+        const conversation = db.get("messages", result.id).conversation_id;
+        await page.goto(
+          origin +
+            "/?project=" +
+            project.id +
+            "&assistant=" +
+            assistant.id +
+            "&conversation=" +
+            conversation,
+        );
+        const link = page.getByRole("button", {
+          name: "Download / Scarica",
+          exact: true,
+        });
+        const downloaded = page.waitForEvent("download");
+        await link.click();
+        const stream = await (await downloaded).createReadStream();
+        const parts = [];
+        for await (const part of stream) parts.push(part);
+        assert(Buffer.concat(parts).equals(data));
+        console.log(
+          "PASS scoped chat download in Chromium, bytes match inspected PNG.",
+        );
+      } finally {
+        await browser.close();
+      }
+    }
     const inspected = JSON.parse(
       execFileSync(
         "/usr/bin/ffprobe",

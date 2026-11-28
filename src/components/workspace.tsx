@@ -2453,7 +2453,7 @@ function Chat({
                 <div className="message-text">
                   {m.content ? (
                     m.role === "assistant" ? (
-                      <ChatMarkdown content={m.content} />
+                      <ChatMarkdown content={m.content} mediaAssistant={m.execution_path==="media" || (m.execution_path==="native-action" && m.action_id==="builtin:media")?assistant.id:undefined}/>
                     ) : (
                       shortcutDisplayPrompt(m.content)
                     )

@@ -167,7 +167,7 @@ try {
     .getByRole("region", { name: "Markdown preview" })
     .getByText(/UI_REVISION_1/)
     .waitFor();
-  assert.equal(await page.locator(".actions-group article").count(), 5);
+  assert.equal(await page.locator(".actions-group article").count(), 6);
   await page
     .getByRole("button", { name: "Confirm and save Action", exact: true })
     .click();
@@ -237,7 +237,7 @@ try {
     "Data table",
   );
   assert.equal(await shortcuts.locator("hr").count(), 1);
-  assert.equal(await shortcuts.locator("button svg.lucide-zap").count(), 6);
+  assert.equal(await shortcuts.locator("button svg.lucide-zap").count(), 7);
   await shortcuts
     .getByRole("button", { name: "Data table", exact: true })
     .click();

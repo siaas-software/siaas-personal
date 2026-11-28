@@ -158,6 +158,7 @@ export function MediaSettings({
               ))}
             </select>
           </label>
+          <p>{t("Video generation is unavailable on this profile. Photo assembly and video editing use FFmpeg.","Generazione video non disponibile per questo profilo. Il montaggio delle foto e la modifica dei video usano FFmpeg.")}</p>
           {config.components.platform && (
             <details>
               <summary>stable-diffusion.cpp · SDXS CPU</summary>

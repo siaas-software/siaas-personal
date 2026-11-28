@@ -265,6 +265,20 @@ try {
         await page.reload();
         console.log("PASS MCP desktop settings create, list and remove through Chromium.");
       }
+      if(process.argv.includes("--media-ui")){
+        await page.getByRole("button",{name:"Settings",exact:true}).click();
+        const toggle=page.getByLabel("Enable local CPU processing",{exact:true});
+        await toggle.click();
+        await until(async()=>(await api("/api/local/media")).enabled);
+        await page.getByLabel("Assistant files").selectOption(assistants[0].id);
+        await page.getByText("stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
+        assert(await page.getByLabel("Enable CPU image generation").isDisabled());
+        await until(async()=>await toggle.isChecked());
+        await toggle.click();
+        await until(async()=>!(await api("/api/local/media")).enabled);
+        await page.goto(origin+"/?project="+project.id);
+        console.log("PASS desktop Media Engine settings and separate generation opt-in.");
+      }
       const panel = page.getByRole("region", {
         name: "Project chat",
         exact: true,
@@ -549,7 +563,7 @@ try {
   if(process.argv.includes("--media")){
     const {checkMedia}=await import("./media-acceptance.mjs");
     configure([assistants[0].id]);
-    await checkMedia({api,origin,headers,project,assistant:assistants[0],stranger,direct,complete,until});
+    await checkMedia({api,origin,headers,db,project,assistant:assistants[0],stranger,direct,complete,until});
     configure();
   }
   if(process.argv.includes("--mcp")){

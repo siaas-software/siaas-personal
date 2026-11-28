@@ -1,3 +1,4 @@
+import {cleanMediaStaging} from "./media/worker";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
 import { researchSettingsSchema } from "../research";
@@ -219,6 +220,7 @@ export class LocalDatabase {
       WHEN OLD.project_id <> NEW.project_id BEGIN DELETE FROM media_files WHERE assistant_id=NEW.id; END;
       PRAGMA user_version=9;
     `));
+    cleanMediaStaging(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,

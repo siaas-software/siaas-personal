@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   try {
     const { db } = await localWorkspace(req);
     const ffmpeg = await Promise.all(
-      ["/usr/bin/ffmpeg", "/usr/bin/ffprobe"].map((p) =>
+      ["/usr/bin/ffmpeg", "/usr/bin/ffprobe","/usr/bin/prlimit","/usr/bin/setpriv"].map((p) =>
         access(p, constants.X_OK),
       ),
     ).then(
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   try {
     const { db } = await localWorkspace(req);
     await installComponent(
-      db.directory,
+      db,
       componentForm.parse(await jsonBody(req, 8192)),
       AbortSignal.any([req.signal, AbortSignal.timeout(120000)]),
     );
