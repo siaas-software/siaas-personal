@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { LocalDatabase } from "../src/lib/local/database";
-import { claimMediaStaging } from "../src/lib/local/media/worker";
+import { claimMediaStaging, workerArgs, mediaProfiles } from "../src/lib/local/media/worker";
 import { mediaDownload } from "../src/lib/media-download";
 
 test(
@@ -61,4 +61,13 @@ test("only a native result for the selected assistant can render its download", 
     assert.equal(mediaDownload(text, a), undefined);
   assert.equal(mediaDownload(result), undefined);
   assert.equal(mediaDownload(result, randomUUID()), undefined);
+});
+
+test("worker limits stay specific to the verified operation", () => {
+  const image = workerArgs("sdxsCpu", "sd-cli", []);
+  const processing = workerArgs("ffmpeg", "ffmpeg", []);
+  assert.ok(image.includes("--as=4831838208") && image.includes("--cpu=100"));
+  assert.ok(processing.includes("--as=1610612736") && processing.includes("--cpu=40"));
+  assert.equal(mediaProfiles.sdxsCpu.wallMs, 90000);
+  assert.equal(mediaProfiles.ffmpeg.wallMs, 30000);
 });

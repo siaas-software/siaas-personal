@@ -164,6 +164,7 @@ export async function generateCpu(
     await promisify(execFile)(
       guardedWorker,
       workerArgs(
+        "sdxsCpu",
         join(dir, "sd-cli"),
         [
           "-m",
@@ -192,7 +193,6 @@ export async function generateCpu(
           "-o",
           "result.png",
         ],
-        true,
       ),
       {
         cwd: dir,

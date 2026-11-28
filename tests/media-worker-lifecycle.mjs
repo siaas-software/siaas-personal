@@ -11,7 +11,7 @@ export async function checkMediaWorkerExit() {
     'const {spawn}=require("node:child_process");const child=spawn(process.argv[1],process.argv.slice(2),{stdio:"ignore"});process.send(child.pid);';
   const parent = spawn(
     process.execPath,
-    ["-e", code, guardedWorker, ...workerArgs("/usr/bin/sleep", ["20"])],
+    ["-e", code, guardedWorker, ...workerArgs("ffmpeg", "/usr/bin/sleep", ["20"])],
     { stdio: ["ignore", "ignore", "ignore", "ipc"] },
   );
   const controller = AbortSignal.timeout(5000);

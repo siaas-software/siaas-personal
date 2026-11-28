@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { generateCpu } from "./generator";
 import { promisify } from "node:util";
-import { claimMediaStaging, guardedWorker, workerArgs } from "./worker";
+import { claimMediaStaging, guardedWorker, mediaProfiles, workerArgs } from "./worker";
 import type { LocalDatabase } from "../database";
 import { join } from "node:path";
 import {
@@ -88,7 +88,7 @@ export async function processFrames(
       );
     const deadline = AbortSignal.any([
       signal,
-      AbortSignal.timeout(job.kind === "generate-image" ? 90000 : 30000),
+      AbortSignal.timeout(mediaProfiles[job.kind === "generate-image" ? "sdxsCpu" : "ffmpeg"].wallMs),
     ]);
     if (job.kind === "generate-image") {
       const bytes = await generateCpu(
@@ -136,7 +136,7 @@ export async function processFrames(
     const { args, video, file, frames } = ffmpegPlan(job, threads, durations);
     revalidate();
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(guardedWorker, workerArgs("/usr/bin/ffmpeg", args), {
+      const proc = spawn(guardedWorker, workerArgs("ffmpeg", "/usr/bin/ffmpeg", args), {
         cwd: directory,
         env: { LANG: "C", NODE_ENV: "production" },
         stdio: "ignore",
@@ -181,7 +181,7 @@ export async function processFrames(
 async function inspectFile(path: string, video: boolean, signal: AbortSignal) {
   const { stdout } = await promisify(execFile)(
     guardedWorker,
-    workerArgs("/usr/bin/ffprobe", [
+    workerArgs("ffmpeg", "/usr/bin/ffprobe", [
       "-v",
       "error",
       "-protocol_whitelist",

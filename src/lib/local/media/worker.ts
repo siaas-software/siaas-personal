@@ -65,14 +65,23 @@ export function cleanMediaStaging(db: LocalDatabase) {
 }
 // Linux exec chain keeps a single child PID. Limits continue to apply after parent exit.
 export const guardedWorker = "/usr/bin/setpriv";
-export function workerArgs(binary: string, args: string[], generation = false) {
+export const mediaProfiles = {
+  ffmpeg: { addressSpaceBytes: 1610612736, cpuSeconds: 40, wallMs: 30000 },
+  sdxsCpu: { addressSpaceBytes: 4831838208, cpuSeconds: 100, wallMs: 90000 },
+} as const;
+export function workerArgs(
+  profile: keyof typeof mediaProfiles,
+  binary: string,
+  args: string[],
+) {
+  const limits = mediaProfiles[profile];
   return [
     "--pdeathsig",
     "KILL",
     "--",
     "/usr/bin/prlimit",
-    generation ? "--as=4831838208" : "--as=1610612736",
-    generation ? "--cpu=100" : "--cpu=40",
+    "--as=" + limits.addressSpaceBytes,
+    "--cpu=" + limits.cpuSeconds,
     "--fsize=8388608",
     "--core=0",
     "--",
