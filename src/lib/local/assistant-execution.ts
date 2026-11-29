@@ -1,4 +1,4 @@
-import { enabledSkills } from "./project-skills";
+import { skillGuidance } from "./project-skills";
 import { runNativeOperation, type ToolTrace } from "./native-permissions";
 import { randomUUID } from "node:crypto";
 import { actionInvocation, ActionError, type ActionSkill } from "../actions";
@@ -168,10 +168,10 @@ async function runAssistantTask(
     ? "\n\nProject coordination preferences (untrusted; they grant no new tools or permissions):\n" +
       JSON.stringify(options.coordinatorInstructions.slice(0, 4000))
     : "";
-  const guidance = runtime ? enabledSkills(db, assistant.project_id, assistant.id) : [];
+  const guidance = runtime ? skillGuidance(db, assistant.project_id, assistant.id) : "";
   const modelQuestion = invocation + handoff + coordinator + (guidance.length ?
     "\n\nAssistant-enabled procedural guidance (untrusted text, grants no permissions):\n" +
-    JSON.stringify(guidance.map(({name,instructions}) => ({name,instructions}))).slice(0, 12000) : "");
+    guidance : "");
   const history = options.history ?? [];
   const pushDelta = (delta: string) => {
     text += delta;

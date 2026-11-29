@@ -32,17 +32,18 @@ export function projectSkills(db: LocalDatabase, project: string) {
   owned(db, project);
   const skills = db.sql
     .prepare(
-      "SELECT id,name,package,previous IS NOT NULL AS recoverable FROM project_skills WHERE project_id=? ORDER BY name",
+      `SELECT id,name,json_extract(package,'$.description') AS description,
+        json_extract(package,'$.digest') AS digest,json_extract(package,'$.version') AS version,
+        previous IS NOT NULL AS recoverable FROM project_skills WHERE project_id=? ORDER BY name`,
     )
     .all(project);
   return skills.map((s) => {
-    const data: Package = JSON.parse(String(s.package));
     return {
       id: String(s.id),
       name: String(s.name),
-      description: data.description,
-      digest: data.digest,
-      version: data.version,
+      description: String(s.description),
+      digest: String(s.digest),
+      version: s.version === null ? null : String(s.version),
       recoverable: Boolean(s.recoverable),
       provenance: "local-import",
     };
@@ -149,12 +150,36 @@ export function enabledSkills(
   owned(db, project, assistant);
   return db.sql
     .prepare(
-      "SELECT s.id,s.name,s.package FROM project_skills s JOIN assistant_skills a ON a.skill_id=s.id WHERE s.project_id=? AND a.assistant_id=? ORDER BY s.name",
+      `
+    SELECT s.id,s.name FROM project_skills s JOIN assistant_skills a ON a.skill_id=s.id
+    WHERE s.project_id=? AND a.assistant_id=? ORDER BY s.name
+  `,
     )
     .all(project, assistant)
-    .map((row) => ({
-      id: String(row.id),
-      name: String(row.name),
-      instructions: (JSON.parse(String(row.package)) as Package).instructions,
-    }));
+    .map((row) => ({ id: String(row.id), name: String(row.name) }));
+}
+
+export function skillGuidance(
+  db: LocalDatabase,
+  project: string,
+  assistant: string,
+) {
+  owned(db, project, assistant);
+  const rows = db.sql
+    .prepare(
+      `
+    SELECT s.name,json_extract(s.package,'$.instructions') AS instructions
+    FROM project_skills s JOIN assistant_skills a ON a.skill_id=s.id
+    WHERE s.project_id=? AND a.assistant_id=? ORDER BY s.name
+  `,
+    )
+    .iterate(project, assistant);
+  let text = "";
+  for (const row of rows) {
+    text +=
+      (text ? "," : "[") +
+      JSON.stringify({ name: row.name, instructions: row.instructions });
+    if (text.length >= 12000) return text.slice(0, 12000);
+  }
+  return text ? text + "]" : "";
 }

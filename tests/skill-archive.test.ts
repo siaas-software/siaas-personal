@@ -57,3 +57,30 @@ test("portable tool requests require v3 and remain inert upon import", async () 
     assert.equal(db.sql.prepare("SELECT count(*) AS count FROM assistant_skills").get()?.count,0);
   } finally {db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test("Skill guidance retains the ordered prompt prefix and assistant scope", async () => {
+  const {LocalDatabase} = await import("../src/lib/local/database");
+  const {LOCAL_USER_ID} = await import("../src/lib/runtime");
+  const {skillGuidance, enabledSkills, installSkill, assignSkill} = await import("../src/lib/local/project-skills");
+  const {mkdtempSync, rmSync} = await import("node:fs");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "rc7-skill-prefix-"));
+  const db = new LocalDatabase(dir);
+  try {
+    const project = db.put("projects",{tenant_id:LOCAL_USER_ID,name:"Capacity"});
+    const createAssistant = (name: string) => db.put("assistants",{tenant_id:LOCAL_USER_ID,project_id:project.id,name});
+    const assistant = createAssistant("Reader"), peer = createAssistant("Peer");
+    const data = await inspectSkillArchive(await pack());
+    const expected: {name:string; instructions:string}[] = [];
+    for (const slug of ["short","large"]) {
+      const item = {...data, slug, instructions: slug === "large" ? 'A"'.repeat(6500) : "Résumé"};
+      const id = installSkill(db, project.id, item, "keep");
+      assignSkill(db,project.id,assistant.id,id,item.digest,true);
+      expected.unshift({name:slug,instructions:item.instructions});
+      assert.equal(skillGuidance(db,project.id,assistant.id),JSON.stringify(expected).slice(0,12000));
+    }
+    assert.equal(skillGuidance(db,project.id,peer.id),"");
+    assert.deepEqual(enabledSkills(db,project.id,assistant.id).map(s=>s.name),["large","short"]);
+  } finally { db.close(); rmSync(dir,{recursive:true,force:true}); }
+});
