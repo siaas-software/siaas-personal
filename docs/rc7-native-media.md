@@ -71,3 +71,11 @@ Complete weights total 4,725,021,654 bytes. The publisher reports 8.479 GiB peak
 ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames:format=format_name,duration -of json result.mp4
 ffmpeg -v error -xerror -i result.mp4 -map 0:v:0 -f null -
 ~~~
+
+## Windows worker implementation requirements
+
+Use the existing Media Engine execution path and bind the selected adapter, profile revision, backend and component digests to the approved operation. Treat a driver, component or device change as requiring requalification. Keep the capability disabled until real model execution and artifact verification succeed on that combination.
+
+Create the backend suspended, assign it to a Windows Job Object and verify assignment before resuming. Configure the job with kill-on-close, a bounded process count, job memory and CPU time limits, and no child breakaway. The controlling process must retain the only job handle, without inheritance by children. If assignment or limit setup fails, terminate the suspended process. Enforce elapsed time separately. Exercise cancellation, timeout and controller termination on the native host and verify that every descendant exits before cleanup. [Windows Job Objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
+
+A Job Object's system-memory limit does not establish a GPU allocation limit. Identify the same physical adapter in Vulkan and the OS, record the driver and observe the current dedicated/shared budget throughout loading, sampling and decode. Require an enforceable resource envelope for the chosen backend and bounded input dimensions, frames and steps. A budget sample alone cannot qualify a profile. Stage only verified files in a private directory, reject reparse-point escapes, and publish only a decoded, validated artifact after checking the current project, assistant, approval and configuration. Exercise revocation during processing and verify cleanup without publication. [DXGI video memory budgeting](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info)
