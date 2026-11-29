@@ -64,7 +64,7 @@ export function decideApproval(
   return true;
 }
 
-export function waitForApproval(
+export async function waitForApproval(
   db: LocalDatabase,
   scope: ToolTrace,
   assistantId: string,

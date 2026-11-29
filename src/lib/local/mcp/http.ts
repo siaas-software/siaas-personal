@@ -31,7 +31,7 @@ export function remoteEndpoint(input: string, allowLoopback = false) {
 }
 
 /** Only this exact destination may receive the user's ephemeral bearer credential. */
-export function endpointFetch(endpoint: URL, bearer?: string) {
+export function endpointFetch(endpoint: URL, bearer?: string, authorizeToolWrite?: () => void) {
   return async (
     target: URL | string,
     init: RequestInit = {},
@@ -46,6 +46,9 @@ export function endpointFetch(endpoint: URL, bearer?: string) {
       (init.body != null && typeof init.body !== "string")
     )
       throw new Error("Unsupported MCP request.");
+    const toolCall = method === "POST" && typeof init.body === "string" &&
+      JSON.parse(init.body)?.method === "tools/call";
+    if (toolCall && !authorizeToolWrite) throw new Error("Missing MCP operation authorization.");
     const signal = AbortSignal.any([
       AbortSignal.timeout(12000),
       ...(init.signal ? [init.signal] : []),
@@ -130,7 +133,22 @@ export function endpointFetch(endpoint: URL, bearer?: string) {
       request.on("error", () =>
         reject(new Error("MCP connection unavailable.")),
       );
-      request.end(init.body ?? undefined);
+      if (toolCall) {
+        request.once("socket", (socket) => {
+          socket.once(local ? "connect" : "secureConnect", () => {
+            try {
+              signal.throwIfAborted();
+              authorizeToolWrite!();
+              request.end(init.body ?? undefined);
+            } catch (error) {
+              request.destroy();
+              reject(error);
+            }
+          });
+        });
+      } else {
+        request.end(init.body ?? undefined);
+      }
     });
   };
 }

@@ -16,6 +16,7 @@ export async function checkMcp({
 }) {
   const route = "/api/projects/" + project.id + "/mcp";
   let calls = 0;
+  let schemaChanged = false;
   const http = createServer(async (req, res) => {
     if (req.url !== "/mcp") {
       res.writeHead(404).end();
@@ -42,7 +43,7 @@ export async function checkMcp({
             name: "echo",
             inputSchema: {
               type: "object",
-              properties: { text: { type: "string" } },
+              properties: { text: { type: schemaChanged ? "integer" : "string" } },
               required: ["text"],
             },
           },
@@ -197,7 +198,13 @@ export async function checkMcp({
         .all(pending.traceId);
       assert(!JSON.stringify(events).includes("scoped"));
       const cancelled = direct(assistant, command);
-      await until(async () => (await api(approvalRoute)).pending[0]);
+      const lastApproval = await until(async () => (await api(approvalRoute)).pending[0]);
+      if (config.transport === "http") {
+        schemaChanged = true;
+        await api(approvalRoute, "POST", { id: lastApproval.id, outcome: "approved" });
+        assert.equal((await cancelled).status, "error");
+        assert.equal(calls, 1);
+      }
       await api(route, "POST", { op: "disconnect", id });
       assert.equal((await cancelled).status, "error");
       assert.equal(

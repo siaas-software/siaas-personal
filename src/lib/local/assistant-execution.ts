@@ -1,5 +1,5 @@
 import { enabledSkills } from "./project-skills";
-import type { ToolTrace } from "./native-permissions";
+import { runNativeOperation, type ToolTrace } from "./native-permissions";
 import { randomUUID } from "node:crypto";
 import { actionInvocation, ActionError, type ActionSkill } from "../actions";
 import type { Assistant, AgentArtifact, Source } from "../catalog";
@@ -210,15 +210,16 @@ async function runAssistantTask(
       emit({ type: "sources", sources });
       if (structured.result) {
         structuredAnalysis = structured.result;
-        artifacts = [
-          {
-            id: randomUUID(),
-            title: "Structured Data Analysis",
-            content: analysisMarkdown(structured.result),
-          },
-        ];
-        await options.saveArtifacts?.(artifacts);
-        emit({ type: "artifacts", artifacts });
+        const report = {
+          title: "Structured Data Analysis",
+          markdown: analysisMarkdown(structured.result),
+        };
+        await runNativeOperation(db, assistant.id, trace, signal, "create_report", report, async () => {
+          const next = [{ id: randomUUID(), title: report.title, content: report.markdown }];
+          await options.saveArtifacts?.(next);
+          artifacts = next;
+          emit({ type: "artifacts", artifacts });
+        });
       }
     } else {
       if (!runtime) throw new Error("Missing inference runtime.");

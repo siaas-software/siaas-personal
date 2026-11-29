@@ -73,3 +73,18 @@ test("fresh runtime opening the same profile cannot accept a prior runtime's pen
   await assert.rejects(f.result, /cancelled/);
   assert.equal(f.writes(), 0);
 });
+
+test("approval admission failure closes its trace without executing or retaining parameters", async t => {
+  const f = fixture(t);
+  const scope = { projectId: f.project.id, sessionId: randomUUID(), traceId: randomUUID() };
+  let writes = 0;
+  await assert.rejects(runNativeOperation(f.db, f.assistant.id, scope, f.controller.signal,
+    "create_report", { content: "sensitive".repeat(16001) }, () => ++writes), /exceeds local limits/);
+  assert.equal(writes, 0);
+  const events = f.db.sql.prepare("SELECT kind, details FROM execution_events WHERE trace_id=? ORDER BY sequence").all(scope.traceId);
+  assert.deepEqual(events.map(e => e.kind), ["tool.permission_checked", "approval.requested", "approval.invalidated"]);
+  assert(!JSON.stringify(events).includes("sensitive"));
+  assert.deepEqual(pendingApprovals(f.db, f.project.id).map(item => item.id), [f.pending.id]);
+  f.controller.abort();
+  await assert.rejects(f.result, /cancelled/);
+});

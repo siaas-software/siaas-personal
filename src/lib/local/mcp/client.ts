@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
@@ -14,7 +15,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { endpointFetch, remoteEndpoint } from "./http";
-import { normalizedTool, validateToolArguments, type McpTool } from "./tools";
+import { normalizedTool, toolDigest, validateToolArguments, type McpTool } from "./tools";
 
 export const serverConfig = z.discriminatedUnion("transport", [
   z
@@ -102,6 +103,7 @@ export async function connectMcp(
   bearer?: string,
 ) {
   signal.throwIfAborted();
+  const pendingWrite = new AsyncLocalStorage<() => void>();
   let directory: string | undefined;
   const client = new Client(
     { name: "siaas-personal", version: "1" },
@@ -141,7 +143,11 @@ export async function connectMcp(
     } else {
       const url = remoteEndpoint(config.endpoint, config.allowLoopback);
       remote = new StreamableHTTPClientTransport(url, {
-        fetch: endpointFetch(url, bearer),
+        fetch: endpointFetch(url, bearer, () => {
+          const authorize = pendingWrite.getStore();
+          if (!authorize) throw new Error("Missing MCP operation authorization.");
+          authorize();
+        }),
         requestInit: { redirect: "error" },
         reconnectionOptions: {
           maxRetries: 0,
@@ -161,43 +167,62 @@ export async function connectMcp(
     await client.connect(transport, { signal, timeout: 10000 });
     if (!client.getServerCapabilities()?.tools)
       throw new Error("MCP server has no tools.");
-    const registry = new Map<string, McpTool>();
-    let cursor: string | undefined;
-    const seen = new Set<string>();
-    do {
-      const list = await client.request(
-        { method: "tools/list", params: cursor ? { cursor } : {} },
-        page,
-        { signal, timeout: 8000 },
-      );
-      for (const raw of list.tools) {
-        const tool = normalizedTool(raw);
-        if (registry.has(tool.name.toLowerCase()) || registry.size >= 64)
-          throw new Error("Invalid MCP tool catalog.");
-        registry.set(tool.name.toLowerCase(), tool);
-      }
-      cursor = list.nextCursor;
-      if (cursor && (seen.has(cursor) || seen.size >= 8))
-        throw new Error("Invalid MCP pagination.");
-      if (cursor) seen.add(cursor);
-    } while (cursor);
+    async function discoverTools(signal: AbortSignal) {
+      const registry = new Map<string, McpTool>();
+      let cursor: string | undefined;
+      const seen = new Set<string>();
+      do {
+        const list = await client.request(
+          { method: "tools/list", params: cursor ? { cursor } : {} },
+          page,
+          { signal, timeout: 8000 },
+        );
+        for (const raw of list.tools) {
+          const tool = normalizedTool(raw);
+          if (registry.has(tool.name.toLowerCase()) || registry.size >= 64)
+            throw new Error("Invalid MCP tool catalog.");
+          registry.set(tool.name.toLowerCase(), tool);
+        }
+        cursor = list.nextCursor;
+        if (cursor && (seen.has(cursor) || seen.size >= 8))
+          throw new Error("Invalid MCP pagination.");
+        if (cursor) seen.add(cursor);
+      } while (cursor);
+      return registry;
+    }
+    const registry = await discoverTools(signal);
     return {
       tools: [...registry.values()],
       lost: lost.signal,
       close,
-      async call(name: string, args: unknown, signal: AbortSignal) {
+      async call(name: string, args: unknown, signal: AbortSignal, revalidate: () => void) {
         lost.signal.throwIfAborted();
         const tool = registry.get(name.toLowerCase());
         if (!tool || tool.name !== name)
           throw new Error("MCP tool unavailable.");
-        const reply = await client.request(
+        const current = (await discoverTools(signal)).get(name.toLowerCase());
+        if (!current || toolDigest(current) !== toolDigest(tool)) {
+          lost.abort();
+          throw new Error("MCP tool changed. Reconnect and review the assignment.");
+        }
+        let dispatched = false;
+        const authorizeWrite = () => {
+          signal.throwIfAborted();
+          lost.signal.throwIfAborted();
+          revalidate();
+          if (dispatched) throw new Error("MCP operation already dispatched.");
+          dispatched = true;
+        };
+        // Stdio sends synchronously. HTTP checks on its connected socket after DNS and TLS.
+        if (!remote) authorizeWrite();
+        const reply = await pendingWrite.run(authorizeWrite, () => client.request(
           {
             method: "tools/call",
             params: { name, arguments: validateToolArguments(tool, args) },
           },
           result,
           { signal, timeout: 15000 },
-        );
+        ));
         if (reply.isError) throw new Error("MCP tool reported failure.");
         const text = reply.content.map((c) => c.text).join("\n");
         if (Buffer.byteLength(text) > 24000)

@@ -281,7 +281,7 @@ export async function invokeMcp(
     },
     async (revalidate) => {
       try {
-        const output = await session.call(name, validated, scopedSignal);
+        const output = await session.call(name, validated, scopedSignal, revalidate);
         revalidate();
         return output;
       } catch {

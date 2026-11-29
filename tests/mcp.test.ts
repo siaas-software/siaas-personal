@@ -81,3 +81,37 @@ test("MCP transport rejects redirect, oversized body, unapproved local HTTP and 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("MCP checks current authorization on the connected socket before writing tool arguments", async () => {
+  let requests = 0;
+  const server = createServer((_req, res) => {
+    ++requests;
+    res.writeHead(204).end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address === "object");
+  const endpoint = remoteEndpoint("http://127.0.0.1:" + address.port, true);
+  let assigned = true;
+  let checks = 0;
+  const send = endpointFetch(endpoint, undefined, () => {
+    checks++;
+    if (!assigned) throw new Error("Assignment revoked.");
+  });
+  const init = { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call" }) };
+  try {
+    const pending = send(endpoint, init);
+    assigned = false;
+    await assert.rejects(pending, /revoked/);
+    await assert.rejects(endpointFetch(endpoint)(endpoint, init), /authorization/);
+    assert.equal(requests, 0);
+    assigned = true;
+    assert.equal((await send(endpoint, init)).status, 204);
+    assert.equal(requests, 1);
+    assert.equal(checks, 2);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

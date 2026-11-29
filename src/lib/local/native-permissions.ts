@@ -132,7 +132,10 @@ export async function runNativeOperation<T>(
           return false;
         }
       },
-    );
+    ).catch((error: unknown) => {
+      audit(signal.aborted ? "approval.cancelled" : "approval.invalidated");
+      throw error;
+    });
     if (outcome === "approved") {
       if (Date.now() >= deadline) outcome = "expired";
       else
