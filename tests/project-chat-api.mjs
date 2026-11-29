@@ -205,6 +205,41 @@ try {
     }
   });
   assert.equal((await fetch(origin + path)).status, 403);
+  if (process.argv.includes("--rate-limit")) {
+    const conversation = await api("/api/conversations", "POST", { assistant_id: stranger.id }, 201);
+    const created_at = new Date(Date.now() - 40000).toISOString();
+    for (let i = 0; i < 12; i++) db.put("messages", {
+      tenant_id: LOCAL_USER_ID, assistant_id: stranger.id, conversation_id: conversation.id,
+      role: "user", content: "Earlier turn", created_at,
+    });
+    for (const language of ["en", "it"]) {
+      const response = await fetch(origin + "/api/chat", {
+        method: "POST", headers,
+        body: JSON.stringify({ conversation_id: conversation.id, question: "2+2", language }),
+      });
+      assert.equal(response.status, 429);
+      const seconds = Number(response.headers.get("Retry-After"));
+      assert(seconds > 0 && seconds <= 60, "Expected a bounded Retry-After delay");
+      assert.match((await response.json()).error, language === "it" ? /secondi/ : /seconds/);
+    }
+    assert.equal((await api("/api/conversations/" + conversation.id)).messages.length, 12);
+    assert.equal(db.get("conversations", conversation.id).lease_token, null);
+    // Two independent conversations share the final slot in this workspace.
+    db.sql.prepare("DELETE FROM messages WHERE id=(SELECT id FROM messages WHERE conversation_id=? LIMIT 1)").run(conversation.id);
+    const second = await api("/api/conversations", "POST", { assistant_id: stranger.id }, 201);
+    const responses = await Promise.all([conversation, second].map(({ id }) =>
+      fetch(origin + "/api/chat", {
+        method: "POST", headers,
+        body: JSON.stringify({ conversation_id: id, question: "2+2" }),
+      })
+    ));
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 429]);
+    await Promise.all(responses.map(response => response.text()));
+    for (const id of [conversation.id, second.id])
+      db.sql.prepare("DELETE FROM conversations WHERE id=?").run(id);
+    console.log("PASS desktop rate limit returns localized retry guidance without adding a turn or holding a lease.");
+  }
+
   configure();
   for (const configured of [false, true]) {
     for (const a of assistants)

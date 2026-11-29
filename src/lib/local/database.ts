@@ -348,6 +348,37 @@ export class LocalDatabase {
       return { data: null, error: e as Error };
     }
   }
+  startChatTurn(conversationId: string, user: Row, assistant: Row) {
+    return this.transaction(() => {
+      const now = Date.now();
+      const windowMs = 60_000;
+      const threshold = this.sql.prepare(`
+        SELECT json_extract(body, '$.created_at') AS created
+        FROM messages
+        WHERE json_extract(body, '$.role') = 'user'
+          AND json_extract(body, '$.created_at') >= ?
+        ORDER BY created DESC LIMIT 1 OFFSET 11
+      `).get(new Date(now - windowMs).toISOString());
+      if (threshold) {
+        const remainingMs = Date.parse(String(threshold.created)) + windowMs - now;
+        return { status: "limited" as const, retryAfter: Math.max(1, Math.ceil(remainingMs / 1000)) };
+      }
+      const lease = this.call("claim_conversation", { target_conversation: conversationId });
+      if (!lease) return { status: "busy" as const };
+      const prior = this.sql.prepare(`
+        SELECT json_extract(body, '$.role') AS role, json_extract(body, '$.content') AS content
+        FROM messages WHERE conversation_id = ? AND json_extract(body, '$.status') = 'complete'
+        ORDER BY json_extract(body, '$.created_at') DESC, rowid ASC LIMIT 12
+      `).all(conversationId).reverse() as { role: string; content: string }[];
+      this.put("messages", { ...user, created_at: new Date(now).toISOString() });
+      this.put("messages", { ...assistant, created_at: new Date(now + 1).toISOString() });
+      if (!prior.length) {
+        const conversation = this.get("conversations", conversationId)!;
+        this.put("conversations", { ...conversation, title: user.content.slice(0, 80) }, true);
+      }
+      return { status: "accepted" as const, lease, prior };
+    });
+  }
   private call(name: string, a: Row): any {
     if (name === "claim_conversation") {
       const c = this.get("conversations", a.target_conversation);

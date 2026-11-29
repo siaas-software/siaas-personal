@@ -53,65 +53,37 @@ export async function POST(req: Request) {
           ? "Questa richiesta richiede un modello locale oppure una domanda più specifica. Scrivi /aiuto."
           : "This request needs a local model or a more specific question. Type /help.",
       );
-    const { count, error: countError } = await db
-      .from("messages")
-      .select("id", { count: "exact", head: true })
-      .eq("role", "user")
-      .gte("created_at", new Date(Date.now() - 60_000).toISOString());
-    if (countError) throw countError;
-    if ((count ?? 0) >= 12)
-      throw new HttpError(
-        429,
-        "Troppe richieste. Attendi un minuto e riprova.",
-      );
-    const { data: lease, error: leaseError } = await db.rpc(
-      "claim_conversation",
-      { target_conversation: conversation_id },
-    );
-    if (leaseError) throw leaseError;
-    if (!lease)
-      throw new HttpError(
-        409,
-        "Una risposta è già in corso in questa conversazione.",
-      );
     const responseId = randomUUID();
+    const turn = db.startChatTurn(conversation_id, {
+      tenant_id: tenantId,
+      assistant_id: assistant.id,
+      conversation_id,
+      role: "user",
+      content: question,
+      ...(action ? { action_id: action.id, action_name: action.name } : {}),
+    }, {
+      id: responseId,
+      tenant_id: tenantId,
+      assistant_id: assistant.id,
+      conversation_id,
+      role: "assistant",
+      status: "pending",
+      model_id: assistant.model_id,
+    });
+    if (turn.status === "limited") {
+      const seconds = turn.retryAfter;
+      const error = language === "it"
+        ? `Limite di 12 messaggi al minuto raggiunto. Riprova tra ${seconds} secondi.`
+        : `The 12-message-per-minute limit was reached. Try again in ${seconds} seconds.`;
+      return Response.json({ error }, {
+        status: 429,
+        headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" },
+      });
+    }
+    if (turn.status === "busy")
+      throw new HttpError(409, "Una risposta è già in corso in questa conversazione.");
+    const { lease, prior } = turn;
     try {
-      const { data: history, error: hError } = await db
-        .from("messages")
-        .select("role,content")
-        .eq("conversation_id", conversation_id)
-        .eq("status", "complete")
-        .order("created_at", { ascending: false })
-        .limit(12);
-      if (hError) throw hError;
-      const prior = (history ?? []).reverse();
-      const { error: insertError } = await db.from("messages").insert([
-        {
-          id: randomUUID(),
-          tenant_id: tenantId,
-          assistant_id: assistant.id,
-          conversation_id,
-          role: "user",
-          content: question,
-          ...(action ? { action_id: action.id, action_name: action.name } : {}),
-        },
-        {
-          id: responseId,
-          tenant_id: tenantId,
-          assistant_id: assistant.id,
-          conversation_id,
-          role: "assistant",
-          status: "pending",
-          model_id: assistant.model_id,
-          created_at: new Date(Date.now() + 1).toISOString(),
-        },
-      ]);
-      if (insertError) throw insertError;
-      if (!prior.length)
-        await db
-          .from("conversations")
-          .update({ title: question.slice(0, 80) })
-          .eq("id", conversation_id);
       let disconnected = false;
       const agentAbort = new AbortController();
       let task: Promise<void>;
