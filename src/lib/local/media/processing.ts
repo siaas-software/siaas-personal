@@ -1,8 +1,14 @@
 import { execFile, spawn } from "node:child_process";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
-import { generateCpu } from "./generator";
+import { generateImage } from "./generator";
 import { promisify } from "node:util";
-import { claimMediaStaging, guardedWorker, mediaProfiles, workerArgs } from "./worker";
+import {
+  claimMediaStaging,
+  guardedWorker,
+  mediaProfiles,
+  windowsQualificationRequested,
+  workerArgs,
+} from "./worker";
 import type { LocalDatabase } from "../database";
 import { join } from "node:path";
 import {
@@ -73,7 +79,20 @@ export async function processFrames(
     throw new Error("Media worker unavailable.");
   if (!videoInput) inputs.forEach(checkPng);
   signal.throwIfAborted();
+  const qualification = windowsQualificationRequested();
+  if (
+    process.platform === "win32" &&
+    (!qualification || job.kind !== "generate-image")
+  )
+    throw new Error("Windows deterministic media worker unavailable.");
   const profile = db.directory;
+  const deadline = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(
+      mediaProfiles[job.kind === "generate-image" ? "sdxsCpu" : "ffmpeg"]
+        .wallMs,
+    ),
+  ]);
   let directory: string | undefined;
   try {
     directory = claimMediaStaging(db);
@@ -82,16 +101,13 @@ export async function processFrames(
         join(directory, `frame-${i}.${videoInput ? "mp4" : "png"}`),
         inputs[i],
         {
+          signal: deadline,
           flag: "wx",
           mode: 0o600,
         },
       );
-    const deadline = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(mediaProfiles[job.kind === "generate-image" ? "sdxsCpu" : "ffmpeg"].wallMs),
-    ]);
     if (job.kind === "generate-image") {
-      const bytes = await generateCpu(
+      const { bytes, metrics } = await generateImage(
         profile,
         directory,
         job.prompt,
@@ -102,18 +118,16 @@ export async function processFrames(
         revalidate,
       );
       const { width, height } = checkPng(bytes);
-      const metadata = await inspectFile(
-        join(directory, "result.png"),
-        false,
-        deadline,
-      );
+      const metadata = qualification
+        ? { codec: "png" }
+        : await inspectFile(join(directory, "result.png"), false, deadline);
       if (
         width !== job.width ||
         height !== job.width ||
         metadata.codec !== "png"
       )
         throw new Error("Invalid generated image.");
-      return { type: "file" as const, bytes, mime: "image/png" };
+      return { type: "file" as const, bytes, metrics, mime: "image/png" };
     }
     if (job.kind === "inspect") {
       revalidate();
@@ -136,14 +150,18 @@ export async function processFrames(
     const { args, video, file, frames } = ffmpegPlan(job, threads, durations);
     revalidate();
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(guardedWorker, workerArgs("ffmpeg", "/usr/bin/ffmpeg", args), {
-        cwd: directory,
-        env: { LANG: "C", NODE_ENV: "production" },
-        stdio: "ignore",
-        windowsHide: true,
-        signal: deadline,
-        killSignal: "SIGKILL",
-      });
+      const proc = spawn(
+        guardedWorker,
+        workerArgs("ffmpeg", "/usr/bin/ffmpeg", args),
+        {
+          cwd: directory,
+          env: { LANG: "C", NODE_ENV: "production" },
+          stdio: "ignore",
+          windowsHide: true,
+          signal: deadline,
+          killSignal: "SIGKILL",
+        },
+      );
       let failed = false;
       proc.on("error", () => {
         failed = true;
@@ -174,7 +192,13 @@ export async function processFrames(
       mime: video ? "video/mp4" : "image/png",
     };
   } finally {
-    if (directory) await rm(directory, { recursive: true, force: true });
+    if (directory)
+      await rm(directory, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
   }
 }
 
@@ -212,6 +236,8 @@ async function inspectFile(path: string, video: boolean, signal: AbortSignal) {
         Number(stream.nb_frames) < 1 ||
         Number(stream.nb_frames) > 288)) ||
     (!video && stream.codec_name !== "png") ||
+    !Number.isInteger(stream.width) ||
+    !Number.isInteger(stream.height) ||
     stream.width < 1 ||
     stream.width > 4096 ||
     stream.height < 1 ||

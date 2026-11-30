@@ -5,9 +5,11 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   rmSync,
 } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { isAbsolute, join } from "node:path";
 import type { LocalDatabase } from "../database";
 
 function startTime(pid: number) {
@@ -55,13 +57,99 @@ function prepare(db: LocalDatabase, claim: boolean) {
     }
   });
 }
+export function windowsQualificationRequested() {
+  return (
+    process.platform === "win32" &&
+    process.arch === "x64" &&
+    process.env.SIAAS_RC7_VULKAN_QUALIFICATION === "1"
+  );
+}
+
+// Apply the ACL when creating the root. Child staging directories inherit it.
+const secureDirectory = `
+$ErrorActionPreference='Stop'
+$p=$env:SIAAS_STAGING_PATH
+$owner=[Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl=New-Object Security.AccessControl.DirectorySecurity
+$acl.SetOwner($owner)
+$acl.SetAccessRuleProtection($true,$false)
+$rule=New-Object Security.AccessControl.FileSystemAccessRule($owner,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+$acl.AddAccessRule($rule)
+$dir=[IO.Directory]::CreateDirectory($p,$acl)
+for($part=$dir;$part;$part=$part.Parent) {
+  if ($part.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Reparse point'}
+}
+$actual=$dir.GetAccessControl()
+if (!$actual.AreAccessRulesProtected -or $actual.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $owner.Value) {throw 'Private directory required'}
+$rules=$actual.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])
+if ($rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner.Value -or $rules[0].AccessControlType -ne 'Allow' -or $rules[0].InheritanceFlags -ne $rule.InheritanceFlags -or $rules[0].FileSystemRights -ne $rule.FileSystemRights) {throw 'Unsafe directory permissions'}
+`;
+export function ensurePrivateDirectory(path: string) {
+  if (process.platform !== "win32") {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+  } else {
+    const system = process.env.SystemRoot;
+    if (!system || !isAbsolute(system))
+      throw new Error("System directory unavailable.");
+    execFileSync(
+      join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+      [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-EncodedCommand",
+        Buffer.from(secureDirectory, "utf16le").toString("base64"),
+      ],
+      {
+        env: {
+          NODE_ENV: "production",
+          SystemRoot: system,
+          SIAAS_STAGING_PATH: path,
+        },
+        timeout: 10000,
+        windowsHide: true,
+        stdio: "ignore",
+      },
+    );
+  }
+  if (realpathSync.native(path) !== path)
+    throw new Error("Unsafe media directory.");
+}
+function windowsStaging(db: LocalDatabase, claim: boolean) {
+  const root = join(db.directory, "media-staging-windows");
+  if (!claim && !existsSync(root)) return;
+  return db.transaction(() => {
+    ensurePrivateDirectory(root);
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      const owner = /^([1-9]\d*)_([0-9a-f-]{36})$/.exec(entry.name);
+      if (!entry.isDirectory() || !owner)
+        throw new Error("Unexpected media staging entry.");
+      try {
+        process.kill(Number(owner[1]), 0);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+        rmSync(join(root, entry.name), { recursive: true, force: true });
+        continue;
+      }
+      // A reused PID keeps the lock closed until its ownership is unambiguous.
+      if (claim) throw new Error("Media worker already active.");
+    }
+    if (claim) {
+      const path = join(root, process.pid + "_" + randomUUID());
+      mkdirSync(path);
+      return path;
+    }
+  });
+}
 export function claimMediaStaging(db: LocalDatabase) {
+  if (windowsQualificationRequested()) return windowsStaging(db, true)!;
   if (process.platform !== "linux")
     throw new Error("Unsupported media worker platform.");
   return prepare(db, true)!;
 }
 export function cleanMediaStaging(db: LocalDatabase) {
   if (process.platform === "linux") prepare(db, false);
+  if (process.platform === "win32") windowsStaging(db, false);
 }
 // Linux exec chain keeps a single child PID. Limits continue to apply after parent exit.
 export const guardedWorker = "/usr/bin/setpriv";

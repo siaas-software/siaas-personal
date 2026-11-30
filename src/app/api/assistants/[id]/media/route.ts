@@ -19,12 +19,16 @@ export async function GET(req: Request, { params }: Params) {
       );
     const r = db.sql
       .prepare(
-        "SELECT mime,bytes FROM media_files WHERE id=? AND assistant_id=? AND project_id=?",
+        "SELECT f.mime,f.bytes,q.wall_ms,q.peak_job_commit_bytes FROM media_files f LEFT JOIN media_qualification q ON q.file_id=f.id WHERE f.id=? AND f.assistant_id=? AND f.project_id=?",
       )
       .get(uuid.parse(file), a, p);
     if (!r) throw new HttpError(404, "Media unavailable.");
     return new Response(new Uint8Array(r.bytes as Uint8Array), {
       headers: {
+        ...(r.wall_ms == null ? {} : {
+          "X-SIAAS-Worker-Wall-Ms": String(r.wall_ms),
+          "X-SIAAS-Peak-Job-Commit-Bytes": String(r.peak_job_commit_bytes),
+        }),
         "Content-Type": String(r.mime),
         "Content-Disposition": `attachment; filename="${file}.${r.mime === "image/png" ? "png" : "mp4"}"`,
         "Cache-Control": "no-store",

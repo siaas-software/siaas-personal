@@ -56,10 +56,13 @@ const mediaLabels: Record<string, [string, string]> = {
 
 export function approvalLabel(item: Pick<ApprovalView, "operation" | "parameters">, italian: boolean) {
   const language = italian ? 1 : 0;
-  if (item.operation === "media_process") {
+  if (item.operation === "media_process" || item.operation === "media_generate") {
     try {
-      const kind = JSON.parse(item.parameters)?.kind;
-      if (typeof kind === "string" && Object.hasOwn(mediaLabels, kind))
+      const parameters = JSON.parse(item.parameters);
+      if (item.operation === "media_generate" && parameters?.profile === "sdxs-vulkan0-qualification-v1")
+        return italian ? "Provare la generazione di un’immagine di 256 × 256 pixel con Vulkan su Windows" : "Test 256 × 256 image generation with Vulkan on Windows";
+      const kind = parameters?.kind;
+      if (item.operation === "media_process" && typeof kind === "string" && Object.hasOwn(mediaLabels, kind))
         return mediaLabels[kind][language];
     } catch {
       // Keep the operation name visible when parameters are unavailable.

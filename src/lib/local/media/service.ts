@@ -4,7 +4,11 @@ import { ActionError } from "../../actions";
 import { LOCAL_USER_ID } from "../../runtime";
 import type { LocalDatabase } from "../database";
 import { runNativeOperation, type ToolTrace } from "../native-permissions";
-import { components, cpuComponents } from "./generator";
+import {
+  components,
+  generationIdentity,
+  type QualificationMetrics,
+} from "./generator";
 import { videoInputs, mediaRequest } from "./plan";
 import { processFrames } from "./processing";
 
@@ -54,6 +58,7 @@ export function saveMedia(
   mime: string,
   data: Buffer,
   check?: () => void,
+  metrics?: QualificationMetrics,
 ) {
   const id = randomUUID(),
     digest = createHash("sha256").update(data).digest("hex");
@@ -76,6 +81,12 @@ export function saveMedia(
         "INSERT INTO media_files(id,project_id,assistant_id,mime,digest,bytes) VALUES(?,?,?,?,?,?)",
       )
       .run(id, p, a, mime, digest, data);
+    if (metrics)
+      db.sql
+        .prepare(
+          "INSERT INTO media_qualification(file_id,peak_job_commit_bytes,wall_ms) VALUES(?,?,?)",
+        )
+        .run(id, metrics.peakJobCommitBytes, metrics.wallMs);
   });
   return id;
 }
@@ -86,16 +97,35 @@ export async function executeMedia(
   raw: unknown,
   signal: AbortSignal,
 ) {
-  if(raw && typeof raw==="object" && "kind" in raw && raw.kind==="generate-video")
-    throw new ActionError(409,"Generative video requires a verified backend, model and hardware profile. / La generazione video richiede un profilo backend, modello e hardware verificato.");
-  const parsed=mediaRequest.safeParse(raw);
-  if(!parsed.success) throw new ActionError(400,"Invalid media request. Review the operation, files and dimensions. / Richiesta media non valida. Controlla operazione, file e dimensioni.");
+  if (
+    raw &&
+    typeof raw === "object" &&
+    "kind" in raw &&
+    raw.kind === "generate-video"
+  )
+    throw new ActionError(
+      409,
+      "Generative video requires a verified backend, model and hardware profile. / La generazione video richiede un profilo backend, modello e hardware verificato.",
+    );
+  const parsed = mediaRequest.safeParse(raw);
+  if (!parsed.success)
+    throw new ActionError(
+      400,
+      "Invalid media request. Review the operation, files and dimensions. / Richiesta media non valida. Controlla operazione, file e dimensioni.",
+    );
   const job = parsed.data,
     config = settings(db);
   const p = owner(db, a);
   if (p !== trace.projectId || !config.enabled)
     throw new ActionError(403, "Media processing unavailable.");
+  const identity =
+    job.kind === "generate-image" ? generationIdentity() : undefined;
   if (job.kind === "generate-image") {
+    if (identity?.helper && job.width !== 256)
+      throw new ActionError(
+        400,
+        "Vulkan qualification requires a 256 pixel image.",
+      );
     const installed = await components(db.directory);
     if (
       !config.generation ||
@@ -103,7 +133,7 @@ export async function executeMedia(
       !installed.backend ||
       !installed.model
     )
-      throw new ActionError(409, "CPU generator unavailable.");
+      throw new ActionError(409, "Image generator unavailable.");
   }
   const lookup = db.sql.prepare(
     "SELECT digest FROM media_files WHERE id=? AND project_id=? AND assistant_id=? AND mime=?",
@@ -126,6 +156,8 @@ export async function executeMedia(
   const accessible = () =>
     settings(db).enabled &&
     settings(db).revision === config.revision &&
+    (!identity ||
+      JSON.stringify(generationIdentity()) === JSON.stringify(identity)) &&
     job.inputs.every(
       (id, i) => lookup.get(id, p, a, mime)?.digest === digests[i],
     );
@@ -139,9 +171,7 @@ export async function executeMedia(
       ...job,
       digests,
       configuration: config.revision,
-      ...(job.kind === "generate-image"
-        ? { backend: cpuComponents.backend.sha, model: cpuComponents.model.sha }
-        : {}),
+      ...identity,
     },
     async (revalidate) => {
       revalidate();
@@ -160,7 +190,15 @@ export async function executeMedia(
         revalidate,
       );
       if (result.type === "metadata") return JSON.stringify(result.metadata);
-      const id = saveMedia(db, p, a, result.mime, result.bytes, revalidate);
+      const id = saveMedia(
+        db,
+        p,
+        a,
+        result.mime,
+        result.bytes,
+        revalidate,
+        result.metrics,
+      );
       return `[Download / Scarica](/api/assistants/${a}/media?file=${id})`;
     },
     undefined,

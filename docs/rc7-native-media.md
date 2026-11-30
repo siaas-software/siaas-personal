@@ -1,6 +1,6 @@
 # RC7 native media qualification
 
-Only the Linux x86-64 SDXS CPU image profile and the Linux FFmpeg worker have executable application evidence. The image worker has a 4.5 GiB address-space ceiling, 100 CPU seconds and a 90-second deadline. Deterministic processing has a 1.5 GiB ceiling, 40 CPU seconds and a 30-second deadline. Both use the existing managed worker. Video generation remains a required open gate. This revision rejects it before inference. Enabling generation in Settings selects the CPU image profile.
+Only the Linux x86-64 SDXS CPU image profile and the Linux FFmpeg worker have executable application evidence. The image worker has a 4.5 GiB address-space ceiling, 100 CPU seconds and a 90-second deadline. Deterministic processing has a 1.5 GiB ceiling, 40 CPU seconds and a 30-second deadline. Both use the existing managed worker. Video generation remains a required open gate. This revision rejects it before inference. Linux Settings selects the CPU image profile. The Windows x64 source checkout has a separately enabled SDXS Vulkan qualification profile.
 
 In a real approved AI Image Studio run on the Work Linux host, SDXS Q8_0 produced a decoded 256×256 PNG using seed 41, one step and two threads. Sampling the sd-cli process status every 50 ms observed VmPeak of 1,220,100 KiB and VmHWM of 834,892 KiB. These measurements cover this job only.
 
@@ -63,7 +63,7 @@ Complete weights total 4,725,021,654 bytes. The publisher reports 8.479 GiB peak
 
 1. In a disposable checkout with the pinned dependencies installed, run npm run desktop:build and node tests/actions-ui.mjs in the signed-in graphical session. Preserve the Electron singleton and sandbox controls. Record startup errors verbatim. A Linux Work run previously stopped at process-singleton socket creation.
 2. On Linux x86-64 with the verified SDXS archive and model already available, set SIAAS_TEST_SD_ZIP and SIAAS_TEST_SD_MODEL to their absolute paths. Set SIAAS_TEST_RC7_TEMPLATES to a checkout of Templates commit 4832a2a972c6e21d4495d6cb108810258b079138. Run node --import tsx tests/project-chat-api.mjs --media --generate-image. The test imports the studio, requests approval, decodes the resulting PNG and exercises deterministic video. This is production desktop HTTP acceptance.
-3. On native Windows/macOS this revision lacks a qualified worker. Record that blocker after device enumeration. Before evaluating a new platform profile, require an enforceable memory/process budget, deadline, process-tree termination, cancellation, disk quota and staging cleanup in the shared engine. Require separate consent for model downloads and expensive CPU inference. Qualify the exact three-component set against the pinned backend before making it selectable.
+3. For the Windows Iris Xe image trial, follow the qualification procedure below. Windows video and macOS workers still lack qualification. Before evaluating a new platform profile, require an enforceable memory/process budget, deadline, process-tree termination, cancellation, disk quota and staging cleanup in the shared engine. Require separate consent for model downloads and expensive CPU inference. Qualify the exact three-component set against the pinned backend before making it selectable.
 4. Once a video profile is implemented and independently qualified, import AI Video Studio in a fresh project, enable the verified profile, choose Ask for media generation, submit a supported multi-frame video prompt with a fixed seed, and explicitly approve the displayed operation. Retain component hashes, device placement, dimensions, frame count, FPS, steps, seed, consent and execution IDs. Sample peak committed/virtual memory and peak RSS plus GPU usage by process; on Windows use Process Private Bytes, Working Set Peak, and GPU Process Memory dedicated/shared counters during the entire job. Record sampling interval and any missing counters. Run a second request and cancel it. Check for stopped children, an empty staging area, no cancelled artifact and one completion for the approved job.
 5. Download the approved artifact. Run the command below and independently decode the full video. Compare dimensions, decoded frame count and duration against the approved profile. Hash the file with Get-FileHash, sha256sum or shasum -a 256 and compare with the stored artifact digest. Verify job and artifact provenance in the same assistant and project. Confirm a second assistant cannot retrieve it. Keep generative acceptance open until all of these observations exist.
 
@@ -82,7 +82,16 @@ A Job Object's system-memory limit does not establish a GPU allocation limit. Id
 
 ### Native qualification record
 
-The November 30 preflight ends after verifying the archive, recording the host/driver, and enumerating the physical Vulkan device. Use a fresh output folder. Record the commit, UTC start/end, backend archive SHA-256 and command exit code beside the unedited device list. Archive consent is separate from consent for model acquisition and inference. Leave inference blocked until the selected profile has an enforceable budget and the implementation below can be exercised.
+The maintainer verified device enumeration on November 30, 2026. Windows 11 Enterprise build 26300, PowerShell 7.6.10, i7-1355U (12 logical processors), Iris Xe driver 31.0.101.4953. Total usable RAM was approximately 31.7 GiB and available RAM approximately 14 GiB. Vulkan instance 1.3.301, device API 1.3.264. The Windows Vulkan archive in the table above passed SHA-256 verification. The Vulkan and Alder Lake CPU backend DLLs loaded. The backend returned exit code 0.
+
+```text
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = Intel(R) Iris(R) Xe Graphics (Intel Corporation) | uma: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 32 | shared memory: 32768 | int dot: 1 | matrix cores: none
+Vulkan0 Intel(R) Iris(R) Xe Graphics
+CPU 13th Gen Intel(R) Core(TM) i7-1355U
+```
+
+The following trial is pending on that host. It uses the normal Electron application, the assistant's operation-specific Ask approval, and the shared Media Engine. A device listing or a standalone generator run cannot close this gate.
 
 | Native test after worker implementation | Evidence required |
 | --- | --- |
@@ -92,3 +101,105 @@ The November 30 preflight ends after verifying the archive, recording the host/d
 | Device and artifact | Run an approved real model with fixed parameters through the assistant. Record component hashes and selected device, check per-component placement, independently decode and hash the downloaded result as above. Check isolation, revocation and cleanup. |
 
 For a controller-death test, an observer must not retain a duplicate job handle that would keep the job alive. Record process identities and exit using process handles. Keep acceptance open if a limit cannot be enforced, counters cannot distinguish the selected device or the native application execution is unavailable.
+
+### Run the first Windows image trial
+
+Use a checkout of the exact candidate SHA in the PR checkpoint. Run these blocks in order in native, non-elevated PowerShell 7. Use the official Go 1.25.6 windows/amd64 toolchain and the project's Node 24 runtime. Keep the disposable profile separate from existing projects. Run the native Job Object tests and heap admission before acquiring the model.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$root = (git rev-parse --show-toplevel).Trim()
+Set-Location $root
+git rev-parse HEAD
+if ((go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go 1.25.6 windows/amd64 required' }
+if ((node -p "process.versions.node.split('.')[0]") -ne '24') { throw 'Node 24 required' }
+$adapter = @(Get-CimInstance Win32_VideoController | Where-Object Name -eq 'Intel(R) Iris(R) Xe Graphics')
+if ($adapter.Count -ne 1 -or $adapter[0].DriverVersion -ne '31.0.101.4953') { throw 'Adapter or Windows driver changed' }
+$trial = New-Item -Type Directory -Path (Join-Path $env:TEMP ("siaas-rc7-image-" + [guid]::NewGuid()))
+$profileDir = Join-Path $trial.FullName 'profile'
+npm run desktop:install
+$helper = Join-Path $root '.next\standalone\scripts\windows-media-worker.exe'
+New-Item -ItemType Directory -Force (Split-Path $helper) | Out-Null
+$env:CGO_ENABLED='0'
+$env:GO111MODULE='on'
+$env:GOTOOLCHAIN='local'
+Push-Location scripts/windows-media-worker
+try {
+    go test -count=1 -timeout 60s -v . | Tee-Object (Join-Path $trial.FullName 'containment.txt')
+    go build -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o $helper .
+} finally { Pop-Location }
+$expected = 'c701b183ad352c603a5adc8d52fd05c2c6e1da624c30638192da3f759b4a12f5'
+if ((Get-FileHash $helper).Hash -ne $expected) { throw 'Worker digest differs. Stop here.' }
+$raw = & $helper --probe
+$probe = $raw | ConvertFrom-Json
+$raw | Set-Content (Join-Path $trial.FullName 'vulkan-budget.json')
+if ($probe.availableLocalHeapBytes -lt 2GB -or !$probe.driverVersion) { throw 'Vulkan heap or driver admission failed' }
+$env:SIAAS_RC7_WORKER_SHA256 = $expected
+$env:SIAAS_RC7_VK_DRIVER_VERSION = [string]$probe.driverVersion
+$env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
+~~~
+
+With explicit consent to acquire the MIT backend (31,950,469 bytes) and OpenRAIL++ model (682,847,200 bytes), run the block below. The model is the combined SDXS Q8_0 GGUF with text encoder and tiny decoder. Keep several GiB of local disk available for imports, staging and build products. The commands select the model by immutable revision and verify its LFS digest.
+
+~~~powershell
+$archive = Join-Path $trial.FullName 'backend.zip'
+$model = Join-Path $trial.FullName 'sdxs.gguf'
+$repo = 'concedo/sdxs-512-tinySDdistilled-GGUF'
+$rev = '3144d898d61492f8382ffcabec055733fc5b2a0e'
+$digest = '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a'
+Invoke-WebRequest 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-901-241518b/sd-master-241518b-bin-win-vulkan-x64.zip' -OutFile $archive
+if ((Get-FileHash $archive).Hash -ne 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend digest differs' }
+Invoke-WebRequest "https://huggingface.co/$repo/resolve/$rev/sdxs-512-tinySDdistilled_Q8_0.gguf" -OutFile $model
+if ((Get-FileHash $model).Hash -ne $digest) { throw 'Model digest differs' }
+$env:SIAAS_NODE_EXECUTABLE = (Get-Command node.exe).Source
+Write-Host "Profile: $profileDir`nBackend: $archive`nModel: $model"
+& .\node_modules\.bin\electron.cmd .\desktop\main.cjs "--user-data-dir=$profileDir"
+~~~
+
+1. Enable the Windows qualification in Media Engine Settings. Install the two absolute local paths printed above. Enable the 256 × 256 test. In a fresh project and assistant, set media generation to **Ask**. Before submitting, start the measurement block below in a second PowerShell window.
+2. Submit `/media {"kind":"generate-image","prompt":"A red ceramic cup on a white table","width":256,"seed":41}` in that assistant's chat. Verify the Vulkan0 qualification profile and the displayed operation, then explicitly approve once. The worker uses one step, one thread, auto-fit off, a single active backend process, 4.5 GiB job commit, 100 seconds job CPU time, a 90-second wall deadline, and a 512 MiB single Vulkan allocation setting. The backend's 1.5 GiB buffer setting and 2 GiB free heap admission are distinct from total memory used by Windows or the graphics driver. Mixed placement, unavailable placement evidence or missing receipt fails qualification.
+3. Download the result. Retain the execution ID, scoped artifact ID, trace outcome, worker SHA, heap probe, counter samples and decoded dimensions. Repeat with a fresh approval, cancel during execution, then verify the backend exited and no second artifact was published. Exercise revocation during a separate job and the controller-close tests above. A run with missing counters, fallback, setup failure, or incomplete cleanup remains open.
+4. Keep Wan Q4 blocked pending successful image qualification and a separate video-specific enforceable resource envelope. The image profile does not authorize any video download.
+
+Sample the staged process and Windows GPU counters in the second window. Enter the printed absolute profile path. Match counter instances by PID and retain their LUID to identify the adapter. Missing data is unknown. Sampling gives observed values and can miss short peaks.
+
+~~~powershell
+$profileDir = Read-Host 'Absolute qualification profile directory'
+$stage = Join-Path $profileDir 'media-staging-windows'
+$csv = Join-Path (Split-Path $profileDir) 'gpu-samples.csv'
+$until = [datetime]::UtcNow.AddMinutes(3)
+$seen = $false
+while ([datetime]::UtcNow -lt $until) {
+    $p = @(Get-Process -Name sd-cli -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$stage\*\sd-cli.exe" })
+    if ($seen -and !$p.Count) { break }
+    foreach ($proc in $p) {
+        $seen = $true
+        $samples = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory | Where-Object Name -like "pid_$($proc.Id)_*")
+        if (!$samples.Count) { $samples = @( @{Name='missing'; DedicatedUsage=$null; SharedUsage=$null} ) }
+        foreach ($sample in $samples) {
+            [pscustomobject]@{utc=[datetime]::UtcNow.ToString('o'); pid=$proc.Id; instance=$sample.Name; dedicated=$sample.DedicatedUsage; shared=$sample.SharedUsage; privateBytes=$proc.PrivateMemorySize64; peakWorkingSet=$proc.PeakWorkingSet64} | Export-Csv -Append -Path $csv
+        }
+    }
+    Start-Sleep -Milliseconds 250
+}
+if (!$seen) { throw 'No staged backend observed' }
+~~~
+
+After the run, close the disposable app normally and independently decode the downloaded PNG and verify the receipt from its SQLite database. Use the artifact ID from this assistant. Compare the reported project and assistant IDs with the approved operation.
+
+~~~powershell
+$png = (Resolve-Path (Read-Host 'Path to downloaded PNG')).Path
+$id = Read-Host 'Approved artifact ID'
+Add-Type -AssemblyName System.Drawing
+$bmp = [System.Drawing.Bitmap]::new($png)
+try {
+    if ($bmp.RawFormat.Guid -ne [System.Drawing.Imaging.ImageFormat]::Png.Guid -or $bmp.Width -ne 256 -or $bmp.Height -ne 256) { throw 'Image format or dimensions differ' }
+    $colors = [System.Collections.Generic.HashSet[int]]::new()
+    for ($y=0; $y -lt 256; $y++) { for ($x=0; $x -lt 256; $x++) { [void]$colors.Add($bmp.GetPixel($x,$y).ToArgb()) } }
+    if ($colors.Count -lt 2) { throw 'Uniform image' }
+} finally { $bmp.Dispose() }
+$sha = (Get-FileHash $png).Hash.ToLowerInvariant()
+node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const [db,id,sha]=process.argv.slice(1); const r=new DatabaseSync(db,{readOnly:true}).prepare("SELECT project_id,assistant_id,digest,peak_job_commit_bytes,wall_ms FROM media_files JOIN media_qualification ON file_id=id WHERE id=?").get(id); if(!r||r.digest!==sha||!r.peak_job_commit_bytes||!r.wall_ms)process.exit(1); console.log(JSON.stringify(r))' (Join-Path $profileDir 'siaas.sqlite') $id $sha
+if (@(Get-ChildItem -Force -LiteralPath (Join-Path $profileDir 'media-staging-windows')).Count) { throw 'Staging still occupied' }
+~~~

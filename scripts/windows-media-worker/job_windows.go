@@ -15,8 +15,9 @@ import (
 var kernel = syscall.NewLazyDLL("kernel32.dll")
 
 const (
-	jobFlags        = 0x8 | 0x200 | 0x2000 // ACTIVE_PROCESS, JOB_MEMORY, KILL_ON_JOB_CLOSE
-	jobCommitLimit  = 9 << 29              // 4.5 GiB committed memory
+	jobFlags        = 0x4 | 0x8 | 0x200 | 0x2000 // JOB_TIME, ACTIVE_PROCESS, JOB_MEMORY, KILL_ON_JOB_CLOSE
+	jobCommitLimit  = 9 << 29                    // 4.5 GiB committed memory
+	jobCPUTime      = 100 * 10000000             // 100 seconds, counted in 100 ns units
 	jobInfoExtended = 9
 )
 
@@ -54,7 +55,7 @@ func newJob() (syscall.Handle, error) {
 	if h == 0 {
 		return 0, err
 	}
-	limits := extendedLimits{basic: basicLimits{flags: jobFlags, activeProcesses: 1}, jobMemory: jobCommitLimit}
+	limits := extendedLimits{basic: basicLimits{flags: jobFlags, activeProcesses: 1, jobTime: jobCPUTime}, jobMemory: jobCommitLimit}
 	if err := boolCall("SetInformationJobObject", h, jobInfoExtended, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits)); err != nil {
 		syscall.CloseHandle(syscall.Handle(h))
 		return 0, err
@@ -169,7 +170,7 @@ func supervise(job syscall.Handle, pi syscall.ProcessInformation, cancel <-chan 
 		return errors.New("job membership unavailable")
 	}
 	info, err := readJob(job)
-	if err != nil || info.basic.flags != jobFlags || info.basic.activeProcesses != 1 || info.jobMemory != jobCommitLimit {
+	if err != nil || info.basic.flags != jobFlags || info.basic.jobTime != jobCPUTime || info.basic.activeProcesses != 1 || info.jobMemory != jobCommitLimit {
 		return errors.New("job limits unavailable")
 	}
 	check := func() error {
