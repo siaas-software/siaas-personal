@@ -2363,7 +2363,8 @@ function Chat({
             ? {
                 ...m,
                 status: "error",
-                content: m.content || "Response unavailable. Please retry.",
+                content: m.content || (e instanceof Error && /\[media-[a-z-]+(?:, exit \d+)?\]$/.test(e.message)
+                  ? e.message : italian ? "Risposta non disponibile. Riprova." : "Response unavailable. Please retry."),
               }
             : m,
         ),

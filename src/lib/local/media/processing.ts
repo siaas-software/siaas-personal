@@ -118,7 +118,7 @@ export async function processFrames(
         deadline,
         revalidate,
       );
-      const { width, height } = checkPng(bytes);
+      const { width, height } = qualification ? await mediaPhase("media-decode", async () => checkPng(bytes), deadline) : checkPng(bytes);
       const metadata = qualification
         ? { codec: "png" }
         : await inspectFile(join(directory, "result.png"), false, deadline);
@@ -193,13 +193,17 @@ export async function processFrames(
       mime: video ? "video/mp4" : "image/png",
     };
   } finally {
-    if (directory)
-      await rm(directory, {
+    if (directory) {
+      const target = directory;
+      const cleanup = () => rm(target, {
         recursive: true,
         force: true,
         maxRetries: 5,
         retryDelay: 100,
       });
+      if (qualification) await mediaPhase("media-cleanup", cleanup);
+      else await cleanup();
+    }
   }
 }
 

@@ -36,3 +36,28 @@ export async function mediaPhase<T>(phase: MediaReason, action: () => Promise<T>
     throw new MediaFailure(phase);
   }
 }
+
+const guidance: Record<MediaReason, [string,string]> = {
+  "media-staging": ["Check the disposable profile path and its staging ACL.", "Controlla il percorso del profilo di prova e i permessi di staging."],
+  "media-helper": ["Verify the worker SHA-256.", "Verifica lo SHA-256 del worker."],
+  "media-backend-copy": ["Verify the installed backend archive.", "Verifica l’archivio backend installato."],
+  "media-zip": ["Check the archive layout and free staging space.", "Controlla la struttura dello ZIP e lo spazio di staging."],
+  "media-model-copy": ["Verify the installed model and free disk space.", "Verifica il modello installato e lo spazio libero."],
+  "media-admission": ["Repeat the Vulkan heap probe and verify the driver.", "Ripeti la verifica del budget Vulkan e controlla il driver."],
+  "media-containment": ["Run the native Job Object tests.", "Esegui i test nativi del Job Object."],
+  "media-launch": ["Check the worker installation and native launch tests.", "Verifica l’installazione del worker e i test di avvio nativi."],
+  "media-backend": ["The backend returned a failure. Retain the trace and counter summary.", "Il backend ha restituito un errore. Conserva la traccia e il riepilogo dei contatori."],
+  "media-timeout": ["The operation reached its deadline.", "L’operazione ha raggiunto il limite di tempo."],
+  "media-cancelled": ["The operation was cancelled.", "L’operazione è stata annullata."],
+  "media-foreign-placement": ["Execution stopped after assignment to a different device.", "Esecuzione interrotta per assegnazione a un dispositivo diverso."],
+  "media-evidence": ["The worker could not confirm the qualification measurements or placement.", "Il worker non ha confermato le misure di qualifica o il dispositivo di esecuzione."],
+  "media-decode": ["The generated image failed integrity checks.", "L’immagine generata non ha superato i controlli di integrità."],
+  "media-log-limit": ["Backend diagnostics exceeded the bounded capture size.", "La diagnostica del backend ha superato il limite di acquisizione."],
+  "media-cleanup": ["Inspect the disposable staging directory after exit.", "Controlla la directory di staging del profilo di prova dopo l’uscita."],
+  "media-worker": ["Inspect the worker exit and native containment results.", "Controlla il codice di uscita del worker e i risultati del contenimento nativo."],
+};
+
+export function describeMediaFailure(error: MediaFailure, italian: boolean) {
+  const exit = error.workerExit == null ? "" : ", exit " + error.workerExit;
+  return guidance[error.reason][italian ? 1 : 0] + " [" + error.reason + exit + "]";
+}

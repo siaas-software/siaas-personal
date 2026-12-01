@@ -108,13 +108,13 @@ For a controller-death test, an observer must not retain a duplicate job handle 
 
 ### Run the first Windows image trial
 
-Use a checkout of the exact candidate SHA in the PR checkpoint. Run these blocks in order in native, non-elevated PowerShell 7. Use the official Go 1.25.6 windows/amd64 toolchain and the project's Node 24 runtime. Keep the disposable profile separate from existing projects. Run the native Job Object tests and heap admission before acquiring the model.
+Use the verified source ZIP of the exact candidate SHA in the PR checkpoint. Run these blocks in order in native, non-elevated PowerShell 7. Use the official Go 1.25.6 windows/amd64 toolchain and the project's Node 24 runtime. Keep the disposable profile separate from existing projects. Run the native Job Object tests and heap admission before acquiring the model.
 
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $candidate = (Read-Host 'Exact candidate commit from the qualification checkpoint').Trim()
-$zipHash = (Read-Host 'Expected source ZIP SHA-256 from the same checkpoint').Trim()
+$tree = (Read-Host 'Expected full source tree SHA from the same checkpoint').Trim()
 if ($candidate -cnotmatch '^[a-f0-9]{40}
 if ((go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go 1.25.6 windows/amd64 required' }
 if ((node -p "process.versions.node.split('.')[0]") -ne '24') { throw 'Node 24 required' }
@@ -144,17 +144,15 @@ $env:SIAAS_RC7_VK_DRIVER_VERSION = [string]$probe.driverVersion
 $env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
 ~~~
 
-With explicit consent to acquire the MIT backend (31,950,469 bytes) and OpenRAIL++ model (682,847,200 bytes), run the block below. The model is the combined SDXS Q8_0 GGUF with text encoder and tiny decoder. Keep several GiB of local disk available for imports, staging and build products. The commands select the model by immutable revision and verify its LFS digest.
+Reuse the verified backend ZIP and SDXS file from the first trial. The prior disposable profile also retains the two installed files under media-components, with their SHA-256 as filenames. Select their absolute paths below and install them in the fresh disposable profile after verification.
 
 ~~~powershell
-$archive = Join-Path $trial.FullName 'backend.zip'
-$model = Join-Path $trial.FullName 'sdxs.gguf'
+$archive = (Get-Item -LiteralPath (Read-Host 'Existing verified backend ZIP or digest-named installed file')).FullName
+$model = (Get-Item -LiteralPath (Read-Host 'Existing verified SDXS model or digest-named installed file')).FullName
 $repo = 'concedo/sdxs-512-tinySDdistilled-GGUF'
 $rev = '3144d898d61492f8382ffcabec055733fc5b2a0e'
 $digest = '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a'
-Invoke-WebRequest 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-901-241518b/sd-master-241518b-bin-win-vulkan-x64.zip' -OutFile $archive
 if ((Get-FileHash $archive).Hash -ne 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend digest differs' }
-Invoke-WebRequest "https://huggingface.co/$repo/resolve/$rev/sdxs-512-tinySDdistilled_Q8_0.gguf" -OutFile $model
 if ((Get-FileHash $model).Hash -ne $digest) { throw 'Model digest differs' }
 $env:SIAAS_NODE_EXECUTABLE = (Get-Command node.exe).Source
 Write-Host "Profile: $profileDir`nBackend: $archive`nModel: $model"
@@ -229,9 +227,7 @@ $model = Join-Path $trial.FullName 'sdxs.gguf'
 $repo = 'concedo/sdxs-512-tinySDdistilled-GGUF'
 $rev = '3144d898d61492f8382ffcabec055733fc5b2a0e'
 $digest = '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a'
-Invoke-WebRequest 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-901-241518b/sd-master-241518b-bin-win-vulkan-x64.zip' -OutFile $archive
 if ((Get-FileHash $archive).Hash -ne 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend digest differs' }
-Invoke-WebRequest "https://huggingface.co/$repo/resolve/$rev/sdxs-512-tinySDdistilled_Q8_0.gguf" -OutFile $model
 if ((Get-FileHash $model).Hash -ne $digest) { throw 'Model digest differs' }
 $env:SIAAS_NODE_EXECUTABLE = (Get-Command node.exe).Source
 Write-Host "Profile: $profileDir`nBackend: $archive`nModel: $model"
@@ -273,7 +269,37 @@ if (@(Get-ChildItem -Force -LiteralPath (Join-Path $profileDir 'media-staging-wi
 $source = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("siaas-src-" + [guid]::NewGuid()))
 $zip = Join-Path $source.FullName 'source.zip'
 Invoke-WebRequest "https://codeload.github.com/siaas-software/siaas-personal/zip/$candidate" -OutFile $zip
-if ((Get-FileHash -LiteralPath $zip).Hash -ne $zipHash) { throw 'Source ZIP digest mismatch' }
+# Verify every ZIP entry before extraction against the immutable repository tree.
+$manifest = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/trees/${tree}?recursive=1"
+if ($manifest.truncated -or $manifest.sha -cne $tree) { throw 'Incomplete source manifest' }
+$entries = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+foreach ($f in $manifest.tree) {
+    if ($f.type -eq 'tree') { continue }
+    if ($f.type -ne 'blob' -or $f.mode -notin '100644','100755') { throw 'Unexpected source entry type' }
+    $entries.Add($f.path,$f.sha)
+}
+$prefix = "siaas-personal-$candidate/"
+$z = [IO.Compression.ZipFile]::OpenRead($zip)
+try {
+    foreach ($entry in $z.Entries) {
+        if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Unexpected source root' }
+        $path = $entry.FullName.Substring($prefix.Length)
+        if ($path -match '(^/|\\\\|(^|/)\.\.(/|$)|:)') { throw 'Unsafe ZIP path' }
+        if (!$entry.Name) { continue }
+        if (!$entries.ContainsKey($path)) { throw 'Unexpected or duplicate source file' }
+        $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
+        $stream = $entry.Open()
+        try {
+            $hash.AppendData([Text.Encoding]::ASCII.GetBytes("blob $($entry.Length)`0"))
+            $buffer = [byte[]]::new(65536)
+            while (($n = $stream.Read($buffer,0,$buffer.Length)) -gt 0) { $hash.AppendData($buffer,0,$n) }
+            if ([Convert]::ToHexString($hash.GetHashAndReset()) -ne $entries[$path]) { throw "Source digest mismatch: $path" }
+        } finally { $stream.Dispose(); $hash.Dispose() }
+        [void]$entries.Remove($path)
+    }
+} finally { $z.Dispose() }
+if ($entries.Count) { throw 'ZIP is missing tracked source files' }
+Get-FileHash -LiteralPath $zip -Algorithm SHA256
 Expand-Archive -LiteralPath $zip -DestinationPath $source.FullName
 $root = Join-Path $source.FullName "siaas-personal-$candidate"
 Set-Location -LiteralPath $root
@@ -314,9 +340,7 @@ $model = Join-Path $trial.FullName 'sdxs.gguf'
 $repo = 'concedo/sdxs-512-tinySDdistilled-GGUF'
 $rev = '3144d898d61492f8382ffcabec055733fc5b2a0e'
 $digest = '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a'
-Invoke-WebRequest 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-901-241518b/sd-master-241518b-bin-win-vulkan-x64.zip' -OutFile $archive
 if ((Get-FileHash $archive).Hash -ne 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend digest differs' }
-Invoke-WebRequest "https://huggingface.co/$repo/resolve/$rev/sdxs-512-tinySDdistilled_Q8_0.gguf" -OutFile $model
 if ((Get-FileHash $model).Hash -ne $digest) { throw 'Model digest differs' }
 $env:SIAAS_NODE_EXECUTABLE = (Get-Command node.exe).Source
 Write-Host "Profile: $profileDir`nBackend: $archive`nModel: $model"

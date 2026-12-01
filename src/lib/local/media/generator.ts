@@ -408,11 +408,11 @@ export async function generateImage(
     if (qualification) throw new MediaFailure("media-launch");
     throw new Error("Image generation failed or was cancelled.");
   }
-  const size = (await stat(join(dir, "result.png"))).size;
+  const size = (await stage("media-decode", () => stat(join(dir, "result.png")))).size;
   if (!size || size > 4 * 1024 * 1024)
-    throw new Error("Unexpected generated file.");
+    throw qualification ? new MediaFailure("media-decode") : new Error("Unexpected generated file.");
   return {
-    bytes: await readFile(join(dir, "result.png"), { signal }),
+    bytes: await stage("media-decode", () => readFile(join(dir, "result.png"), { signal })),
     metrics,
   };
 }
