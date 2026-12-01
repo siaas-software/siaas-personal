@@ -100,8 +100,13 @@ try {
     $env:SIAAS_RC7_WORKER_SHA256=$expected
     $env:SIAAS_RC7_VK_DRIVER_VERSION='1659737'
     $env:SIAAS_RC7_VULKAN_QUALIFICATION='1'
-    Invoke-Checked 'approval-media-ui' $node @('--import','tsx','tests/project-chat-api.mjs','--ui','--media-ui')
-    Invoke-Checked 'electron-ui' $node @('tests/actions-ui.mjs')
+    $uiFailures = @()
+    try { Invoke-Checked 'approval-media-ui' $node @('--import','tsx','tests/project-chat-api.mjs','--ui','--media-ui') } catch { $uiFailures += $_.Exception.Message }
+    try { Invoke-Checked 'electron-ui' $node @('tests/actions-ui.mjs') } catch { $uiFailures += $_.Exception.Message }
+    if ($uiFailures.Count) {
+        'AUTOMATED UI INCOMPLETE/FAIL. GPU inference remains unauthorized.' | Set-Content (Join-Path $EvidenceDir 'gate.txt')
+        throw ($uiFailures -join [Environment]::NewLine)
+    }
     'AUTOMATED UI PASS. Manual accessibility review and evidence review remain required. GPU inference remains unauthorized.' | Set-Content (Join-Path $EvidenceDir 'gate.txt')
 } finally {
     if (Test-Path test-results/rc7-ui) { Copy-Item test-results/rc7-ui (Join-Path $EvidenceDir 'rc7-ui') -Recurse -Force }

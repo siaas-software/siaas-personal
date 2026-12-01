@@ -1,9 +1,11 @@
+import { RequestScope } from "./request-scope.mjs";
+import { setTimeout as delay } from "node:timers/promises";
 import { checkApprovalLayouts } from "./approval-visibility.mjs";
 // Production desktop HTTP/SQLite routes. Synthetic local model, no private files.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { LocalDatabase } from "../src/lib/local/database.ts";
@@ -111,11 +113,13 @@ server.stderr.on("data", (data) => {
   logs += data;
 });
 const exited = new Promise((resolve) => server.once("exit", resolve));
+const requests = new RequestScope();
+let primaryFailure;
 async function api(path, method = "GET", body, expected = 200) {
   const response = await fetch(origin + path, {
     method,
     headers,
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.any([requests.signal, AbortSignal.timeout(15000)]),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
@@ -126,7 +130,7 @@ async function until(check) {
   for (let i = 0; i < 100; i++) {
     const value = await check();
     if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await delay(50, undefined, { signal: requests.signal });
   }
   throw new Error("Timed out waiting for condition");
 }
@@ -166,7 +170,10 @@ function configure(ids = assistants.map((a) => a.id), share = false) {
     true,
   );
 }
-async function complete(question, action_id) {
+function complete(question, action_id) {
+  return requests.track(() => completeRequest(question, action_id));
+}
+async function completeRequest(question, action_id) {
   const run = await api(path, "POST", { question, action_id }, 202);
   return until(async () =>
     (await api(path)).find(
@@ -174,7 +181,10 @@ async function complete(question, action_id) {
     ),
   );
 }
-async function direct(assistant, question, action_id) {
+function direct(assistant, question, action_id) {
+  return requests.track(() => directRequest(assistant, question, action_id));
+}
+async function directRequest(assistant, question, action_id) {
   const conversation = await api(
     "/api/conversations",
     "POST",
@@ -182,6 +192,7 @@ async function direct(assistant, question, action_id) {
     201,
   );
   const request = () => fetch(origin + "/api/chat", {
+    signal: requests.signal,
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -197,11 +208,17 @@ async function direct(assistant, question, action_id) {
     const retrySeconds = Number(response.headers.get("Retry-After"));
     assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
     await response.arrayBuffer();
-    await new Promise((resolve) => setTimeout(resolve, retrySeconds * 1000));
+    await delay(retrySeconds * 1000, undefined, { signal: requests.signal });
     response = await request();
   }
   assert.equal(response.status, 200);
-  const events = (await response.text()).trim().split("\n").map(JSON.parse);
+  let stream;
+  try { stream = await response.text(); } catch (error) {
+    // Undici body cancellation uses AbortError rather than the supplied reason.
+    if (requests.signal.aborted && error.name === "AbortError") throw requests.signal.reason;
+    throw error;
+  }
+  const events = stream.trim().split("\n").map(JSON.parse);
   assert(events.some((e) => e.type === "start" && e.id));
   return (await api("/api/conversations/" + conversation.id)).messages.find(
     (m) => m.role === "assistant",
@@ -298,8 +315,9 @@ try {
     await mkdir("test-results/rc7-ui", { recursive: true });
     const context = await browser.newContext({ extraHTTPHeaders: headers });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+    let uiFailure;
+    const page = await context.newPage();
     try {
-      const page = await context.newPage();
       await page.goto(origin + "/?project=" + project.id);
       if (process.argv.includes("--mcp")) {
         await page.getByRole("button", { name: "Project actions", exact:true }).click();
@@ -392,7 +410,7 @@ try {
         await prompt.waitFor({ timeout: 4500 });
         assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
         assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
-        await checkApprovalLayouts(page, prompt);
+        await checkApprovalLayouts(page, prompt, { language: lang, surface: "project" });
         await page.screenshot({path:`test-results/rc7-ui/project-approval-${lang}.png`,fullPage:true});
         await prompt.locator("summary").focus();
         await page.keyboard.press("Enter");
@@ -415,7 +433,7 @@ try {
         await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=" + lang);
         const localizedCard = page.getByRole("region", {name: lang === "it" ? "Richiesta di approvazione" : "Approval request"});
         await localizedCard.waitFor();
-        await checkApprovalLayouts(page, localizedCard);
+        await checkApprovalLayouts(page, localizedCard, { language: lang, surface: "assistant" });
       }
       await card.getByRole("button", {name:"Reject",exact:true}).focus();
       await page.keyboard.press("Enter");
@@ -455,11 +473,18 @@ try {
       console.log(
         "PASS project browser composer Enter, final result, history reload and server cancellation.",
       );
+    } catch (error) {
+      uiFailure = error;
+      // The layout helper captures before zoom reset; this also covers other UI failures.
+      await page.screenshot({path:"test-results/rc7-ui/failure.png"}).catch(e => console.error("Failure screenshot:", e));
+      throw error;
     } finally {
-      try {
-        await context.tracing.stop({ path: "test-results/rc7-ui/trace.zip" });
-      } finally {
-        await browser.close();
+      const cleanup = [];
+      try { await context.tracing.stop({ path: "test-results/rc7-ui/trace.zip" }); } catch (error) { cleanup.push(error); }
+      try { await browser.close(); } catch (error) { cleanup.push(error); }
+      if (cleanup.length) {
+        if (uiFailure) console.error("Secondary UI cleanup failures:", cleanup);
+        else throw new AggregateError(cleanup, "UI cleanup failed");
       }
     }
   }
@@ -816,12 +841,28 @@ try {
   console.log(
     "PASS project/direct HTTP parity, configured/no-model zero requests, native scope, independent histories, truncation metrics, cancellation reaches Ollama, concurrent runs, membership revocation, handoff opt-in, stale recovery, artifacts, restart and cascade.",
   );
+} catch (error) {
+  primaryFailure = error;
+  console.error("PRIMARY TEST FAILURE:", error);
+  throw error;
 } finally {
+  // Settle/cancel fixture operations while their server is still alive.
+  const secondary = [...await requests.close()];
+  const cleanup = async operation => { try { await operation(); } catch (error) { secondary.push(error); } };
+  await cleanup(async () => {
+    await mkdir("test-results/rc7-ui", {recursive:true});
+    await writeFile("test-results/rc7-ui/server.log", logs);
+    if (primaryFailure) await writeFile("test-results/rc7-ui/primary-error.txt", primaryFailure.stack || String(primaryFailure));
+  });
   server.kill();
   await exited;
   ollama.closeAllConnections();
-  await new Promise((resolve) => ollama.close(resolve));
-  db.close();
-  await rm(directory, { recursive: true, force: true });
-  if (logs.includes("Error")) console.log(logs.slice(-1800));
+  await cleanup(() => new Promise((resolve) => ollama.close(resolve)));
+  await cleanup(() => db.close());
+  await cleanup(() => rm(directory, { recursive: true, force: true }));
+  const unexpected = secondary.filter(error => error !== primaryFailure);
+  if (unexpected.length) {
+    if (primaryFailure) console.error("SECONDARY REQUEST/CLEANUP FAILURES:", unexpected);
+    else throw new AggregateError(unexpected, "Unexpected fixture request/cleanup failures");
+  }
 }
