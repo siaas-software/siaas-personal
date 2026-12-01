@@ -171,6 +171,7 @@ Start the monitor in a second native PowerShell 7 window before submitting the r
 ~~~powershell
 $root = (Get-Item -LiteralPath (Read-Host 'Candidate source directory')).FullName
 $profileDir = (Get-Item -LiteralPath (Read-Host 'Disposable profile directory')).FullName
+$PSNativeCommandUseErrorActionPreference = $false
 pwsh -NoProfile -File (Join-Path $root 'tests/windows-media-monitor.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Monitor regression failed' }
 pwsh -NoProfile -File (Join-Path $root 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir
@@ -274,11 +275,14 @@ $source = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("siaas-src-" 
 $zip = Join-Path $source.FullName 'source.zip'
 Invoke-WebRequest "https://codeload.github.com/siaas-software/siaas-personal/zip/$candidate" -OutFile $zip
 # Verify every ZIP entry before extraction against the immutable repository tree.
+$commit = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/commits/$candidate"
+if ($commit.sha -cne $candidate -or $commit.tree.sha -cne $tree) { throw 'Commit and tree mismatch' }
 $manifest = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/trees/${tree}?recursive=1"
 if ($manifest.truncated -or $manifest.sha -cne $tree) { throw 'Incomplete source manifest' }
 $entries = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+$directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($f in $manifest.tree) {
-    if ($f.type -eq 'tree') { continue }
+    if ($f.type -eq 'tree') { [void]$directories.Add($f.path); continue }
     if ($f.type -ne 'blob' -or $f.mode -notin '100644','100755') { throw 'Unexpected source entry type' }
     $entries.Add($f.path,$f.sha)
 }
@@ -289,7 +293,10 @@ try {
         if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Unexpected source root' }
         $path = $entry.FullName.Substring($prefix.Length)
         if ($path.Contains('\') -or $path -match '(^/|(^|/)\.\.(/|$)|:)') { throw 'Unsafe ZIP path' }
-        if (!$entry.Name) { continue }
+        if (!$entry.Name) {
+            if ($path -and !$directories.Contains($path.TrimEnd('/'))) { throw 'Unexpected source directory' }
+            continue
+        }
         if (!$entries.ContainsKey($path)) { throw 'Unexpected or duplicate source file' }
         $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
         $stream = $entry.Open()
