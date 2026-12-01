@@ -1,0 +1,44 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> siaas-personal@1.1.0-rc.5 test:research
+> node --import tsx --test tests/research*.test.ts tests/morphic.test.mjs tests/morphic-http.test.mjs tests/research-lifecycle.test.mjs tests/docker-prerequisites.test.mjs
+
+✔ missing Docker produces actionable OS-specific errors without starting or installing it (2.966956ms)
+✔ missing Compose and stopped daemon are distinguished (0.313242ms)
+✔ process execution failures and timeouts have friendly diagnostics (0.20599ms)
+✔ healthy Docker probes only prerequisites (0.347363ms)
+✔ unsupported Docker capability: windows (0.384529ms)
+✔ unsupported Docker capability: old (0.194123ms)
+✔ unsupported Docker capability: architecture (0.195114ms)
+✔ unsupported Docker capability: invalid (0.193321ms)
+✔ async detection distinguishes permission, missing CLI, Compose and stopped Engine without any mutations (0.407273ms)
+✔ Morphic HTTP authentication, dependency health, timeout, recovery and process restart (9676.429111ms)
+✔ real Morphic ToolLoopAgent and Ollama provider execute tools through the versioned adapter (29.04408ms)
+✔ Morphic refuses Ollama cloud models before inference or search (1.157463ms)
+✔ Morphic returns page evidence, enforces budgets and prevents arbitrary fetches (1.784786ms)
+✔ engine snippets are never returned as evidence; errors preserve pages (1.454249ms)
+✔ explicit domain restrictions are enforced on results and forwarded query is redacted (1.352556ms)
+✔ oversized service responses and pre-aborted requests terminate without evidence (0.992745ms)
+✔ reasoning setup preserves legacy token during data-directory migration and targets only its service (852.387355ms)
+✔ standard workflow always consults configured websites when local coverage is incomplete, without either Beta (8.929942ms)
+✔ deterministic local coverage avoids website requests without Docker, while fresh information forces configured consultation (1.152635ms)
+✔ greetings and explicit local-only requests never trigger website or generic Internet requests (1.307408ms)
+✔ standard consultation precedes optional reasoning and web fallback, preserving all source order and citations (1.679227ms)
+✔ assistant OFF and global OFF independently prevent arbitrary Internet search (1.358274ms)
+✔ reasoning is independent of assistant discovery; web still works when reasoning is off or fails (2.624691ms)
+✔ sufficient reasoning stops generic search after standard source consultation (0.831902ms)
+✔ Docker/service failures and partial discovery retain document and website evidence with warnings (1.523353ms)
+✔ bounded one-hop section crawl stays within configured paths and reserves optional discovery budget (1.355871ms)
+✔ invalid generic evidence is excluded without losing standard sources; cancellation propagates (1.711105ms)
+✔ legacy migration removes exclusive modes without granting Beta or new website consent (2.084007ms)
+✔ privacy: external query contains only the current public question and never documents, source titles or history (1.266046ms)
+✔ local retrieval works for every saved legacy mode and isolates assistant documents even without embeddings (30.451759ms)
+✔ URL policy enforces exact origins, paths, credentials, ports and encoded boundaries (5.626089ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9792.934355

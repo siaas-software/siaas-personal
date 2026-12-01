@@ -1,0 +1,10 @@
+PASS real PDF, DOCX and TXT extraction through production HTTP with lexical preparation and no embeddings.
+PASS Linux worker exited when its controlling process was killed.
+PASS desktop FFmpeg overlay png frames=1
+PASS desktop FFmpeg compose png frames=1
+PASS desktop FFmpeg transition h264 frames=18
+PASS desktop FFmpeg transcode h264 frames=24
+PASS desktop FFmpeg join-videos h264 frames=48
+PASS real desktop PNG resize and two-photo H.264 assembly, verified dimensions, frame order, user approval, scope and disabled settings.
+PASS real MCP http discovery, assignment, approval, call, disconnect and revocation through desktop HTTP.
+PASS project/direct HTTP parity, configured/no-model zero requests, native scope, independent histories, truncation metrics, cancellation reaches Ollama, concurrent runs, membership revocation, handoff opt-in, stale recovery, artifacts, restart and cascade.

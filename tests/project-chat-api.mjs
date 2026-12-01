@@ -180,7 +180,7 @@ async function direct(assistant, question, action_id) {
     { assistant_id: assistant.id },
     201,
   );
-  const response = await fetch(origin + "/api/chat", {
+  const request = () => fetch(origin + "/api/chat", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -189,6 +189,16 @@ async function direct(assistant, question, action_id) {
       action_id,
     }),
   });
+  let response = await request();
+  // Combined media/MCP acceptance can fill the real workspace-wide minute
+  // budget. Pace this fixture using the server's admission response.
+  if (response.status === 429) {
+    const retrySeconds = Number(response.headers.get("Retry-After"));
+    assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
+    await response.arrayBuffer();
+    await new Promise((resolve) => setTimeout(resolve, retrySeconds * 1000));
+    response = await request();
+  }
   assert.equal(response.status, 200);
   const events = (await response.text()).trim().split("\n").map(JSON.parse);
   assert(events.some((e) => e.type === "start" && e.id));

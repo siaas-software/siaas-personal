@@ -1,0 +1,101 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> siaas-personal@1.1.0-rc.5 test:research
+> node --import tsx --test tests/research*.test.ts tests/morphic.test.mjs tests/morphic-http.test.mjs tests/research-lifecycle.test.mjs tests/docker-prerequisites.test.mjs
+
+✔ missing Docker produces actionable OS-specific errors without starting or installing it (1.817966ms)
+✔ missing Compose and stopped daemon are distinguished (0.228004ms)
+✔ process execution failures and timeouts have friendly diagnostics (0.126981ms)
+✔ healthy Docker probes only prerequisites (0.21897ms)
+✔ unsupported Docker capability: windows (0.23922ms)
+✔ unsupported Docker capability: old (0.119149ms)
+✔ unsupported Docker capability: architecture (0.09952ms)
+✔ unsupported Docker capability: invalid (0.125188ms)
+✔ async detection distinguishes permission, missing CLI, Compose and stopped Engine without any mutations (0.343277ms)
+✖ Morphic HTTP authentication, dependency health, timeout, recovery and process restart (231.654014ms)
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'ai' imported from <workspace>/siaas-personal/services/morphic/adapter.mjs
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at nextStep (node:internal/modules/customization_hooks:189:26)
+    at resolveBaseSync (file://<workspace>/siaas-personal/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:11092)
+    at resolveDirectorySync (file://<workspace>/siaas-personal/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:12398)
+    at resolveTsPathsSync (file://<workspace>/siaas-personal/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:13605) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.0
+✖ tests/morphic.test.mjs (127.059086ms)
+✔ reasoning setup preserves legacy token during data-directory migration and targets only its service (639.474503ms)
+✔ standard workflow always consults configured websites when local coverage is incomplete, without either Beta (7.863848ms)
+✔ deterministic local coverage avoids website requests without Docker, while fresh information forces configured consultation (1.28215ms)
+✔ greetings and explicit local-only requests never trigger website or generic Internet requests (1.613228ms)
+✔ standard consultation precedes optional reasoning and web fallback, preserving all source order and citations (1.719047ms)
+✔ assistant OFF and global OFF independently prevent arbitrary Internet search (1.039555ms)
+✔ reasoning is independent of assistant discovery; web still works when reasoning is off or fails (1.812849ms)
+✔ sufficient reasoning stops generic search after standard source consultation (0.504089ms)
+✔ Docker/service failures and partial discovery retain document and website evidence with warnings (0.964632ms)
+✔ bounded one-hop section crawl stays within configured paths and reserves optional discovery budget (0.89734ms)
+✔ invalid generic evidence is excluded without losing standard sources; cancellation propagates (1.313607ms)
+✔ legacy migration removes exclusive modes without granting Beta or new website consent (1.342411ms)
+✔ privacy: external query contains only the current public question and never documents, source titles or history (0.846073ms)
+✔ local retrieval works for every saved legacy mode and isolates assistant documents even without embeddings (19.356628ms)
+✔ URL policy enforces exact origins, paths, credentials, ports and encoded boundaries (6.117399ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 24
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 789.926119
+
+✖ failing tests:
+
+test at tests/morphic-http.test.mjs:11:1
+✖ Morphic HTTP authentication, dependency health, timeout, recovery and process restart (231.654014ms)
+  AssertionError [ERR_ASSERTION]: node:internal/modules/package_json_reader:331
+    throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+          ^
+  
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'ai' imported from <workspace>/siaas-personal/services/morphic/adapter.mjs
+      at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+      at packageResolve (node:internal/modules/esm/resolve:784:25)
+      at moduleResolve (node:internal/modules/esm/resolve:873:18)
+      at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+      at nextStep (node:internal/modules/customization_hooks:189:26)
+      at resolveBaseSync (file://<workspace>/siaas-personal/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:11092)
+      at resolveDirectorySync (file://<workspace>/siaas-personal/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:12398)
+      at resolveTsPathsSync (file://<workspace>/siaas-personal/node_modules/tsx/dist/register-nyXW-TH3.mjs:2:13605) {
+    code: 'ERR_MODULE_NOT_FOUND'
+  }
+  
+  Node.js v24.22.0
+  
+  
+  1 !== null
+  
+      at start (file://<workspace>/siaas-personal/tests/morphic-http.test.mjs:70:16)
+      at async TestContext.<anonymous> (file://<workspace>/siaas-personal/tests/morphic-http.test.mjs:86:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/morphic.test.mjs:1:1
+✖ tests/morphic.test.mjs (127.059086ms)
+  'test failed'

@@ -169,7 +169,8 @@ The source is ready. Continue in the same PowerShell session on the Windows host
 
 ~~~powershell
 if ((go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go 1.25.6 windows/amd64 required' }
-if ((node -p "process.versions.node.split('.')[0]") -ne '24') { throw 'Node 24 required' }
+$nodeVersion = (Get-Content -Raw -LiteralPath 'runtime.json' | ConvertFrom-Json).nodeVersion
+if ((node -p 'process.versions.node') -ne $nodeVersion) { throw "Node $nodeVersion required" }
 $adapter = @(Get-CimInstance Win32_VideoController | Where-Object Name -eq 'Intel(R) Iris(R) Xe Graphics')
 if ($adapter.Count -ne 1 -or $adapter[0].DriverVersion -ne '31.0.101.4953') { throw 'Adapter or Windows driver changed' }
 $trial = New-Item -Type Directory -Path (Join-Path $env:TEMP ("siaas-rc7-image-" + [guid]::NewGuid()))
