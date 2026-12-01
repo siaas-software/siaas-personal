@@ -284,7 +284,7 @@ try {
     foreach ($entry in $z.Entries) {
         if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Unexpected source root' }
         $path = $entry.FullName.Substring($prefix.Length)
-        if ($path -match '(^/|\\\\|(^|/)\.\.(/|$)|:)') { throw 'Unsafe ZIP path' }
+        if ($path.Contains('\') -or $path -match '(^/|(^|/)\.\.(/|$)|:)') { throw 'Unsafe ZIP path' }
         if (!$entry.Name) { continue }
         if (!$entries.ContainsKey($path)) { throw 'Unexpected or duplicate source file' }
         $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)

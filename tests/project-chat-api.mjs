@@ -360,9 +360,30 @@ try {
         await page.goto(origin + "/?project=" + project.id + "&lang=" + lang);
         const run = complete("List sources", "builtin:list-sources");
         const prompt = page.getByRole("region", { name: lang === "it" ? "Richiesta di approvazione" : "Approval request" });
+        await prompt.waitFor({ timeout: 4500 });
+        assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
+        assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
+        await prompt.locator("summary").focus();
+        await page.keyboard.press("Enter");
+        assert(await prompt.locator("pre").isVisible());
         await prompt.getByRole("button", { name: lang === "it" ? "Approva" : "Approve", exact: true }).click({ timeout: 4500 });
         assert.equal((await run).status, "complete");
       }
+      // A direct approval belongs in its own conversation, even when the project
+      // temporarily has a different chat in view.
+      const directTrial = direct(assistants[0], "List sources", "builtin:list-sources");
+      const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      assert.equal(directApproval.delegated, false);
+      assert.equal(await page.locator(".approval-card, .composer-approvals section").count(), 0);
+      await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=en");
+      const card = page.getByRole("region", {name:"Approval request"});
+      await card.waitFor({timeout:4500});
+      assert(await card.evaluate(node => node.parentElement.nextElementSibling?.querySelector("textarea")?.id === "question"));
+      await card.getByRole("button", {name:"Reject",exact:true}).focus();
+      await page.keyboard.press("Enter");
+      assert.equal((await directTrial).status, "error");
+      await page.getByText("Operation rejected.", {exact:true}).waitFor();
+      db.sql.prepare("DELETE FROM conversations WHERE id=?").run(directApproval.sessionId);
       await api(policyUrl, "PUT", { rules: [] });
       configure();
       console.log("PASS authenticated English and Italian approval controls resume the suspended operation.");

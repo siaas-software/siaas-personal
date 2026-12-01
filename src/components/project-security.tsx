@@ -129,6 +129,7 @@ export function ApprovalRequests({ projectId, assistants, italian, assistantId, 
       };
       setNotice(messages[outcome][italian ? 1 : 0]);
     } catch {
+      setOffline(true);
       setNotice(italian ? "Decisione non confermata. Verifica in corso." : "Decision unconfirmed. Checking request.");
     } finally {
       revision.current++;

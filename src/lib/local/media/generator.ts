@@ -314,11 +314,11 @@ export async function generateImage(
   if (qualification) {
     if (width !== 256)
       throw new Error("Qualification requires a 256 pixel image.");
-    await writeFile(
+    await mediaPhase("media-helper", async () => writeFile(
       join(dir, "windows-media-worker.exe"),
       await mediaPhase("media-helper", verifiedHelper, signal),
       { flag: "wx", signal },
-    );
+    ), signal);
   }
   const stage = <T>(phase: MediaReason, action: () => Promise<T>) =>
     qualification ? mediaPhase(phase, action, signal) : action();
@@ -360,7 +360,7 @@ export async function generateImage(
   });
   const model = join(dir, "model.gguf");
   await stage("media-model-copy", () => hashCopy(location(profile, "model"), model, "model", signal));
-  await writeFile(join(dir, "prompt.txt"), prompt, { flag: "wx", mode: 0o600 });
+  await stage("media-staging", () => writeFile(join(dir, "prompt.txt"), prompt, { flag: "wx", mode: 0o600, signal }));
   revalidate();
   let metrics: QualificationMetrics | undefined;
   try {
