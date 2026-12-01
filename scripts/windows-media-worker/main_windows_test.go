@@ -136,3 +136,22 @@ func TestDeadlineAndKillRunningJob(t *testing.T) {
 		t.Fatal("running process survived job close", event, err)
 	}
 }
+
+func TestBackendStatusFixture(t *testing.T) { childOnly(t); os.Exit(73) }
+
+func TestNativeBackendExitReceipt(t *testing.T) {
+	job, err := newJob()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(job)
+	pi := fixture(t, job, "TestBackendStatusFixture")
+	err = supervise(job, pi, make(chan struct{}), time.Now().Add(5*time.Second))
+	if err == nil {
+		t.Fatal("missing failure")
+	}
+	code, line := exitDiagnostic(err)
+	if code != 14 || line != "backend exit 73" {
+		t.Fatalf("unexpected failure %d %s", code, line)
+	}
+}

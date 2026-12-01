@@ -91,7 +91,7 @@ export async function runNativeOperation<T>(
         db.get("assistants", assistantId)?.project_id === scope.projectId
           ? assistantId
           : null,
-      details: { tool_key: capability, ...(failure && { reason_code: failure.reason }), ...(failure?.workerExit != null && { worker_exit: failure.workerExit }) },
+      details: { tool_key: capability, ...(failure && { reason_code: failure.reason }), ...(failure?.backendExit != null && { backend_exit: failure.backendExit }), ...(failure?.workerExit != null && { worker_exit: failure.workerExit }) },
     });
   store.append({
     ...scope,

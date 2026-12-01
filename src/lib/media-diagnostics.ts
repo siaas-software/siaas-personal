@@ -7,7 +7,7 @@ export const mediaReasons = [
 export type MediaReason = typeof mediaReasons[number];
 
 export class MediaFailure extends Error {
-  constructor(readonly reason: MediaReason, readonly workerExit?: number) {
+  constructor(readonly reason: MediaReason, readonly workerExit?: number, readonly backendExit?: number) {
     super(reason);
   }
 }
@@ -18,13 +18,17 @@ export function classifyWorker(code: number | null, stderr: string): MediaFailur
   const exit = code !== null && Number.isInteger(code) && code >= 0 && code <= 0xffffffff ? code : undefined;
   const line = stderr.trimEnd().split(/\r?\n/).at(-1) ?? "";
   let reason: MediaReason = "media-worker";
-  if (exit === 124 || line === "SIAAS worker: wall limit reached") reason = "media-timeout";
-  else if (line === "SIAAS worker: controller closed") reason = "media-cancelled";
-  else if (line === "SIAAS worker: backend failed") reason = "media-backend";
-  else if (/^SIAAS worker: (?:Vulkan |invalid Vulkan |unexpected Vulkan |less than 2 GiB|device enumeration|qualification requires exactly one Vulkan|VK_EXT_memory_budget|system Vulkan loader|extension enumeration)/.test(line)) reason = "media-admission";
-  else if (/^SIAAS worker: (?:job |SetInformationJobObject:|IsProcessInJob:|QueryInformationJobObject:|attribute list|UpdateProcThreadAttribute:)/.test(line)) reason = "media-containment";
-  else if (/^SIAAS worker: (?:resume failed|Windows directory unavailable)/.test(line)) reason = "media-launch";
-  else if (/^SIAAS worker: (?:invalid PNG|invalid output file|output file changed|output size changed)/.test(line)) reason = "media-decode";
+  const child = /^SIAAS worker: backend exit ([1-9]\d{0,9})$/.exec(line);
+  if (exit === 14 && child && Number(child[1]) <= 0xffffffff)
+    return new MediaFailure("media-backend", exit, Number(child[1]));
+  switch (exit) {
+    case 11: reason = "media-admission"; break;
+    case 12: reason = "media-containment"; break;
+    case 13: reason = "media-launch"; break;
+    case 16: reason = "media-cancelled"; break;
+    case 17: reason = "media-decode"; break;
+    case 124: reason = "media-timeout"; break;
+  }
   return new MediaFailure(reason, exit);
 }
 
@@ -59,5 +63,6 @@ const guidance: Record<MediaReason, [string,string]> = {
 
 export function describeMediaFailure(error: MediaFailure, italian: boolean) {
   const exit = error.workerExit == null ? "" : ", exit " + error.workerExit;
-  return guidance[error.reason][italian ? 1 : 0] + " [" + error.reason + exit + "]";
+  const child = error.backendExit == null ? "" : ", sd-cli " + error.backendExit;
+  return guidance[error.reason][italian ? 1 : 0] + " [" + error.reason + exit + child + "]";
 }

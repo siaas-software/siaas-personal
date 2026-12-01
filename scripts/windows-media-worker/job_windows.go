@@ -149,7 +149,7 @@ func launchSuspended(job syscall.Handle, exe, command, cwd string) (syscall.Proc
 		return pi, err
 	}
 	var env []uint16
-	for _, entry := range []string{"GGML_SCHED_DEBUG=1", "GGML_VK_FORCE_MAX_ALLOCATION_SIZE=536870912", "SystemRoot=" + root} {
+	for _, entry := range []string{"GGML_SCHED_DEBUG=1", "GGML_VK_FORCE_MAX_ALLOCATION_SIZE=536870912", "SystemRoot=" + root, "TEMP=" + cwd, "TMP=" + cwd} {
 		encoded, err := syscall.UTF16FromString(entry)
 		if err != nil {
 			return pi, err
@@ -161,7 +161,10 @@ func launchSuspended(job syscall.Handle, exe, command, cwd string) (syscall.Proc
 	const extendedStartup = 0x80000
 	const createNoWindow = 0x08000000
 	err = syscall.CreateProcess(app, cmd, nil, nil, true, extendedStartup|syscall.CREATE_UNICODE_ENVIRONMENT|createSuspended|createNoWindow, &env[0], dir, &si.StartupInfo, &pi)
-	return pi, err
+	if err != nil {
+		return pi, errLaunch
+	}
+	return pi, nil
 }
 
 func supervise(job syscall.Handle, pi syscall.ProcessInformation, cancel <-chan struct{}, deadline time.Time) error {
@@ -204,8 +207,11 @@ func supervise(job syscall.Handle, pi syscall.ProcessInformation, cancel <-chan 
 			continue
 		case syscall.WAIT_OBJECT_0:
 			var status uint32
-			if err := syscall.GetExitCodeProcess(pi.Process, &status); err != nil || status != 0 {
-				return errors.New("backend failed")
+			if err := syscall.GetExitCodeProcess(pi.Process, &status); err != nil {
+				return errors.New("process accounting failed")
+			}
+			if status != 0 {
+				return backendFailure(status)
 			}
 			return check()
 		default:

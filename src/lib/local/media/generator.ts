@@ -48,7 +48,7 @@ const windowsBackend = {
   size: 31950469,
 };
 const windowsWorkerSha =
-  "c701b183ad352c603a5adc8d52fd05c2c6e1da624c30638192da3f759b4a12f5";
+  "4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea";
 const registry = () =>
   windowsQualificationRequested()
     ? { backend: windowsBackend, model: cpuComponents.model }
@@ -193,7 +193,8 @@ export function verifyVulkanPlacement(log: string) {
     /RAM 0\.00MB\): text_encoders (\d+\.\d+)MB\(VRAM\), diffusion_model (\d+\.\d+)MB\(VRAM\), vae (\d+\.\d+)MB\(VRAM\)/,
   );
   if (
-    !splits.length ||
+    // A scheduled workspace records its CPU backend even at zero bytes. A direct
+    // graph has no splits; the pinned runner emits its positive per-stage peak after compute.
     splits.some((line) => !/^## SPLIT #\d+: Vulkan0 # \d+ inputs/.test(line)) ||
     !buffers.length ||
     buffers.some(
@@ -203,7 +204,7 @@ export function verifyVulkanPlacement(log: string) {
         ),
     ) ||
     !["clip", "unet", "taesd"].every((name) =>
-      log.includes(name + " compute buffer size:"),
+      new RegExp("\\b" + name + " compute buffer size: (?!0+(?:\\.0+)? )\\d+\\.\\d+ MB\\(VRAM\\) on Vulkan0 \\(peak across [1-9]\\d* segments?\\)").test(log),
     ) ||
     params.length !== 1 ||
     !weights ||

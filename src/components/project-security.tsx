@@ -320,7 +320,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
         {events.map((e) => (
           <li key={e.id}>
             {new Date(e.created_at).toLocaleString()} · {e.kind}{" "}
-            {e.details.tool_key} {e.details.permission} {e.details.reason_code} {e.details.worker_exit != null && ('exit ' + e.details.worker_exit)}
+            {e.details.tool_key} {e.details.permission} {e.details.reason_code} {e.details.worker_exit != null && ('exit ' + e.details.worker_exit)} {e.details.backend_exit != null && ('sd-cli ' + e.details.backend_exit)}
           </li>
         ))}
       </ul>

@@ -19,8 +19,10 @@ test("Vulkan placement verifier rejects absent, mixed and ambiguous evidence", (
   );
   const log = [weights, split, ...buffers].join("\n");
   verifyVulkanPlacement(log);
+  verifyVulkanPlacement(log.replace(split, ""));
   for (const bad of [
-    log.replace(split, ""),
+    log.replace(split, "").replace("16.00 MB", "0.00 MB"),
+    log.replace(split, "").replace("on Vulkan0", "on CPU"),
     log.replace("taesd", "other"),
     log.replace("4.67MB(VRAM)", "0.00MB(VRAM)"),
     log.replace("159.13MB(VRAM)", "159.13MB(RAM)"),

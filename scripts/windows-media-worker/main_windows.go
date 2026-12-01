@@ -73,6 +73,17 @@ func checkDriverEnvironment() error {
 	return nil
 }
 
+type backendFailure uint32
+
+func (e backendFailure) Error() string { return fmt.Sprintf("backend exit %d", uint32(e)) }
+
+var (
+	errLaunch      = errors.New("native process creation failed")
+	errContainment = errors.New("job containment failed")
+	errAdmission   = errors.New("Vulkan admission failed")
+	errDecode      = errors.New("invalid PNG data")
+)
+
 func run() error {
 	// Release the job even if a native driver blocks a supervising thread.
 	timer := time.AfterFunc(90*time.Second, func() { os.Exit(124) })
@@ -99,7 +110,7 @@ func run() error {
 		close(cancel)
 		// Allow normal job termination and handle closure first.
 		time.Sleep(250 * time.Millisecond)
-		os.Exit(1)
+		os.Exit(16)
 	}()
 	dir, err := os.Getwd()
 	if err != nil {
@@ -117,16 +128,19 @@ func run() error {
 	}
 	job, err := newJob()
 	if err != nil {
-		return err
+		return errContainment
 	}
 	defer syscall.CloseHandle(job)
 	if err := verifyVulkanBudget(); err != nil {
-		return err
+		return errAdmission
 	}
 	command := syscall.EscapeArg(exe) + " -v -m model.gguf --prompt-file prompt.txt --steps 1 --cfg-scale 1 --backend Vulkan0 --params-backend Vulkan0 --auto-fit off --max-vram Vulkan0=1.5 --disable-image-metadata -t 1 -W 256 -H 256 --seed " + seed + " -o result.png"
 	pi, err := launchSuspended(job, exe, command, dir)
 	if err != nil {
-		return err
+		if errors.Is(err, errLaunch) {
+			return err
+		}
+		return errContainment
 	}
 	defer syscall.CloseHandle(pi.Process)
 	defer syscall.CloseHandle(pi.Thread)
@@ -141,7 +155,7 @@ func run() error {
 		return errors.New("invalid peak job commit")
 	}
 	if err := verifyPNG("result.png"); err != nil {
-		return err
+		return errDecode
 	}
 	select {
 	case <-cancel:
@@ -152,9 +166,33 @@ func run() error {
 	return nil
 }
 
+func exitDiagnostic(err error) (int, string) {
+	var backend backendFailure
+	if errors.As(err, &backend) {
+		return 14, backend.Error()
+	}
+	switch err.Error() {
+	case errAdmission.Error():
+		return 11, "Vulkan admission failed"
+	case errContainment.Error(), "job membership unavailable", "job limits unavailable":
+		return 12, "job containment failed"
+	case errLaunch.Error(), "resume failed":
+		return 13, "native process creation failed"
+	case "wall limit reached":
+		return 124, "wall limit reached"
+	case "controller closed":
+		return 16, "controller closed"
+	case errDecode.Error():
+		return 17, "invalid PNG data"
+	default:
+		return 1, "worker failed"
+	}
+}
+
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "SIAAS worker:", err)
-		os.Exit(1)
+		code, diagnostic := exitDiagnostic(err)
+		fmt.Fprintln(os.Stderr, "SIAAS worker:", diagnostic)
+		os.Exit(code)
 	}
 }

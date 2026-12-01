@@ -20,7 +20,7 @@ export async function checkMediaWorkerExit() {
     assert(Number.isSafeInteger(pid) && pid > 1);
     const stat = () =>
       readFile("/proc/" + pid + "/stat", "utf8").catch((e) => {
-        if (e.code === "ENOENT") return "";
+        if (e.code === "ENOENT" || e.code === "ESRCH") return "";
         throw e;
       });
     while (!(await stat()).includes("(sleep)"))

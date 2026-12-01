@@ -33,7 +33,7 @@ export const EXECUTION_EVENT_KINDS = [
 export type ExecutionEventKind = (typeof EXECUTION_EVENT_KINDS)[number];
 export type ExecutionEventDetails = Partial<Record<
   | "execution_path" | "status" | "reason_code" | "permission"
-  | "worker_exit" | "tool_key" | "duration_ms" | "input_tokens"
+  | "backend_exit" | "worker_exit" | "tool_key" | "duration_ms" | "input_tokens"
   | "output_tokens" | "step_index" | "source_count",
   string | number | boolean | null
 >>;
@@ -83,7 +83,7 @@ function validatedDetails(input: ExecutionEventDetails | undefined) {
     if (allowed) {
       if (typeof value !== "string" || !allowed.has(value))
         throw new Error("Invalid execution event metadata.");
-    } else if (key === "worker_exit") {
+    } else if (key === "worker_exit" || key === "backend_exit") {
       if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 0xffffffff)
         throw new Error("Invalid worker exit code.");
     } else if (countFields.has(key)) {

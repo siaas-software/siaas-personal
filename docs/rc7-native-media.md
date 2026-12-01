@@ -9,7 +9,6 @@ In a real approved AI Image Studio run on the Work Linux host, SDXS Q8_0 produce
 On Windows 11, use PowerShell in the native desktop session. These commands only inspect the host. The expected maintainer configuration is an i7-1355U, Intel Iris Xe and approximately 32 GB installed RAM. Record actual results alongside the tested Git SHA.
 
 ~~~powershell
-git rev-parse HEAD
 Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
 Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,FreePhysicalMemory,FreeVirtualMemory,TotalVisibleMemorySize
 Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,PNPDeviceID
@@ -95,7 +94,8 @@ On November 30 the maintainer built 8a31e014d99d3bbaa3162f5fb0519c71d0c7a6c6 fro
 
 At 15:57:11 the first request reached Ask. The operator could not see the card above the assistant title. It expired at 15:58:11. The second request was explicitly approved at 16:03:44. The trace recorded tool.started followed by tool.failed and execution.failed at 16:03:57. No valid GPU samples or artifact were available. No helper or backend processes remained. Staging was empty and its ACL was protected with the current user as owner and FullControl. The historical monitor tracked sightings independently of usable GPU counters and could create placeholder rows. The absent CSV and the completion message establish neither backend startup nor GPU incompatibility.
 
-Review of pinned stable-diffusion.cpp commit 241518b35decc6e7042037c1e224142f7c42aee3 identified two execution paths. ComputeWorkspace::needs_scheduler can select direct single-device graph execution when all operators are supported. That path need not emit a scheduler SPLIT line. The existing qualification verifier requires positive placement evidence and fails closed if it is missing. This is a potential explanation for a future evidence failure, not a diagnosis of the November 30 run. The old application also replaced worker, receipt and placement exceptions with one generic message. The native helper in this checkpoint can return its own numeric exit code but maps a nonzero sd-cli status to “backend failed”; the underlying numeric backend status cannot be reconstructed from that message.
+Review of pinned stable-diffusion.cpp commit 241518b35decc6e7042037c1e224142f7c42aee3 identified two execution paths. ComputeWorkspace::needs_scheduler can select direct single-device graph execution when all operators are supported. That path need not emit a scheduler SPLIT line. The pinned runner tracks compute-buffer peaks after executing each stage and includes a CPU entry even for a zero-byte CPU buffer when its scheduler is used. Qualification requires positive Vulkan0 peaks for clip, unet and taesd, GPU-only parameters for the three model components, and a valid worker receipt and decoded artifact. Any foreign split or compute buffer fails qualification. The November 30 failure remains undiagnosed. The updated helper returns distinct containment, process creation, timeout, cancellation and backend statuses. For a backend failure the trace preserves both worker exit 14 and the actual unsigned sd-cli exit status. Only bounded codes and numbers leave the diagnostic parser.
+
 
 Image qualification remains open. In-flight native cancellation and revocation await execution. The next trial repeats the same bounded operation. It uses the normal Electron application, the assistant's operation-specific Ask approval, and the shared Media Engine. A device listing or a standalone generator run cannot close this gate.
 
@@ -117,7 +117,57 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $candidate = (Read-Host 'Exact candidate commit from the qualification checkpoint').Trim()
 $tree = (Read-Host 'Expected full source tree SHA from the same checkpoint').Trim()
-if ($candidate -cnotmatch '^[a-f0-9]{40}
+if ($candidate -cnotmatch '^[a-f0-9]{40}$' -or $tree -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid source pins' }
+$source = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("siaas-src-" + [guid]::NewGuid()))
+$zip = Join-Path $source.FullName 'source.zip'
+Invoke-WebRequest "https://codeload.github.com/siaas-software/siaas-personal/zip/$candidate" -OutFile $zip
+# Verify every ZIP entry before extraction against the immutable repository tree.
+$commit = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/commits/$candidate"
+if ($commit.sha -cne $candidate -or $commit.tree.sha -cne $tree) { throw 'Commit and tree mismatch' }
+$manifest = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/trees/${tree}?recursive=1"
+if ($manifest.truncated -or $manifest.sha -cne $tree) { throw 'Incomplete source manifest' }
+$entries = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+$directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($f in $manifest.tree) {
+    if ($f.type -eq 'tree') { [void]$directories.Add($f.path); continue }
+    if ($f.type -ne 'blob' -or $f.mode -notin '100644','100755') { throw 'Unexpected source entry type' }
+    $entries.Add($f.path,$f)
+}
+$prefix = "siaas-personal-$candidate/"
+$z = [IO.Compression.ZipFile]::OpenRead($zip)
+try {
+    foreach ($entry in $z.Entries) {
+        if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Unexpected source root' }
+        $path = $entry.FullName.Substring($prefix.Length)
+        if ($path.Contains('\') -or $path -match '(^/|(^|/)\.\.(/|$)|:)') { throw 'Unsafe ZIP path' }
+        if (!$entry.Name) {
+            if ($path -and !$directories.Contains($path.TrimEnd('/'))) { throw 'Unexpected source directory' }
+            continue
+        }
+        if (!$entries.ContainsKey($path)) { throw 'Unexpected or duplicate source file' }
+        if ($entry.Length -ne $entries[$path].size) { throw 'Source size mismatch' }
+        $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
+        $stream = $entry.Open()
+        try {
+            $hash.AppendData([Text.Encoding]::ASCII.GetBytes("blob $($entry.Length)`0"))
+            $buffer = [byte[]]::new(65536)
+            while (($n = $stream.Read($buffer,0,$buffer.Length)) -gt 0) { $hash.AppendData($buffer,0,$n) }
+            if ([Convert]::ToHexString($hash.GetHashAndReset()) -ne $entries[$path].sha) { throw "Source digest mismatch: $path" }
+        } finally { $stream.Dispose(); $hash.Dispose() }
+        [void]$entries.Remove($path)
+    }
+} finally { $z.Dispose() }
+if ($entries.Count) { throw 'ZIP is missing tracked source files' }
+Get-FileHash -LiteralPath $zip -Algorithm SHA256
+Expand-Archive -LiteralPath $zip -DestinationPath $source.FullName
+$root = Join-Path $source.FullName "siaas-personal-$candidate"
+Set-Location -LiteralPath $root
+Write-Host "Candidate source directory $root"
+~~~
+
+The source is ready. Continue in the same PowerShell session on the Windows host.
+
+~~~powershell
 if ((go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go 1.25.6 windows/amd64 required' }
 if ((node -p "process.versions.node.split('.')[0]") -ne '24') { throw 'Node 24 required' }
 $adapter = @(Get-CimInstance Win32_VideoController | Where-Object Name -eq 'Intel(R) Iris(R) Xe Graphics')
@@ -135,12 +185,12 @@ try {
     go test -count=1 -timeout 60s -v . | Tee-Object (Join-Path $trial.FullName 'containment.txt')
     go build -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o $helper .
 } finally { Pop-Location }
-$expected = 'c701b183ad352c603a5adc8d52fd05c2c6e1da624c30638192da3f759b4a12f5'
+$expected = '4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea'
 if ((Get-FileHash $helper).Hash -ne $expected) { throw 'Worker digest differs. Stop here.' }
 $raw = & $helper --probe
 $probe = $raw | ConvertFrom-Json
 $raw | Set-Content (Join-Path $trial.FullName 'vulkan-budget.json')
-if ($probe.availableLocalHeapBytes -lt 2GB -or !$probe.driverVersion) { throw 'Vulkan heap or driver admission failed' }
+if ($probe.availableLocalHeapBytes -lt 2GB -or $probe.driverVersion -ne 1659737 -or $probe.deviceId -ne 42913 -or $probe.vulkanApiVersion -ne 4206856) { throw 'Vulkan heap or driver admission failed' }
 $env:SIAAS_RC7_WORKER_SHA256 = $expected
 $env:SIAAS_RC7_VK_DRIVER_VERSION = [string]$probe.driverVersion
 $env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
@@ -174,200 +224,6 @@ $profileDir = (Get-Item -LiteralPath (Read-Host 'Disposable profile directory'))
 $PSNativeCommandUseErrorActionPreference = $false
 pwsh -NoProfile -File (Join-Path $root 'tests/windows-media-monitor.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Monitor regression failed' }
-pwsh -NoProfile -File (Join-Path $root 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir
-Write-Host "Monitor exit code $LASTEXITCODE"
-~~~
-
-After the run, close the disposable app normally and independently decode the downloaded PNG and verify the receipt from its SQLite database. Use the artifact ID from this assistant. Compare the reported project and assistant IDs with the approved operation.
-
-~~~powershell
-$png = (Resolve-Path (Read-Host 'Path to downloaded PNG')).Path
-$id = Read-Host 'Approved artifact ID'
-Add-Type -AssemblyName System.Drawing
-$bmp = [System.Drawing.Bitmap]::new($png)
-try {
-    if ($bmp.RawFormat.Guid -ne [System.Drawing.Imaging.ImageFormat]::Png.Guid -or $bmp.Width -ne 256 -or $bmp.Height -ne 256) { throw 'Image format or dimensions differ' }
-    $colors = [System.Collections.Generic.HashSet[int]]::new()
-    for ($y=0; $y -lt 256; $y++) { for ($x=0; $x -lt 256; $x++) { [void]$colors.Add($bmp.GetPixel($x,$y).ToArgb()) } }
-    if ($colors.Count -lt 2) { throw 'Uniform image' }
-} finally { $bmp.Dispose() }
-$sha = (Get-FileHash $png).Hash.ToLowerInvariant()
-node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const [db,id,sha]=process.argv.slice(1); const r=new DatabaseSync(db,{readOnly:true}).prepare("SELECT project_id,assistant_id,digest,peak_job_commit_bytes,wall_ms FROM media_files JOIN media_qualification ON file_id=id WHERE id=?").get(id); if(!r||r.digest!==sha||!r.peak_job_commit_bytes||!r.wall_ms)process.exit(1); console.log(JSON.stringify(r))' (Join-Path $profileDir 'siaas.sqlite') $id $sha
-if (@(Get-ChildItem -Force -LiteralPath (Join-Path $profileDir 'media-staging-windows')).Count) { throw 'Staging still occupied' }
-~~~
- -or $zipHash -notmatch '^[a-f0-9]{64}
-if ((go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go 1.25.6 windows/amd64 required' }
-if ((node -p "process.versions.node.split('.')[0]") -ne '24') { throw 'Node 24 required' }
-$adapter = @(Get-CimInstance Win32_VideoController | Where-Object Name -eq 'Intel(R) Iris(R) Xe Graphics')
-if ($adapter.Count -ne 1 -or $adapter[0].DriverVersion -ne '31.0.101.4953') { throw 'Adapter or Windows driver changed' }
-$trial = New-Item -Type Directory -Path (Join-Path $env:TEMP ("siaas-rc7-image-" + [guid]::NewGuid()))
-$profileDir = Join-Path $trial.FullName 'profile'
-npm run desktop:install
-$helper = Join-Path $root '.next\standalone\scripts\windows-media-worker.exe'
-New-Item -ItemType Directory -Force (Split-Path $helper) | Out-Null
-$env:CGO_ENABLED='0'
-$env:GO111MODULE='on'
-$env:GOTOOLCHAIN='local'
-Push-Location scripts/windows-media-worker
-try {
-    go test -count=1 -timeout 60s -v . | Tee-Object (Join-Path $trial.FullName 'containment.txt')
-    go build -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o $helper .
-} finally { Pop-Location }
-$expected = 'c701b183ad352c603a5adc8d52fd05c2c6e1da624c30638192da3f759b4a12f5'
-if ((Get-FileHash $helper).Hash -ne $expected) { throw 'Worker digest differs. Stop here.' }
-$raw = & $helper --probe
-$probe = $raw | ConvertFrom-Json
-$raw | Set-Content (Join-Path $trial.FullName 'vulkan-budget.json')
-if ($probe.availableLocalHeapBytes -lt 2GB -or !$probe.driverVersion) { throw 'Vulkan heap or driver admission failed' }
-$env:SIAAS_RC7_WORKER_SHA256 = $expected
-$env:SIAAS_RC7_VK_DRIVER_VERSION = [string]$probe.driverVersion
-$env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
-~~~
-
-With explicit consent to acquire the MIT backend (31,950,469 bytes) and OpenRAIL++ model (682,847,200 bytes), run the block below. The model is the combined SDXS Q8_0 GGUF with text encoder and tiny decoder. Keep several GiB of local disk available for imports, staging and build products. The commands select the model by immutable revision and verify its LFS digest.
-
-~~~powershell
-$archive = Join-Path $trial.FullName 'backend.zip'
-$model = Join-Path $trial.FullName 'sdxs.gguf'
-$repo = 'concedo/sdxs-512-tinySDdistilled-GGUF'
-$rev = '3144d898d61492f8382ffcabec055733fc5b2a0e'
-$digest = '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a'
-if ((Get-FileHash $archive).Hash -ne 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend digest differs' }
-if ((Get-FileHash $model).Hash -ne $digest) { throw 'Model digest differs' }
-$env:SIAAS_NODE_EXECUTABLE = (Get-Command node.exe).Source
-Write-Host "Profile: $profileDir`nBackend: $archive`nModel: $model"
-& .\node_modules\.bin\electron.cmd .\desktop\main.cjs "--user-data-dir=$profileDir"
-~~~
-
-1. Enable the Windows qualification in Media Engine Settings. Install the two absolute local paths printed above. Enable the 256 × 256 test. In a fresh project and assistant, set media generation to **Ask**. Before submitting, start the measurement block below in a second PowerShell window.
-2. Submit `/media {"kind":"generate-image","prompt":"A red ceramic cup on a white table","width":256,"seed":41}` in that assistant's chat. Verify the Vulkan0 qualification profile and the displayed operation, then explicitly approve once. The worker uses one step, one thread, auto-fit off, a single active backend process, 4.5 GiB job commit, 100 seconds job CPU time, a 90-second wall deadline, and a 512 MiB single Vulkan allocation setting. The backend's 1.5 GiB buffer setting and 2 GiB free heap admission are distinct from total memory used by Windows or the graphics driver. Mixed placement, unavailable placement evidence or missing receipt fails qualification.
-3. Download the result. Retain the execution ID, scoped artifact ID, trace outcome, worker SHA, heap probe, counter samples and decoded dimensions. Repeat with a fresh approval, cancel during execution, then verify the backend exited and no second artifact was published. Exercise revocation during a separate job and the controller-close tests above. A run with missing counters, fallback, setup failure, or incomplete cleanup remains open.
-4. Keep Wan Q4 blocked pending successful image qualification and a separate video-specific enforceable resource envelope. The image profile does not authorize any video download.
-
-Start the monitor in a second native PowerShell 7 window before submitting the request. Use the extracted candidate's source directory and the absolute disposable profile directory. Exit 0 requires a scoped backend sighting, a valid GPU sample and observed exit. Exit 2 means incomplete observations. Exit 1 indicates an input or monitoring error. A header-only CSV contains zero samples. Sampling can miss short-lived processes.
-
-~~~powershell
-$root = (Get-Item -LiteralPath (Read-Host 'Candidate source directory')).FullName
-$profileDir = (Get-Item -LiteralPath (Read-Host 'Disposable profile directory')).FullName
-pwsh -NoProfile -File (Join-Path $root 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir
-Write-Host "Monitor exit code $LASTEXITCODE"
-~~~
-
-After the run, close the disposable app normally and independently decode the downloaded PNG and verify the receipt from its SQLite database. Use the artifact ID from this assistant. Compare the reported project and assistant IDs with the approved operation.
-
-~~~powershell
-$png = (Resolve-Path (Read-Host 'Path to downloaded PNG')).Path
-$id = Read-Host 'Approved artifact ID'
-Add-Type -AssemblyName System.Drawing
-$bmp = [System.Drawing.Bitmap]::new($png)
-try {
-    if ($bmp.RawFormat.Guid -ne [System.Drawing.Imaging.ImageFormat]::Png.Guid -or $bmp.Width -ne 256 -or $bmp.Height -ne 256) { throw 'Image format or dimensions differ' }
-    $colors = [System.Collections.Generic.HashSet[int]]::new()
-    for ($y=0; $y -lt 256; $y++) { for ($x=0; $x -lt 256; $x++) { [void]$colors.Add($bmp.GetPixel($x,$y).ToArgb()) } }
-    if ($colors.Count -lt 2) { throw 'Uniform image' }
-} finally { $bmp.Dispose() }
-$sha = (Get-FileHash $png).Hash.ToLowerInvariant()
-node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const [db,id,sha]=process.argv.slice(1); const r=new DatabaseSync(db,{readOnly:true}).prepare("SELECT project_id,assistant_id,digest,peak_job_commit_bytes,wall_ms FROM media_files JOIN media_qualification ON file_id=id WHERE id=?").get(id); if(!r||r.digest!==sha||!r.peak_job_commit_bytes||!r.wall_ms)process.exit(1); console.log(JSON.stringify(r))' (Join-Path $profileDir 'siaas.sqlite') $id $sha
-if (@(Get-ChildItem -Force -LiteralPath (Join-Path $profileDir 'media-staging-windows')).Count) { throw 'Staging still occupied' }
-~~~
-) { throw 'Invalid source pins' }
-$source = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("siaas-src-" + [guid]::NewGuid()))
-$zip = Join-Path $source.FullName 'source.zip'
-Invoke-WebRequest "https://codeload.github.com/siaas-software/siaas-personal/zip/$candidate" -OutFile $zip
-# Verify every ZIP entry before extraction against the immutable repository tree.
-$commit = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/commits/$candidate"
-if ($commit.sha -cne $candidate -or $commit.tree.sha -cne $tree) { throw 'Commit and tree mismatch' }
-$manifest = Invoke-RestMethod "https://api.github.com/repos/siaas-software/siaas-personal/git/trees/${tree}?recursive=1"
-if ($manifest.truncated -or $manifest.sha -cne $tree) { throw 'Incomplete source manifest' }
-$entries = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-$directories = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-foreach ($f in $manifest.tree) {
-    if ($f.type -eq 'tree') { [void]$directories.Add($f.path); continue }
-    if ($f.type -ne 'blob' -or $f.mode -notin '100644','100755') { throw 'Unexpected source entry type' }
-    $entries.Add($f.path,$f.sha)
-}
-$prefix = "siaas-personal-$candidate/"
-$z = [IO.Compression.ZipFile]::OpenRead($zip)
-try {
-    foreach ($entry in $z.Entries) {
-        if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Unexpected source root' }
-        $path = $entry.FullName.Substring($prefix.Length)
-        if ($path.Contains('\') -or $path -match '(^/|(^|/)\.\.(/|$)|:)') { throw 'Unsafe ZIP path' }
-        if (!$entry.Name) {
-            if ($path -and !$directories.Contains($path.TrimEnd('/'))) { throw 'Unexpected source directory' }
-            continue
-        }
-        if (!$entries.ContainsKey($path)) { throw 'Unexpected or duplicate source file' }
-        $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
-        $stream = $entry.Open()
-        try {
-            $hash.AppendData([Text.Encoding]::ASCII.GetBytes("blob $($entry.Length)`0"))
-            $buffer = [byte[]]::new(65536)
-            while (($n = $stream.Read($buffer,0,$buffer.Length)) -gt 0) { $hash.AppendData($buffer,0,$n) }
-            if ([Convert]::ToHexString($hash.GetHashAndReset()) -ne $entries[$path]) { throw "Source digest mismatch: $path" }
-        } finally { $stream.Dispose(); $hash.Dispose() }
-        [void]$entries.Remove($path)
-    }
-} finally { $z.Dispose() }
-if ($entries.Count) { throw 'ZIP is missing tracked source files' }
-Get-FileHash -LiteralPath $zip -Algorithm SHA256
-Expand-Archive -LiteralPath $zip -DestinationPath $source.FullName
-$root = Join-Path $source.FullName "siaas-personal-$candidate"
-Set-Location -LiteralPath $root
-Write-Host "Candidate source directory $root"
-if ((go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go 1.25.6 windows/amd64 required' }
-if ((node -p "process.versions.node.split('.')[0]") -ne '24') { throw 'Node 24 required' }
-$adapter = @(Get-CimInstance Win32_VideoController | Where-Object Name -eq 'Intel(R) Iris(R) Xe Graphics')
-if ($adapter.Count -ne 1 -or $adapter[0].DriverVersion -ne '31.0.101.4953') { throw 'Adapter or Windows driver changed' }
-$trial = New-Item -Type Directory -Path (Join-Path $env:TEMP ("siaas-rc7-image-" + [guid]::NewGuid()))
-$profileDir = Join-Path $trial.FullName 'profile'
-npm run desktop:install
-$helper = Join-Path $root '.next\standalone\scripts\windows-media-worker.exe'
-New-Item -ItemType Directory -Force (Split-Path $helper) | Out-Null
-$env:CGO_ENABLED='0'
-$env:GO111MODULE='on'
-$env:GOTOOLCHAIN='local'
-Push-Location scripts/windows-media-worker
-try {
-    go test -count=1 -timeout 60s -v . | Tee-Object (Join-Path $trial.FullName 'containment.txt')
-    go build -buildvcs=false -trimpath -ldflags='-s -w -buildid=' -o $helper .
-} finally { Pop-Location }
-$expected = 'c701b183ad352c603a5adc8d52fd05c2c6e1da624c30638192da3f759b4a12f5'
-if ((Get-FileHash $helper).Hash -ne $expected) { throw 'Worker digest differs. Stop here.' }
-$raw = & $helper --probe
-$probe = $raw | ConvertFrom-Json
-$raw | Set-Content (Join-Path $trial.FullName 'vulkan-budget.json')
-if ($probe.availableLocalHeapBytes -lt 2GB -or !$probe.driverVersion) { throw 'Vulkan heap or driver admission failed' }
-$env:SIAAS_RC7_WORKER_SHA256 = $expected
-$env:SIAAS_RC7_VK_DRIVER_VERSION = [string]$probe.driverVersion
-$env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
-~~~
-
-With explicit consent to acquire the MIT backend (31,950,469 bytes) and OpenRAIL++ model (682,847,200 bytes), run the block below. The model is the combined SDXS Q8_0 GGUF with text encoder and tiny decoder. Keep several GiB of local disk available for imports, staging and build products. The commands select the model by immutable revision and verify its LFS digest.
-
-~~~powershell
-$archive = Join-Path $trial.FullName 'backend.zip'
-$model = Join-Path $trial.FullName 'sdxs.gguf'
-$repo = 'concedo/sdxs-512-tinySDdistilled-GGUF'
-$rev = '3144d898d61492f8382ffcabec055733fc5b2a0e'
-$digest = '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a'
-if ((Get-FileHash $archive).Hash -ne 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend digest differs' }
-if ((Get-FileHash $model).Hash -ne $digest) { throw 'Model digest differs' }
-$env:SIAAS_NODE_EXECUTABLE = (Get-Command node.exe).Source
-Write-Host "Profile: $profileDir`nBackend: $archive`nModel: $model"
-& .\node_modules\.bin\electron.cmd .\desktop\main.cjs "--user-data-dir=$profileDir"
-~~~
-
-1. Enable the Windows qualification in Media Engine Settings. Install the two absolute local paths printed above. Enable the 256 × 256 test. In a fresh project and assistant, set media generation to **Ask**. Before submitting, start the measurement block below in a second PowerShell window.
-2. Submit `/media {"kind":"generate-image","prompt":"A red ceramic cup on a white table","width":256,"seed":41}` in that assistant's chat. Verify the Vulkan0 qualification profile and the displayed operation, then explicitly approve once. The worker uses one step, one thread, auto-fit off, a single active backend process, 4.5 GiB job commit, 100 seconds job CPU time, a 90-second wall deadline, and a 512 MiB single Vulkan allocation setting. The backend's 1.5 GiB buffer setting and 2 GiB free heap admission are distinct from total memory used by Windows or the graphics driver. Mixed placement, unavailable placement evidence or missing receipt fails qualification.
-3. Download the result. Retain the execution ID, scoped artifact ID, trace outcome, worker SHA, heap probe, counter samples and decoded dimensions. Repeat with a fresh approval, cancel during execution, then verify the backend exited and no second artifact was published. Exercise revocation during a separate job and the controller-close tests above. A run with missing counters, fallback, setup failure, or incomplete cleanup remains open.
-4. Keep Wan Q4 blocked pending successful image qualification and a separate video-specific enforceable resource envelope. The image profile does not authorize any video download.
-
-Start the monitor in a second native PowerShell 7 window before submitting the request. Use the extracted candidate's source directory and the absolute disposable profile directory. Exit 0 requires a scoped backend sighting, a valid GPU sample and observed exit. Exit 2 means incomplete observations. Exit 1 indicates an input or monitoring error. A header-only CSV contains zero samples. Sampling can miss short-lived processes.
-
-~~~powershell
-$root = (Get-Item -LiteralPath (Read-Host 'Candidate source directory')).FullName
-$profileDir = (Get-Item -LiteralPath (Read-Host 'Disposable profile directory')).FullName
 pwsh -NoProfile -File (Join-Path $root 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir
 Write-Host "Monitor exit code $LASTEXITCODE"
 ~~~

@@ -390,7 +390,34 @@ try {
       await page.keyboard.press("Enter");
       assert.equal((await directTrial).status, "error");
       await page.getByText("Operation rejected.", {exact:true}).waitFor();
-      db.sql.prepare("DELETE FROM conversations WHERE id=?").run(directApproval.sessionId);
+      const expiringTrial = direct(assistants[0], "List sources", "builtin:list-sources");
+      const expiring = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      // A second direct session for the same assistant must not expose its request here.
+      await page.waitForResponse(response => response.url().endsWith("/approvals") && response.ok());
+      assert.equal(await card.count(), 0);
+      await page.goto(origin + "/?project=" + project.id + "&lang=it");
+      const cancellation = complete("List sources", "builtin:list-sources");
+      const projectCard = page.getByRole("region", {name: "Richiesta di approvazione"});
+      await projectCard.waitFor({timeout: 4500});
+      assert.equal(await projectCard.count(), 1);
+      await projectCard.getByRole("button", {name: "Annulla", exact: true}).press("Space");
+      assert.equal((await cancellation).status, "error");
+      await page.getByText("Operazione annullata.", {exact: true}).waitFor();
+      assert.deepEqual((await api("/api/projects/" + project.id + "/approvals")).pending.map(row => row.id), [expiring.id]);
+      await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + expiring.sessionId + "&lang=en");
+      await card.waitFor();
+      const seconds = async () => Number((await card.getByRole("timer").innerText()).match(/\d+/)?.[0]);
+      const firstSeconds = await seconds();
+      assert(firstSeconds > 0 && firstSeconds <= 60);
+      await until(async () => (await seconds()) < firstSeconds);
+      // Exercise the real 60-second lease without overriding the application clock.
+      await page.getByText("Approval expired.", {exact: true}).waitFor({timeout: 65000});
+      assert.equal(await card.count(), 0);
+      assert.equal((await expiringTrial).status, "error");
+      for (const id of [directApproval.sessionId, expiring.sessionId]) {
+        db.sql.prepare("DELETE FROM conversations WHERE id=?").run(id);
+      }
+      console.log("PASS approval countdown, expiration, keyboard rejection and cancellation, and isolation across project and direct conversations.");
       await api(policyUrl, "PUT", { rules: [] });
       configure();
       console.log("PASS authenticated English and Italian approval controls resume the suspended operation.");
