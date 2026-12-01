@@ -1,3 +1,4 @@
+import { MediaFailure } from "../media-diagnostics";
 import { skillGuidance } from "./project-skills";
 import { runNativeOperation, type ToolTrace } from "./native-permissions";
 import { randomUUID } from "node:crypto";
@@ -332,7 +333,9 @@ async function runAssistantTask(
     signal.throwIfAborted();
     if (!text.trim()) throw new Error("Empty generation");
   } catch (error) {
-    errorMessage = signal.aborted
+    errorMessage = error instanceof MediaFailure
+      ? (language === "it" ? "Prova Media Engine fallita" : "Media Engine qualification failed") + " (" + error.reason + (error.workerExit == null ? "" : ", exit " + error.workerExit) + ")."
+      : signal.aborted
       ? language === "it"
         ? "Esecuzione annullata o scaduta."
         : "Execution cancelled or timed out."

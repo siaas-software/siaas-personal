@@ -1,3 +1,4 @@
+import { mediaReasons } from "../media-diagnostics";
 import { randomUUID } from "node:crypto";
 import type { LocalDatabase } from "./database";
 import { LOCAL_USER_ID } from "../runtime";
@@ -32,7 +33,7 @@ export const EXECUTION_EVENT_KINDS = [
 export type ExecutionEventKind = (typeof EXECUTION_EVENT_KINDS)[number];
 export type ExecutionEventDetails = Partial<Record<
   | "execution_path" | "status" | "reason_code" | "permission"
-  | "tool_key" | "duration_ms" | "input_tokens"
+  | "worker_exit" | "tool_key" | "duration_ms" | "input_tokens"
   | "output_tokens" | "step_index" | "source_count",
   string | number | boolean | null
 >>;
@@ -64,7 +65,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const traceCodes = new Map<string, ReadonlySet<string>>([
   ["execution_path", new Set(["native-action", "deterministic", "media", "mcp", "model", "model-structured",
     "arithmetic", "structured", "document", "website", "help", "clarify"])],
-  ["reason_code", new Set(["hard-deny", "unregistered", "assistant-scope", "project-rule", "default", "unknown"])],
+  ["reason_code", new Set([...mediaReasons, "hard-deny", "unregistered", "assistant-scope", "project-rule", "default", "unknown"])],
   ["permission", new Set(["allow", "ask", "deny"])],
   ["status", new Set(["running", "complete", "error", "cancelled"])],
   ["tool_key", new Set(["documents.read", "datasets.query", "reports.create", "mcp.write","media.process","media.image.generate"])],
@@ -82,6 +83,9 @@ function validatedDetails(input: ExecutionEventDetails | undefined) {
     if (allowed) {
       if (typeof value !== "string" || !allowed.has(value))
         throw new Error("Invalid execution event metadata.");
+    } else if (key === "worker_exit") {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 0xffffffff)
+        throw new Error("Invalid worker exit code.");
     } else if (countFields.has(key)) {
       if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
         throw new Error("Invalid execution event count.");

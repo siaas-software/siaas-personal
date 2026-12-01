@@ -1,3 +1,4 @@
+import { mediaPhase } from "../../media-diagnostics";
 import { execFile, spawn } from "node:child_process";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { generateImage } from "./generator";
@@ -95,7 +96,7 @@ export async function processFrames(
   ]);
   let directory: string | undefined;
   try {
-    directory = claimMediaStaging(db);
+    directory = qualification ? await mediaPhase("media-staging", async () => claimMediaStaging(db), deadline) : claimMediaStaging(db);
     for (let i = 0; i < inputs.length; i++)
       await writeFile(
         join(directory, `frame-${i}.${videoInput ? "mp4" : "png"}`),

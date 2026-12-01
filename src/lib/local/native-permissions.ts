@@ -1,3 +1,4 @@
+import { MediaFailure } from "../media-diagnostics";
 import { randomUUID } from "node:crypto";
 import { ActionError } from "../actions";
 import { LOCAL_USER_ID } from "../runtime";
@@ -82,7 +83,7 @@ export async function runNativeOperation<T>(
     originalRevision: revision(),
   }));
   const store = new ExecutionEventStore(db);
-  const audit = (kind: ExecutionEventKind) =>
+  const audit = (kind: ExecutionEventKind, failure?: MediaFailure) =>
     store.append({
       ...scope,
       kind,
@@ -90,7 +91,7 @@ export async function runNativeOperation<T>(
         db.get("assistants", assistantId)?.project_id === scope.projectId
           ? assistantId
           : null,
-      details: { tool_key: capability },
+      details: { tool_key: capability, ...(failure && { reason_code: failure.reason }), ...(failure?.workerExit != null && { worker_exit: failure.workerExit }) },
     });
   store.append({
     ...scope,
@@ -163,7 +164,7 @@ export async function runNativeOperation<T>(
   try {
     result = await execute(revalidate);
   } catch (error) {
-    audit(signal.aborted ? "tool.cancelled" : "tool.failed");
+    audit(signal.aborted ? "tool.cancelled" : "tool.failed", error instanceof MediaFailure ? error : undefined);
     throw error;
   }
   audit("tool.completed");

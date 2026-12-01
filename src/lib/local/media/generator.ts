@@ -1,3 +1,4 @@
+import { classifyWorker, MediaFailure, mediaPhase, type MediaReason } from "../../media-diagnostics";
 import {
   claimMediaStaging,
   ensurePrivateDirectory,
@@ -222,7 +223,7 @@ async function runQualification(
   const system = process.env.SystemRoot;
   const { driverVersion } = generationIdentity();
   if (!system || !isAbsolute(system) || !driverVersion)
-    throw new Error("Invalid system configuration.");
+    throw new MediaFailure("media-launch");
   signal.throwIfAborted();
   return new Promise<QualificationMetrics>((resolve, reject) => {
     const child = spawn(join(dir, "windows-media-worker.exe"), [String(seed)], {
@@ -239,9 +240,9 @@ async function runQualification(
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let length = 0;
-    let failed = false;
+    let failure: MediaReason | undefined;
     function cancel() {
-      failed = true;
+      failure ??= signal.aborted ? (signal.reason?.name === "TimeoutError" ? "media-timeout" : "media-cancelled") : "media-worker";
       child.stdin.destroy();
       child.kill("SIGKILL");
     }
@@ -249,33 +250,32 @@ async function runQualification(
     // so an assignment split across two reads still stops a foreign backend.
     const tails = new Map<Buffer[], string>();
     function append(chunk: Buffer, dest: Buffer[]) {
-      if (failed) return;
+      if (failure) return;
       const window = (tails.get(dest) ?? "") + chunk.toString("latin1");
       if (/## SPLIT #\d+: (?!Vulkan0 #)[^\r\n#]+ #/.test(window)) {
+        failure = "media-foreign-placement";
         cancel();
         return;
       }
       tails.set(dest, window.slice(-128));
       length += chunk.length;
-      if (length > 4 * 1024 * 1024) cancel();
+      if (length > 4 * 1024 * 1024) { failure = "media-log-limit"; cancel(); }
       else dest.push(chunk);
     }
     child.stdout.on("data", (chunk) => append(chunk, stdout));
     child.stderr.on("data", (chunk) => append(chunk, stderr));
     child.stdin.on("error", cancel);
     child.on("error", () => {
-      failed = true;
+      failure = "media-launch";
     });
     child.once("close", (code) => {
       signal.removeEventListener("abort", cancel);
-      if (code !== 0 || failed || signal.aborted)
-        return reject(
-          new Error("Windows qualification failed or was cancelled."),
-        );
+      if (failure) return reject(new MediaFailure(failure, code ?? undefined));
+      if (code !== 0) return reject(classifyWorker(code, Buffer.concat(stderr).toString()));
       const output = Buffer.concat(stdout).toString();
       const last = output.trimEnd().split(/\r?\n/).at(-1);
       if (!last?.startsWith("SIAAS_WORKER_METRICS "))
-        return reject(new Error("Missing native decode evidence."));
+        return reject(new MediaFailure("media-evidence"));
       try {
         const m = JSON.parse(last.slice("SIAAS_WORKER_METRICS ".length));
         if (
@@ -292,7 +292,7 @@ async function runQualification(
         verifyVulkanPlacement(output + "\n" + Buffer.concat(stderr).toString());
         resolve({ peakJobCommitBytes: m.peakJobCommitBytes, wallMs: m.wallMs });
       } catch {
-        reject(new Error("Invalid native worker measurements."));
+        reject(new MediaFailure("media-evidence"));
       }
     });
     signal.addEventListener("abort", cancel, { once: true });
@@ -316,15 +316,19 @@ export async function generateImage(
       throw new Error("Qualification requires a 256 pixel image.");
     await writeFile(
       join(dir, "windows-media-worker.exe"),
-      await verifiedHelper(),
+      await mediaPhase("media-helper", verifiedHelper, signal),
       { flag: "wx", signal },
     );
   }
+  const stage = <T>(phase: MediaReason, action: () => Promise<T>) =>
+    qualification ? mediaPhase(phase, action, signal) : action();
+  if (qualification && freemem() < 2 * 1024 ** 3) throw new MediaFailure("media-admission");
   if (freemem() < 2 * 1024 ** 3)
     throw new Error("Insufficient available memory.");
-  await requireSpace(dir, cpuComponents.model.size + 200 * 1024 * 1024);
+  await stage("media-admission", () => requireSpace(dir, cpuComponents.model.size + 200 * 1024 * 1024));
   const binary = join(dir, "backend.zip");
-  await hashCopy(location(profile, "backend"), binary, "backend", signal);
+  await stage("media-backend-copy", () => hashCopy(location(profile, "backend"), binary, "backend", signal));
+  await stage("media-zip", async () => {
   const zip = await fromBufferPromise(await readFile(binary), {
     lazyEntries: true,
     strictFileNames: true,
@@ -353,8 +357,9 @@ export async function generateImage(
   } finally {
     zip.close();
   }
+  });
   const model = join(dir, "model.gguf");
-  await hashCopy(location(profile, "model"), model, "model", signal);
+  await stage("media-model-copy", () => hashCopy(location(profile, "model"), model, "model", signal));
   await writeFile(join(dir, "prompt.txt"), prompt, { flag: "wx", mode: 0o600 });
   revalidate();
   let metrics: QualificationMetrics | undefined;
@@ -398,7 +403,9 @@ export async function generateImage(
           maxBuffer: 65536,
         },
       );
-  } catch {
+  } catch (error) {
+    if (qualification && error instanceof MediaFailure) throw error;
+    if (qualification) throw new MediaFailure("media-launch");
     throw new Error("Image generation failed or was cancelled.");
   }
   const size = (await stat(join(dir, "result.png"))).size;
