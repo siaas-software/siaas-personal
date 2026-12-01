@@ -2,12 +2,15 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EvidenceDir,
+    [switch]$UiRetest,
+    [string]$VerifiedWorkerPath,
     [string]$CacheDir = (Join-Path $env:LOCALAPPDATA 'SIAAS-RC7-qualification-cache')
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Native Windows x64 required.' }
 if (![IO.Path]::IsPathFullyQualified($EvidenceDir) -or (Test-Path -LiteralPath $EvidenceDir)) { throw 'Supply a new absolute evidence directory.' }
+if ($UiRetest -and (!$VerifiedWorkerPath -or !(Test-Path -LiteralPath $VerifiedWorkerPath -PathType Leaf))) { throw 'UI retest requires the previously qualified worker file.' }
 $root = Split-Path $PSScriptRoot
 New-Item -ItemType Directory -Path $EvidenceDir | Out-Null
 New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
@@ -47,6 +50,7 @@ try {
     & $node --version | Set-Content (Join-Path $EvidenceDir 'versions.txt')
     & $node $npm --version | Add-Content (Join-Path $EvidenceDir 'versions.txt')
     $PSVersionTable.PSVersion.ToString() | Add-Content (Join-Path $EvidenceDir 'versions.txt')
+    if (!$UiRetest) {
     $go = (Get-Command go.exe -ErrorAction SilentlyContinue).Source
     if (!$go -or (& $go version) -ne 'go version go1.25.6 windows/amd64') {
         $release = Invoke-RestMethod 'https://go.dev/dl/?mode=json&include=all'
@@ -59,9 +63,11 @@ try {
     }
     if ((& $go version) -ne 'go version go1.25.6 windows/amd64') { throw 'Go version differs.' }
     & $go version | Add-Content (Join-Path $EvidenceDir 'versions.txt')
+    }
     Invoke-Checked 'dependencies' $node @($npm,'ci')
     Invoke-Checked 'electron-install' $node @('node_modules/electron/install.js')
     Invoke-Checked 'desktop-build' $node @($npm,'run','desktop:build')
+    if (!$UiRetest) {
     $env:CGO_ENABLED='0'; $env:GOTOOLCHAIN='local'; $env:GO111MODULE='on'
     $env:GOOS='windows'; $env:GOARCH='amd64'; $env:GOFLAGS=''
     $helper = Join-Path $root '.next/standalone/scripts/windows-media-worker.exe'
@@ -72,13 +78,18 @@ try {
         Invoke-Checked 'worker-build' $go @('build','-buildvcs=false','-trimpath','-ldflags=-s -w -buildid=','-o',$helper,'.')
         Invoke-Checked 'worker-rebuild' $go @('build','-a','-buildvcs=false','-trimpath','-ldflags=-s -w -buildid=','-o',$second,'.')
     } finally { Pop-Location }
+    } else {
+        $helper = Join-Path $root '.next/standalone/scripts/windows-media-worker.exe'
+        Copy-Item -LiteralPath $VerifiedWorkerPath -Destination $helper
+        $second = $VerifiedWorkerPath
+    }
     $expected='4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea'
     foreach ($file in @($helper,$second)) {
         $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash $file" | Add-Content (Join-Path $EvidenceDir 'worker-sha256.txt')
         if ($hash -cne $expected) { throw 'Worker digest differs.' }
     }
-    Invoke-Checked 'monitor-tests' (Get-Process -Id $PID).Path @('-NoProfile','-File','tests/windows-media-monitor.ps1')
+    if (!$UiRetest) { Invoke-Checked 'monitor-tests' (Get-Process -Id $PID).Path @('-NoProfile','-File','tests/windows-media-monitor.ps1') }
     $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $CacheDir 'playwright'
     $env:CHROMIUM_EXECUTABLE_PATH = $null
     $env:SIAAS_HEADLESS = $null

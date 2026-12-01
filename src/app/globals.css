@@ -4679,7 +4679,13 @@ textarea::placeholder {
   color: inherit;
 }
 
-.composer-approvals { min-width: 0; max-height: min(36vh, 20rem); overflow: auto; overflow-wrap: anywhere; }
+.composer-approvals { min-width: 0; flex: 0 0 auto; overflow-wrap: anywhere; }
+.composer-approvals > .notice { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .5rem; margin-bottom: .5rem; }
+.composer-approvals .button-row { display: flex; flex-wrap: wrap; }
+.composer-approvals .button { flex: 0 0 auto; white-space: normal; }
+.chat-panel > .chat-composer { flex-shrink: 0; }
+.workbench-chat .chat-layout:has(.composer-approvals section) { height: auto; }
+.workbench-chat .chat-panel:has(.composer-approvals section) .chat-messages { min-height: 120px; max-height: 40dvh; }
 .composer-approvals pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer-approvals > p { margin: .25rem 0; font-size: .875rem; }
 .media-settings, .media-settings :is(fieldset, form, details, label, input, select) { min-width: 0; max-width: 100%; box-sizing: border-box; }

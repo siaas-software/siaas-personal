@@ -1,3 +1,4 @@
+import { checkApprovalLayouts } from "./approval-visibility.mjs";
 // Production desktop HTTP/SQLite routes. Synthetic local model, no private files.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -391,6 +392,7 @@ try {
         await prompt.waitFor({ timeout: 4500 });
         assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
         assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
+        await checkApprovalLayouts(page, prompt);
         await page.screenshot({path:`test-results/rc7-ui/project-approval-${lang}.png`,fullPage:true});
         await prompt.locator("summary").focus();
         await page.keyboard.press("Enter");
@@ -409,6 +411,12 @@ try {
       await card.waitFor({timeout:4500});
       assert(await card.evaluate(node => node.parentElement.nextElementSibling?.querySelector("textarea")?.id === "question"));
       await page.screenshot({path:"test-results/rc7-ui/assistant-approval.png",fullPage:true});
+      for (const lang of ["it", "en"]) {
+        await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=" + lang);
+        const localizedCard = page.getByRole("region", {name: lang === "it" ? "Richiesta di approvazione" : "Approval request"});
+        await localizedCard.waitFor();
+        await checkApprovalLayouts(page, localizedCard);
+      }
       await card.getByRole("button", {name:"Reject",exact:true}).focus();
       await page.keyboard.press("Enter");
       assert.equal((await directTrial).status, "error");

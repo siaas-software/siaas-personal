@@ -1,6 +1,7 @@
 // Actual Electron application + production server + SQLite, with mock local Ollama.
 // Run after npm run desktop:build. Set SIAAS_HEADLESS=1 on a headless host.
 import { _electron as electron } from "playwright";
+import { expect } from "playwright/test";
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -97,6 +98,8 @@ try {
     },
     timeout: 20000,
   });
+  await mkdir("test-results/actions", { recursive: true });
+  await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
   const page = await app.firstWindow({ timeout: 20000 });
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => errors.push(error.message));
@@ -133,8 +136,11 @@ try {
   await page.getByRole("menuitem", { name: "Models", exact: true }).click();
   await page.getByRole("heading", { name: "Models", exact: true }).waitFor();
   assert.match(page.url(), /view=actions-models/);
-  await page.getByRole("radio", { name: "test:3b", exact: true }).check();
-  await page.getByRole("status").waitFor({ state: "detached" });
+  const modelRadio = page.getByRole("radio", { name: "test:3b", exact: true });
+  const saved = page.waitForResponse(response => response.url().endsWith("/api/actions/models") && response.request().method() === "PUT");
+  await modelRadio.click();
+  assert((await saved).ok(), "Model selection must persist successfully");
+  await expect(modelRadio).toBeChecked();
   await page.reload();
   await page.getByRole("radio", { name: "test:3b", exact: true }).waitFor();
   assert(
@@ -306,8 +312,17 @@ try {
   console.log(
     "PASS: actual Electron UI, navigation, built-in protections, guided create/preview/save/edit/cancel/delete, Data Cell modal, divider, unified icons, typed/empty chat invocation (Ollama fixture).",
   );
+} catch (error) {
+  if (app) {
+    const page = app.windows()[0];
+    if (page) await page.screenshot({path:"test-results/actions/failure.png",fullPage:true}).catch(() => {});
+  }
+  throw error;
 } finally {
-  if (app) await app.close();
+  if (app) {
+    try { await app.context().tracing.stop({path:"test-results/actions/trace.zip"}); }
+    finally { await app.close(); }
+  }
   await new Promise((r) => ollama.close(r));
   await rm(profile, { recursive: true, force: true });
 }
