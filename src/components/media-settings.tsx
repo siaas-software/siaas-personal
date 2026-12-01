@@ -97,7 +97,7 @@ export function MediaSettings({
   const qualification = config?.components.qualification === true;
   const deterministic = Boolean(config?.ffmpeg) && !qualification;
   return (
-    <section className="panel settings-panel">
+    <section className="panel settings-panel media-settings">
       <h2>Media Engine</h2>
       {deterministic && (
         <p>

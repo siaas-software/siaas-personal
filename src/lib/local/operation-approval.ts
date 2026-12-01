@@ -10,6 +10,8 @@ export type ApprovalView = {
   assistantId: string;
   projectId: string;
   traceId: string;
+  sessionId: string;
+  delegated: boolean;
   operation: string;
   parameters: string;
   expiresAt: number;
@@ -93,6 +95,8 @@ export async function waitForApproval(
       projectId: scope.projectId,
       assistantId,
       traceId: scope.traceId,
+      sessionId: scope.sessionId,
+      delegated: Boolean(scope.parentTraceId),
       operation,
       parameters,
       expiresAt,

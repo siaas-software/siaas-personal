@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Assistant } from "@/lib/catalog";
 import type {
   ToolPermissionRule,
@@ -71,96 +71,85 @@ export function approvalLabel(item: Pick<ApprovalView, "operation" | "parameters
   return labels[item.operation]?.[language] ?? item.operation;
 }
 
-export function ApprovalRequests({ projectId, assistants, italian }: Props) {
+export function ApprovalRequests({ projectId, assistants, italian, assistantId, conversation }: Props & {
+  assistantId?: string;
+  conversation?: string;
+}) {
   const [items, setItems] = useState<ApprovalView[]>([]);
-  const [error, setError] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [offline, setOffline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const previous = useRef<ApprovalView[]>([]);
+  const deciding = useRef(false);
+  const revision = useRef(0);
   const url = "/api/projects/" + projectId + "/approvals";
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
+      const current = revision.current;
       try {
-        const response = await request<{ pending: ApprovalView[] }>(url, {
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) setItems(response.pending);
+        const {pending} = await request<{pending: ApprovalView[]}>(url, {signal: controller.signal});
+        if (!controller.signal.aborted && !deciding.current && revision.current === current) {
+          const scoped = pending.filter(row => row.projectId === projectId && (assistantId
+            ? !row.delegated && row.assistantId === assistantId && row.sessionId === conversation
+            : row.delegated));
+          const removed = previous.current.find(old => !scoped.some(row => row.id === old.id));
+          const stamp = Date.now();
+          if (removed) setNotice(removed.expiresAt <= stamp
+            ? (italian ? "Approvazione scaduta." : "Approval expired.")
+            : (italian ? "La richiesta non è più in attesa." : "Request is no longer pending."));
+          previous.current = scoped;
+          setItems(scoped);
+          setNow(stamp);
+          setOffline(false);
+        }
       } catch {
-        if (!controller.signal.aborted) setItems([]);
+        if (!controller.signal.aborted) setOffline(true);
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 1500);
+      if (!controller.signal.aborted) timer = setTimeout(poll, 1000);
     }
     void poll();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [url]);
-  async function decide(id: string, outcome: string) {
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [url, projectId, assistantId, conversation, italian]);
+  async function decide(item: ApprovalView, outcome: "approved" | "rejected" | "cancelled") {
+    if (deciding.current || offline || Date.now() >= item.expiresAt) return;
+    deciding.current = true;
+    revision.current++;
+    setBusy(true);
     try {
-      await request(url, {
-        method: "POST",
-        body: JSON.stringify({ id, outcome }),
-      });
-      setError(false);
-      setItems((rows) => rows.filter((row) => row.id !== id));
+      await request(url, {method: "POST", body: JSON.stringify({id: item.id, outcome})});
+      previous.current = previous.current.filter(row => row.id !== item.id);
+      setItems(previous.current);
+      const messages = {
+        approved: ["Approval recorded.", "Approvazione registrata."],
+        rejected: ["Operation rejected.", "Operazione rifiutata."],
+        cancelled: ["Operation cancelled.", "Operazione annullata."],
+      };
+      setNotice(messages[outcome][italian ? 1 : 0]);
     } catch {
-      setError(true);
+      setNotice(italian ? "Decisione non confermata. Verifica in corso." : "Decision unconfirmed. Checking request.");
+    } finally {
+      revision.current++;
+      deciding.current = false;
+      setBusy(false);
     }
   }
-  return (
-    <>
-      {items.map((item) => (
-        <section
-          className="notice"
-          key={item.id}
-          aria-label={
-            italian ? "Richiesta di approvazione" : "Approval request"
-          }
-        >
-          <strong>
-            {assistants.find((a) => a.id === item.assistantId)?.name} —{" "}
-            {approvalLabel(item, italian)}
-          </strong>
-          <p>
-            {italian
-              ? "Autorizzare questa operazione una volta?"
-              : "Allow this operation once?"}{" "}
-            {italian ? "Scade alle" : "Expires at"}{" "}
-            {new Date(item.expiresAt).toLocaleTimeString()}
-          </p>
-          <details>
-            <summary>
-              {italian ? "Parametri dell’operazione" : "Operation parameters"}
-            </summary>
-            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {item.parameters}
-            </pre>
-          </details>
-          {(["approved", "rejected", "cancelled"] as const).map((value, i) => (
-            <button
-              type="button"
-              className="button"
-              key={value}
-              onClick={() => void decide(item.id, value)}
-            >
-              {
-                (italian
-                  ? ["Approva", "Rifiuta", "Annulla"]
-                  : ["Approve", "Reject", "Cancel"])[i]
-              }
-            </button>
-          ))}
-        </section>
-      ))}
-      {error && (
-        <p role="alert">
-          {italian
-            ? "Richiesta scaduta o non disponibile."
-            : "Request expired or unavailable."}
-        </p>
-      )}
-    </>
-  );
+  return <div className="composer-approvals">
+    <p role="status">{offline ? (italian ? "Verifica delle approvazioni non riuscita." : "Approval check failed.")
+      : items.length ? (italian ? "In attesa di approvazione." : "Waiting for approval.")
+      : notice || (italian ? "Nessuna approvazione in attesa." : "No pending approvals.")}</p>
+    {items.map(item => <section key={item.id} className="notice" aria-label={italian ? "Richiesta di approvazione" : "Approval request"}>
+      <strong>{assistants.find(a => a.id === item.assistantId)?.name ?? item.assistantId} — {approvalLabel(item, italian)}</strong>
+      <p role="timer">{italian ? "Secondi rimanenti" : "Seconds remaining"} · {Math.max(0, Math.ceil((item.expiresAt - now) / 1000))}</p>
+      <details><summary>{italian ? "Parametri dell’operazione" : "Operation parameters"}</summary><pre>{item.parameters}</pre></details>
+      <div className="button-row">{(["approved","rejected","cancelled"] as const).map((outcome, i) =>
+        <button key={outcome} type="button" className="button" disabled={busy || offline || now >= item.expiresAt} onClick={() => void decide(item, outcome)}>
+          {(italian ? ["Approva","Rifiuta","Annulla"] : ["Approve","Reject","Cancel"])[i]}
+        </button>)}</div>
+    </section>)}
+  </div>;
 }
 
 export function ProjectSecurity({ projectId, assistants, italian }: Props) {

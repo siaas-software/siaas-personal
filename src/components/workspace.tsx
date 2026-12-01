@@ -858,7 +858,7 @@ export function Workspace() {
               : undefined
           }
         >
-          {desktop && activeProject && <ApprovalRequests key={activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>}
+
           {error && (
             <div className="notice error" role="alert">
               {error}
@@ -1043,6 +1043,7 @@ export function Workspace() {
                   <ProjectChat
                     key={activeProject.id}
                     project={activeProject}
+                    desktop={desktop}
                     assistants={activeAssistants}
                     onSaved={(next) => {
                       setActiveProject(next);
@@ -2571,6 +2572,10 @@ function Chat({
           )}
           <div ref={endRef} />
         </div>
+        {desktop && !preview && conversation && (
+          <ApprovalRequests key={conversation} projectId={assistant.project_id} assistants={[assistant]}
+            italian={italian} assistantId={assistant.id} conversation={conversation} />
+        )}
         <ChatComposer
           id="question"
           label="Your question"

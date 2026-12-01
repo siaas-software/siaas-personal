@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Assistant, Project, Source } from "@/lib/catalog";
 import type { ProjectOrchestrationConfig } from "@/lib/project-orchestration";
 import { ChatMarkdown } from "./chat-markdown";
+import { ApprovalRequests } from "./project-security";
 import { ChatComposer } from "./chat-composer";
 
 type Run = {
@@ -46,10 +47,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
  */
 export function ProjectChat({
   project,
+  desktop = false,
   assistants,
   onSaved,
 }: {
   project: Project;
+  desktop?: boolean;
   assistants: Assistant[];
   onSaved: (project: Project) => void;
 }) {
@@ -484,6 +487,7 @@ export function ProjectChat({
               </option>
             </select>
           </label>
+          {desktop && <ApprovalRequests projectId={project.id} assistants={assistants} italian={it} />}
           <ChatComposer
             id="project-chat-input"
             label={it ? "Richiesta al progetto" : "Project request"}
