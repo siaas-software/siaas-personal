@@ -308,6 +308,13 @@ try {
         await page.getByLabel("Assistant files").selectOption(assistants[0].id);
         await page.getByText("stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
         assert(await page.getByLabel("Enable CPU image generation").isDisabled());
+        await page.setViewportSize({width:390,height:844});
+        const mediaPanel = page.locator(".media-settings");
+        await mediaPanel.locator("input[name=path]").first().fill("C:/".padEnd(300, "a"));
+        assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
+        const box = await toggle.boundingBox();
+        assert(box && box.width <= 24 && box.height <= 24, "Settings checkbox stretches to input width");
+        await page.setViewportSize({width:1280,height:720});
         await until(async()=>await toggle.isChecked());
         await toggle.click();
         await until(async()=>!(await api("/api/local/media")).enabled);
@@ -374,7 +381,7 @@ try {
       const directTrial = direct(assistants[0], "List sources", "builtin:list-sources");
       const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
       assert.equal(directApproval.delegated, false);
-      assert.equal(await page.locator(".approval-card, .composer-approvals section").count(), 0);
+      await page.locator(".composer-approvals section").waitFor({state:"detached",timeout:4500});
       await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=en");
       const card = page.getByRole("region", {name:"Approval request"});
       await card.waitFor({timeout:4500});

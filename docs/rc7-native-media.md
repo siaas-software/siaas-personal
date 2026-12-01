@@ -95,6 +95,8 @@ On November 30 the maintainer built 8a31e014d99d3bbaa3162f5fb0519c71d0c7a6c6 fro
 
 At 15:57:11 the first request reached Ask. The operator could not see the card above the assistant title. It expired at 15:58:11. The second request was explicitly approved at 16:03:44. The trace recorded tool.started followed by tool.failed and execution.failed at 16:03:57. No valid GPU samples or artifact were available. No helper or backend processes remained. Staging was empty and its ACL was protected with the current user as owner and FullControl. The historical monitor tracked sightings independently of usable GPU counters and could create placeholder rows. The absent CSV and the completion message establish neither backend startup nor GPU incompatibility.
 
+Review of pinned stable-diffusion.cpp commit 241518b35decc6e7042037c1e224142f7c42aee3 identified two execution paths. ComputeWorkspace::needs_scheduler can select direct single-device graph execution when all operators are supported. That path need not emit a scheduler SPLIT line. The existing qualification verifier requires positive placement evidence and fails closed if it is missing. This is a potential explanation for a future evidence failure, not a diagnosis of the November 30 run. The old application also replaced worker, receipt and placement exceptions with one generic message. The native helper in this checkpoint can return its own numeric exit code but maps a nonzero sd-cli status to “backend failed”; the underlying numeric backend status cannot be reconstructed from that message.
+
 Image qualification remains open. In-flight native cancellation and revocation await execution. The next trial repeats the same bounded operation. It uses the normal Electron application, the assistant's operation-specific Ask approval, and the shared Media Engine. A device listing or a standalone generator run cannot close this gate.
 
 | Native test after worker implementation | Evidence required |
@@ -169,6 +171,8 @@ Start the monitor in a second native PowerShell 7 window before submitting the r
 ~~~powershell
 $root = (Get-Item -LiteralPath (Read-Host 'Candidate source directory')).FullName
 $profileDir = (Get-Item -LiteralPath (Read-Host 'Disposable profile directory')).FullName
+pwsh -NoProfile -File (Join-Path $root 'tests/windows-media-monitor.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Monitor regression failed' }
 pwsh -NoProfile -File (Join-Path $root 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir
 Write-Host "Monitor exit code $LASTEXITCODE"
 ~~~
