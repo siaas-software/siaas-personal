@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { LocalDatabase } from "../src/lib/local/database.ts";
@@ -294,8 +294,11 @@ try {
         ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
         : {}),
     });
+    await mkdir("test-results/rc7-ui", { recursive: true });
+    const context = await browser.newContext({ extraHTTPHeaders: headers });
+    await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     try {
-      const page = await browser.newPage({ extraHTTPHeaders: headers });
+      const page = await context.newPage();
       await page.goto(origin + "/?project=" + project.id);
       if (process.argv.includes("--mcp")) {
         await page.getByRole("button", { name: "Project actions", exact:true }).click();
@@ -312,18 +315,26 @@ try {
       }
       if(process.argv.includes("--media-ui")){
         await page.getByRole("button",{name:"Settings",exact:true}).click();
-        const toggle=page.getByLabel("Enable local CPU processing",{exact:true});
+        const mediaConfig = await api("/api/local/media");
+        const qualification = mediaConfig.components.qualification === true;
+        assert.equal(qualification, process.platform === "win32", "Windows UI requires its verified qualification helper");
+        assert.equal(mediaConfig.components.backend, false);
+        assert.equal(mediaConfig.components.model, false);
+        assert.equal(Boolean(mediaConfig.generation), false);
+        const toggle=page.getByLabel(qualification ? "Enable the local Media Engine for testing" : "Enable local CPU processing",{exact:true});
         await toggle.click();
         await until(async()=>(await api("/api/local/media")).enabled);
         await page.getByLabel("Assistant files").selectOption(assistants[0].id);
-        await page.getByText("stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
-        assert(await page.getByLabel("Enable CPU image generation").isDisabled());
+        await page.getByText(qualification ? "stable-diffusion.cpp · SDXS Vulkan" : "stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
+        assert(await page.getByLabel(qualification ? "Allow a 256 × 256 Vulkan image test" : "Enable CPU image generation").isDisabled());
         await page.setViewportSize({width:390,height:844});
         const mediaPanel = page.locator(".media-settings");
         await mediaPanel.locator("input[name=path]").first().fill("C:/".padEnd(300, "a"));
         assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
         const box = await toggle.boundingBox();
         assert(box && box.width <= 24 && box.height <= 24, "Settings checkbox stretches to input width");
+        await page.screenshot({path:"test-results/rc7-ui/media-narrow.png",fullPage:true});
+        assert.equal(Boolean((await api("/api/local/media")).generation), false);
         await page.setViewportSize({width:1280,height:720});
         await until(async()=>await toggle.isChecked());
         await toggle.click();
@@ -380,6 +391,7 @@ try {
         await prompt.waitFor({ timeout: 4500 });
         assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
         assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
+        await page.screenshot({path:`test-results/rc7-ui/project-approval-${lang}.png`,fullPage:true});
         await prompt.locator("summary").focus();
         await page.keyboard.press("Enter");
         assert(await prompt.locator("pre").isVisible());
@@ -396,6 +408,7 @@ try {
       const card = page.getByRole("region", {name:"Approval request"});
       await card.waitFor({timeout:4500});
       assert(await card.evaluate(node => node.parentElement.nextElementSibling?.querySelector("textarea")?.id === "question"));
+      await page.screenshot({path:"test-results/rc7-ui/assistant-approval.png",fullPage:true});
       await card.getByRole("button", {name:"Reject",exact:true}).focus();
       await page.keyboard.press("Enter");
       assert.equal((await directTrial).status, "error");
@@ -435,7 +448,11 @@ try {
         "PASS project browser composer Enter, final result, history reload and server cancellation.",
       );
     } finally {
-      await browser.close();
+      try {
+        await context.tracing.stop({ path: "test-results/rc7-ui/trace.zip" });
+      } finally {
+        await browser.close();
+      }
     }
   }
   const own = db.put("documents", {
