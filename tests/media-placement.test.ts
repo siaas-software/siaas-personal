@@ -75,3 +75,19 @@ test("qualification measurements publish atomically and are removed with the sco
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("Windows approval binds the reviewed backend and driver and rejects overrides", async () => {
+  const { windowsGenerationIdentity } = await import("../src/lib/local/media/generator");
+  const env = {
+    SIAAS_RC7_WORKER_SHA256: "6c43ce8281129d4d983ada4f2c78e41b3264c4a1ba3882b7e5b4a3f314c31d9f",
+    SIAAS_RC7_WINDOWS_DRIVER: "31.0.101.4953",
+    SIAAS_RC7_VK_BINDING: "4206856:1659737:" + "1".repeat(32) + ":" + "2".repeat(32),
+  };
+  assert.equal(windowsGenerationIdentity(env).binding, env.SIAAS_RC7_VK_BINDING);
+  for (const [changes, exit] of [
+    [{ SIAAS_RC7_WINDOWS_DRIVER: "32.0.101.6737" }, 41],
+    [{ SIAAS_RC7_VK_BINDING: "" }, 40],
+    [{ vk_driver_files: "private" }, 39],
+  ] as const)
+    assert.throws(() => windowsGenerationIdentity({...env,...changes}), { workerExit: exit });
+});

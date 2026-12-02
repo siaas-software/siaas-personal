@@ -121,7 +121,7 @@ export async function executeMedia(
   const identity =
     job.kind === "generate-image" ? generationIdentity() : undefined;
   if (job.kind === "generate-image") {
-    if (identity?.helper && job.width !== 256)
+    if (identity && "helper" in identity && job.width !== 256)
       throw new ActionError(
         400,
         "Vulkan qualification requires a 256 pixel image.",

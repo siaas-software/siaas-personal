@@ -86,7 +86,7 @@ try {
         Copy-Item -LiteralPath $VerifiedWorkerPath -Destination $helper
         $second = $VerifiedWorkerPath
     }
-    $expected='4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea'
+    $expected='6c43ce8281129d4d983ada4f2c78e41b3264c4a1ba3882b7e5b4a3f314c31d9f'
     foreach ($file in @($helper,$second)) {
         $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash $file" | Add-Content (Join-Path $EvidenceDir 'worker-sha256.txt')

@@ -32,3 +32,12 @@ test('revocation preserves an available numeric backend receipt through phase cl
  const controller=new AbortController();controller.abort(new MediaFailure('media-revoked'));
  await assert.rejects(mediaPhase('media-launch',async()=>{throw new MediaFailure('media-backend',14,3221225477);},controller.signal),(e:any)=>e.reason==='media-revoked'&&e.workerExit===14&&e.backendExit===3221225477);
 });
+
+test("Vulkan admission exit codes survive trace classification without stderr", () => {
+  for (let code = 30; code <= 41; code++) {
+    const failure = classifyWorker(code, "private driver path");
+    assert.equal(failure.reason, "media-admission");
+    assert.equal(failure.workerExit, code);
+  }
+  assert.equal(classifyWorker(42, "VK_PROFILE_UNQUALIFIED").reason, "media-worker");
+});

@@ -1,3 +1,4 @@
+import profiles from "../../../../scripts/windows-media-worker/profiles.json";
 import { classifyWorker, MediaFailure, mediaPhase, type MediaReason } from "../../media-diagnostics";
 import {
   claimMediaStaging,
@@ -48,7 +49,7 @@ const windowsBackend = {
   size: 31950469,
 };
 const windowsWorkerSha =
-  "4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea";
+  "6c43ce8281129d4d983ada4f2c78e41b3264c4a1ba3882b7e5b4a3f314c31d9f";
 const registry = () =>
   windowsQualificationRequested()
     ? { backend: windowsBackend, model: cpuComponents.model }
@@ -63,21 +64,30 @@ export function generationIdentity() {
       backend: cpuComponents.backend.sha,
       model: cpuComponents.model.sha,
     };
-  const helper = process.env.SIAAS_RC7_WORKER_SHA256 ?? "";
-  const driverVersion = process.env.SIAAS_RC7_VK_DRIVER_VERSION ?? "";
-  if (
-    helper !== windowsWorkerSha ||
-    !/^[1-9]\d{0,9}$/.test(driverVersion) ||
-    Number(driverVersion) > 0xffffffff
-  )
-    throw new Error("Windows qualification pins unavailable.");
+  return windowsGenerationIdentity(process.env);
+}
+export function windowsGenerationIdentity(env: Record<string, string | undefined>) {
+  // Check before constructing the worker's deliberately minimal environment.
+  if (Object.entries(env).some(([key, value]) =>
+    /^(VK_|VULKAN_|GGML_)/i.test(key) && !(key.toUpperCase() === "GGML_SCHED_DEBUG" && value === "1")))
+    throw new MediaFailure("media-admission", 39);
+  const helper = env.SIAAS_RC7_WORKER_SHA256;
+  if (helper !== windowsWorkerSha) throw new MediaFailure("media-helper");
+  const binding = env.SIAAS_RC7_VK_BINDING ?? "";
+  const parts = /^([1-9]\d{0,9}):([1-9]\d{0,9}):([a-f0-9]{32}):([a-f0-9]{32})$/.exec(binding);
+  if (!parts || parts[3] === "0".repeat(32) || parts[4] === "0".repeat(32))
+    throw new MediaFailure("media-admission", 40);
+  const profile = profiles.find(p => p.backend === windowsBackend.sha &&
+    String(p.api) === parts[1] && String(p.driver) === parts[2] && p.windowsDriver === env.SIAAS_RC7_WINDOWS_DRIVER);
+  if (!profile) throw new MediaFailure("media-admission", 41);
   return {
     profile: "sdxs-vulkan0-qualification-v1",
     device: "Vulkan0",
     adapter: "Intel Iris Xe",
-    apiVersion: "1.3.264",
-    windowsDriver: "31.0.101.4953",
-    driverVersion,
+    apiVersion: profile.api,
+    windowsDriver: profile.windowsDriver,
+    driverVersion: profile.driver,
+    binding,
     backend: windowsBackend.sha,
     model: cpuComponents.model.sha,
     helper,
@@ -93,7 +103,7 @@ async function verifiedHelper() {
   const bytes = await readFile(path);
   if (
     createHash("sha256").update(bytes).digest("hex") !==
-    generationIdentity().helper
+    windowsGenerationIdentity(process.env).helper
   )
     throw new Error("Qualification worker checksum mismatch.");
   return bytes;
@@ -222,8 +232,8 @@ async function runQualification(
   signal: AbortSignal,
 ) {
   const system = process.env.SystemRoot;
-  const { driverVersion } = generationIdentity();
-  if (!system || !isAbsolute(system) || !driverVersion)
+  const { binding, windowsDriver, backend } = windowsGenerationIdentity(process.env);
+  if (!system || !isAbsolute(system) || !binding || !windowsDriver)
     throw new MediaFailure("media-launch");
   signal.throwIfAborted();
   return new Promise<QualificationMetrics>((resolve, reject) => {
@@ -235,7 +245,10 @@ async function runQualification(
         NODE_ENV: "production",
         SystemRoot: system,
         GGML_SCHED_DEBUG: "1",
-        SIAAS_RC7_VK_DRIVER_VERSION: driverVersion,
+        SIAAS_RC7_VK_BINDING: binding,
+        SIAAS_RC7_WINDOWS_DRIVER: windowsDriver,
+        SIAAS_RC7_BACKEND_SHA256: backend,
+        SIAAS_RC7_VULKAN_QUALIFICATION: "1",
       },
     });
     const stdout: Buffer[] = [];

@@ -13,7 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
+
 	"syscall"
 	"time"
 )
@@ -60,17 +60,7 @@ func seedArg(args []string) (string, error) {
 }
 
 func checkDriverEnvironment() error {
-	for _, entry := range os.Environ() {
-		key, value, _ := strings.Cut(entry, "=")
-		key = strings.ToUpper(key)
-		if key == "GGML_SCHED_DEBUG" && value == "1" {
-			continue
-		}
-		if strings.HasPrefix(key, "VK_") || strings.HasPrefix(key, "GGML_") || strings.HasPrefix(key, "VULKAN_") {
-			return errors.New("driver overrides must be cleared for qualification")
-		}
-	}
-	return nil
+	return checkEnvironment(os.Environ())
 }
 
 type backendFailure uint32
@@ -91,8 +81,11 @@ func run() error {
 	if err := checkDriverEnvironment(); err != nil {
 		return err
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--probe" {
-		return probeVulkanBudget()
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "--probe", "--discover", "--check-profile":
+			return inspectVulkan(os.Args[1])
+		}
 	}
 	start := time.Now()
 	seed, err := seedArg(os.Args[1:])
@@ -132,7 +125,7 @@ func run() error {
 	}
 	defer syscall.CloseHandle(job)
 	if err := verifyVulkanBudget(); err != nil {
-		return errAdmission
+		return err
 	}
 	command := syscall.EscapeArg(exe) + " -v -m model.gguf --prompt-file prompt.txt --steps 1 --cfg-scale 1 --backend Vulkan0 --params-backend Vulkan0 --auto-fit off --max-vram Vulkan0=1.5 --disable-image-metadata -t 1 -W 256 -H 256 --seed " + seed + " -o result.png"
 	pi, err := launchSuspended(job, exe, command, dir)
@@ -167,6 +160,10 @@ func run() error {
 }
 
 func exitDiagnostic(err error) (int, string) {
+	var admission admissionCode
+	if errors.As(err, &admission) {
+		return admissionExit[admission], admission.Error()
+	}
 	var backend backendFailure
 	if errors.As(err, &backend) {
 		return 14, backend.Error()

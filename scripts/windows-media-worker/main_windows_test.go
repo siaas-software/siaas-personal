@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestSeed(t *testing.T) {
@@ -153,5 +154,27 @@ func TestNativeBackendExitReceipt(t *testing.T) {
 	code, line := exitDiagnostic(err)
 	if code != 14 || line != "backend exit 73" {
 		t.Fatalf("unexpected failure %d %s", code, line)
+	}
+}
+
+func TestVulkanAMD64ABI(t *testing.T) {
+	var m vkMemory
+	for _, p := range [][2]uintptr{
+		{unsafe.Sizeof(vkAppInfo{}), 48}, {unsafe.Sizeof(vkInstanceInfo{}), 64},
+		{unsafe.Sizeof(vkProperties{}), 824}, {unsafe.Sizeof(vkProperties2{}), 840},
+		{unsafe.Sizeof(vkFeatures2{}), 240}, {unsafe.Sizeof(vkStorage16{}), 32},
+		{unsafe.Sizeof(vkIDProperties{}), 64}, {unsafe.Sizeof(vkDriverProperties{}), 536},
+		{unsafe.Sizeof(m), 536}, {unsafe.Sizeof(vkBudget{}), 272}, {unsafe.Sizeof(vkQueueFamily{}), 24},
+		{unsafe.Offsetof(m.HeapCount), 276}, {unsafe.Offsetof(m.Heaps), 280},
+	} {
+		if p[0] != p[1] {
+			t.Fatal(p)
+		}
+	}
+	for d, value := range admissionExit {
+		code, line := exitDiagnostic(d)
+		if code != value || line != string(d) {
+			t.Fatal(code, line)
+		}
 	}
 }

@@ -21,6 +21,7 @@ export function classifyWorker(code: number | null, stderr: string): MediaFailur
   const child = /^SIAAS worker: backend exit ([1-9]\d{0,9})$/.exec(line);
   if (exit === 14 && child && Number(child[1]) <= 0xffffffff)
     return new MediaFailure("media-backend", exit, Number(child[1]));
+  if (exit !== undefined && exit >= 30 && exit <= 41) return new MediaFailure("media-admission", exit);
   switch (exit) {
     case 11: reason = "media-admission"; break;
     case 12: reason = "media-containment"; break;
