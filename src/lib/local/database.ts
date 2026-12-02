@@ -1,3 +1,4 @@
+import { installMediaAuthorization } from "./media-authorization";
 import {cleanMediaStaging} from "./media/worker";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
@@ -76,7 +77,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 10)
+    if (version.user_version > 11)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -228,6 +229,10 @@ export class LocalDatabase {
       );
       PRAGMA user_version=10;
     `));
+    if (version.user_version < 11) this.transaction(() => {
+      installMediaAuthorization(this.sql);
+      this.sql.exec("PRAGMA user_version=11");
+    });
     cleanMediaStaging(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(

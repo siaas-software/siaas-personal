@@ -155,7 +155,8 @@ export async function executeMedia(
     throw new ActionError(404, "Media input unavailable.");
   const accessible = () =>
     settings(db).enabled &&
-    settings(db).revision === config.revision &&
+    settings(db).threads === config.threads &&
+    (job.kind !== "generate-image" || settings(db).generation === config.generation) &&
     (!identity ||
       JSON.stringify(generationIdentity()) === JSON.stringify(identity)) &&
     job.inputs.every(
@@ -173,7 +174,7 @@ export async function executeMedia(
       configuration: config.revision,
       ...identity,
     },
-    async (revalidate) => {
+    async (revalidate, operationSignal) => {
       revalidate();
       const bytes = db.sql.prepare(
         "SELECT bytes FROM media_files WHERE id=? AND project_id=? AND assistant_id=?",
@@ -186,7 +187,7 @@ export async function executeMedia(
           Buffer.from(bytes.get(id, p, a)!.bytes as Uint8Array),
         ),
         config.threads,
-        signal,
+        operationSignal,
         revalidate,
       );
       if (result.type === "metadata") return JSON.stringify(result.metadata);

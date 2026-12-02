@@ -243,7 +243,7 @@ async function runQualification(
     let length = 0;
     let failure: MediaReason | undefined;
     function cancel() {
-      failure ??= signal.aborted ? (signal.reason?.name === "TimeoutError" ? "media-timeout" : "media-cancelled") : "media-worker";
+      failure ??= signal.aborted ? (signal.reason instanceof MediaFailure ? signal.reason.reason : signal.reason?.name === "TimeoutError" ? "media-timeout" : "media-cancelled") : "media-worker";
       child.stdin.destroy();
       child.kill("SIGKILL");
     }
@@ -251,7 +251,15 @@ async function runQualification(
     // so an assignment split across two reads still stops a foreign backend.
     const tails = new Map<Buffer[], string>();
     function append(chunk: Buffer, dest: Buffer[]) {
-      if (failure) return;
+      if (failure) {
+        // A numeric backend receipt may arrive while cancellation is settling.
+        // Retain bounded stderr only; never resume output processing.
+        if (dest === stderr && length + chunk.length <= 4 * 1024 * 1024) {
+          length += chunk.length;
+          dest.push(chunk);
+        }
+        return;
+      }
       const window = (tails.get(dest) ?? "") + chunk.toString("latin1");
       if (/## SPLIT #\d+: (?!Vulkan0 #)[^\r\n#]+ #/.test(window)) {
         failure = "media-foreign-placement";
@@ -271,7 +279,7 @@ async function runQualification(
     });
     child.once("close", (code) => {
       signal.removeEventListener("abort", cancel);
-      if (failure) return reject(new MediaFailure(failure, code ?? undefined));
+      if (failure) return reject(new MediaFailure(failure, code ?? undefined, classifyWorker(code, Buffer.concat(stderr).toString()).backendExit));
       if (code !== 0) return reject(classifyWorker(code, Buffer.concat(stderr).toString()));
       const output = Buffer.concat(stdout).toString();
       const last = output.trimEnd().split(/\r?\n/).at(-1);

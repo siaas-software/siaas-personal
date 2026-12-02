@@ -1,3 +1,4 @@
+import { mediaAuthorizationEpoch } from "./media-authorization";
 import { MediaFailure } from "../media-diagnostics";
 import { randomUUID } from "node:crypto";
 import { ActionError } from "../actions";
@@ -39,7 +40,7 @@ export async function runNativeOperation<T>(
   signal: AbortSignal,
   operation: NativeOperation,
   parameters: object,
-  execute: (revalidate: () => void) => T | Promise<T>,
+  execute: (revalidate: () => void, operationSignal: AbortSignal) => T | Promise<T>,
   external?: { capability: string; assigned: () => boolean },
   resourceAllowed?: () => boolean,
 ): Promise<T> {
@@ -74,7 +75,8 @@ export async function runNativeOperation<T>(
       projectPermissions: project.permissions,
     });
   }
-  const revision = () =>
+  const isMedia = operation === "media_process" || operation === "media_generate";
+  const revision = () => isMedia ? mediaAuthorizationEpoch(db, capability, scope.projectId, assistantId, LOCAL_USER_ID) :
     db.sql
       .prepare("SELECT revision FROM approval_revisions WHERE project_id=?")
       .get(scope.projectId)?.revision ?? 0;
@@ -105,14 +107,18 @@ export async function runNativeOperation<T>(
   if (decision.decision === "deny")
     throw new ActionError(403, "Tool operation denied.");
   const snapshot = JSON.stringify(parameters);
+  const revoked = new AbortController();
+  const operationSignal = isMedia ? AbortSignal.any([signal, revoked.signal]) : signal;
   function revalidate() {
-    signal.throwIfAborted();
-    if (
-      policy().decision !== decision.decision ||
-      originalRevision !== revision() ||
-      JSON.stringify(parameters) !== snapshot
-    )
-      throw new ActionError(403, "Operation authorization changed.");
+    operationSignal.throwIfAborted();
+    try {
+      if (policy().decision !== decision.decision || originalRevision !== revision() || JSON.stringify(parameters) !== snapshot)
+        throw new ActionError(403, "Operation authorization changed.");
+    } catch (error) {
+      if (!isMedia) throw error;
+      revoked.abort(new MediaFailure("media-revoked"));
+      throw revoked.signal.reason;
+    }
   }
   if (decision.decision === "ask") {
     if (!trace) throw new ActionError(403, "User approval required.");
@@ -160,13 +166,26 @@ export async function runNativeOperation<T>(
   }
   revalidate();
   audit("tool.started");
-  let result: T;
+  // Observe only while this operation is active; no shared scheduler/executor.
+  // Scoped monotonic epochs detect transient revocations in other DB connections.
+  const observer = isMedia ? setInterval(() => {
+    if (operationSignal.aborted) return;
+    try { revalidate(); } catch { revoked.abort(new MediaFailure("media-revoked")); }
+  }, 25) : undefined;
   try {
-    result = await execute(revalidate);
+    const result = await execute(revalidate, operationSignal);
+    // Artifact-producing callbacks already perform this check inside the commit
+    // transaction; never emit success for an uncommitted stale operation.
+    audit("tool.completed");
+    return result;
   } catch (error) {
-    audit(signal.aborted ? "tool.cancelled" : "tool.failed", error instanceof MediaFailure ? error : undefined);
-    throw error;
+    const revocation = revoked.signal.aborted || (error instanceof MediaFailure && error.reason === "media-revoked");
+    const failure = revocation
+      ? new MediaFailure("media-revoked", error instanceof MediaFailure ? error.workerExit : undefined, error instanceof MediaFailure ? error.backendExit : undefined)
+      : error;
+    audit(revocation ? "tool.revoked" : signal.aborted ? "tool.cancelled" : "tool.failed", failure instanceof MediaFailure ? failure : undefined);
+    throw failure;
+  } finally {
+    if (observer) clearInterval(observer);
   }
-  audit("tool.completed");
-  return result;
 }

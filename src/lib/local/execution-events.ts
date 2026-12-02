@@ -21,6 +21,7 @@ export const EXECUTION_EVENT_KINDS = [
   "approval.invalidated",
   "tool.failed",
   "tool.cancelled",
+  "tool.revoked",
   "tool.started",
   "tool.completed",
   "assistant.delegated",

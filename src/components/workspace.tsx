@@ -1,4 +1,6 @@
 "use client";
+
+import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
 import { ActionsPage, ActionsModelsPage } from "./actions";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
@@ -2363,8 +2365,7 @@ function Chat({
             ? {
                 ...m,
                 status: "error",
-                content: m.content || (e instanceof Error && /\[media-[a-z-]+(?:, exit \d+)?(?:, sd-cli \d+)?\]$/.test(e.message)
-                  ? e.message : italian ? "Risposta non disponibile. Riprova." : "Response unavailable. Please retry."),
+                content: m.content || chatFailureMessage(e, italian),
               }
             : m,
         ),

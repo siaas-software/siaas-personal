@@ -20,7 +20,7 @@ The Chromium log confirms Media Engine settings and separate generation opt-in; 
 | Maintainer manual English approval visibility, all three controls, keyboard/focus/approval, responsive layout, application zoom | PASS reported on native application |
 | Maintainer Windows scaling 125% and 150% | PASS reported; do not infer an unreported 100% manual check |
 | Automated English and Italian approval coverage | PASS |
-| Manual Italian / screen-reader acceptance | NOT RUN / NOT RUN |
+| Manual Italian / English screen-reader acceptance | NOT APPLICABLE (English-only scope) / NOT RUN |
 | Manual accessibility overall | PARTIAL PASS; not complete |
 | Real installed-model selection and restart persistence | Historical maintainer PASS on ccd130b7c24e5ec02955f14d4670520e0e17be29; no model inference |
 | Worker native tests/builds | Preserve adaaddc7461128547b3c2d97812835ac007cb718 evidence: six tests PASS, three top-level fixture skips, matching build hashes |
@@ -29,7 +29,7 @@ The Chromium log confirms Media Engine settings and separate generation opt-in; 
 
 `src/app/layout.tsx` defaults to English. `useInterfaceLanguage` supports selected EN/IT components through the document language and `lang` URL parameter; there is no exposed desktop language selector. This is partial component localization, not a fully bilingual desktop product. Do not add a multilingual settings system to RC7.
 
-The permanent RC policy does not enumerate a universal screen-reader certification requirement; the task-specific retest explicitly asks for manual review in both languages and screen-reader labels where available. Consequently automated bilingual coverage closes its own gate only. Manual Italian review remains incomplete; screen-reader testing remains an unperformed limitation, not a claimed PASS or an automatic waiver. Keep the combined manual-accessibility gate open pending targeted evidence or an explicit reviewed disposition of the outstanding requirement. The native-host exception in the general release policy is not applicable to a host that has now executed the tests successfully.
+The maintainer's December 2 product-scope clarification supersedes the earlier request for manual bilingual acceptance: RC7 supports English only. Manual Italian is NOT APPLICABLE and is removed as a release blocker. Automated EN/IT coverage remains intact. English screen-reader acceptance is NOT RUN and remains open; it is not silently waived. Existing maintainer-reported English keyboard/focus/zoom/scaling results remain PASS on f67fa74. AI response language is independent of the interface. No language selector is introduced.
 
 Mixed Action labels are confirmed by the native screenshot and the hard-coded `Elenca fonti` built-in name in `src/lib/actions.ts`: low-severity presentation inconsistency, no change to tool identity or permissions. Do not rename stored/user-edited Actions as part of this acceptance checkpoint. Track a scoped display-label correction separately if required for release.
 
@@ -76,3 +76,7 @@ PowerShell 7.6.10 (official archive checksum verified): all four new procedure b
 PR #45 remains Draft, targeting develop; GitHub reported mergeable=true, mergeable_state=clean on review. This is conflict status, not gate completion, protections verification or merge authorization. No Actions activation, protected integration, website deployment, RC8 change, historical release modification, GPU inference or Wan download occurred.
 
 Next native procedure: [Windows SDXS Vulkan qualification plan](rc7-windows-image-qualification-2026-12-02.md). It is preparation only; it does not authorize inference and does not close the open manual-accessibility/revocation/security gates. Resume from this report rather than repeating the successful UI qualification.
+
+## Subsequent corrective candidate
+
+The [corrective validation checkpoint](rc7-corrective-validation-2026-12-02.md) supersedes the open implementation findings below without changing the historical evidence above. The List sources built-in label and interrupted-response fallback have scoped corrections; user-defined content is unchanged. Current source has active scoped revocation and schema 11. Changed executable/package inputs require the targeted native retest, not reattribution of f67fa74 PASS to a new tree.

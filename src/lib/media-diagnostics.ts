@@ -1,7 +1,7 @@
 export const mediaReasons = [
   "media-staging", "media-helper", "media-backend-copy", "media-zip", "media-model-copy",
   "media-admission", "media-containment", "media-launch", "media-backend",
-  "media-timeout", "media-cancelled", "media-foreign-placement", "media-evidence",
+  "media-timeout", "media-cancelled", "media-revoked", "media-foreign-placement", "media-evidence",
   "media-decode", "media-log-limit", "media-cleanup", "media-worker",
 ] as const;
 export type MediaReason = typeof mediaReasons[number];
@@ -35,6 +35,7 @@ export function classifyWorker(code: number | null, stderr: string): MediaFailur
 export async function mediaPhase<T>(phase: MediaReason, action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   try { return await action(); }
   catch (error) {
+    if (signal?.aborted && signal.reason instanceof MediaFailure) throw new MediaFailure(signal.reason.reason, error instanceof MediaFailure ? error.workerExit : undefined, error instanceof MediaFailure ? error.backendExit : undefined);
     if (signal?.aborted) throw new MediaFailure(signal.reason?.name === "TimeoutError" ? "media-timeout" : "media-cancelled");
     if (error instanceof MediaFailure) throw error;
     throw new MediaFailure(phase);
@@ -52,6 +53,7 @@ const guidance: Record<MediaReason, [string,string]> = {
   "media-launch": ["Check the worker installation and native launch tests.", "Verifica l’installazione del worker e i test di avvio nativi."],
   "media-backend": ["The backend returned a failure. Retain the trace and counter summary.", "Il backend ha restituito un errore. Conserva la traccia e il riepilogo dei contatori."],
   "media-timeout": ["The operation reached its deadline.", "L’operazione ha raggiunto il limite di tempo."],
+  "media-revoked": ["Authorization was revoked. No output was published.", "Autorizzazione revocata. Nessun risultato pubblicato."],
   "media-cancelled": ["The operation was cancelled.", "L’operazione è stata annullata."],
   "media-foreign-placement": ["Execution stopped after assignment to a different device.", "Esecuzione interrotta per assegnazione a un dispositivo diverso."],
   "media-evidence": ["The worker could not confirm the qualification measurements or placement.", "Il worker non ha confermato le misure di qualifica o il dispositivo di esecuzione."],

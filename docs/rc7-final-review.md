@@ -2,6 +2,10 @@
 
 > Current checkpoint (December 2): [native UI acceptance and remaining gates](rc7-acceptance-2026-12-02.md). Automated Windows UI passed on f67fa74; manual accessibility remains partial. Earlier results below retain their original source/date. The [new image qualification plan](rc7-windows-image-qualification-2026-12-02.md) supersedes older trial instructions and does not authorize inference.
 
+## Current corrective disposition
+
+See [corrective validation](rc7-corrective-validation-2026-12-02.md) and [packaged dependency/security review](rc7-security-correction-2026-12-02.md). RC7 is English-only: manual Italian acceptance is NOT APPLICABLE. English accessibility remains required; screen-reader testing is NOT RUN. Automated bilingual regression is retained. The corrected built-in label never migrates or renames user Actions. Current-candidate native regression and residual tar security review remain open; historical audit counts below are not current counts.
+
 ## Installed Skills capacity
 
 Linux Work, Node 24.22.3, headless Chromium 158, production standalone server, fresh SQLite profile for each count. The fixture validates one ZIP and uses the application's local copy-install and assignment paths. Each copy contains instructions plus a reference, with 58,285 bytes of persisted package JSON. Every installed copy was enabled for one assistant. Each configuration open and selection is a single measured interaction. HTTP columns give medians of five subsequent requests to the assistant-filtered settings endpoint. VmHWM is the server's lifetime peak resident memory, including startup. Renderer memory and native Windows latency were outside this measurement.

@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$EvidenceDir,
     [switch]$UiRetest,
+    [switch]$CorrectiveRetest,
     [string]$VerifiedWorkerPath,
     [string]$CacheDir = (Join-Path $env:LOCALAPPDATA 'SIAAS-RC7-qualification-cache')
 )
@@ -11,11 +12,12 @@ $PSNativeCommandUseErrorActionPreference = $false
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Native Windows x64 required.' }
 if (![IO.Path]::IsPathFullyQualified($EvidenceDir) -or (Test-Path -LiteralPath $EvidenceDir)) { throw 'Supply a new absolute evidence directory.' }
 if ($UiRetest -and (!$VerifiedWorkerPath -or !(Test-Path -LiteralPath $VerifiedWorkerPath -PathType Leaf))) { throw 'UI retest requires the previously qualified worker file.' }
+if ($CorrectiveRetest -and !$UiRetest) { throw 'Corrective retest requires -UiRetest and the verified worker.' }
 $root = Split-Path $PSScriptRoot
 New-Item -ItemType Directory -Path $EvidenceDir | Out-Null
 New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
 $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('siaas-ui-' + [guid]::NewGuid()))
-$keys = @('PATH','TEMP','TMP','GOTOOLCHAIN','CGO_ENABLED','GOOS','GOARCH','GOFLAGS','GO111MODULE','CHROMIUM_EXECUTABLE_PATH','PLAYWRIGHT_BROWSERS_PATH','SIAAS_HEADLESS','SIAAS_RC7_WORKER_SHA256','SIAAS_RC7_VK_DRIVER_VERSION','SIAAS_RC7_VULKAN_QUALIFICATION','NEXT_TELEMETRY_DISABLED')
+$keys = @('PATH','TEMP','TMP','GOTOOLCHAIN','CGO_ENABLED','GOOS','GOARCH','GOFLAGS','GO111MODULE','CHROMIUM_EXECUTABLE_PATH','PLAYWRIGHT_BROWSERS_PATH','SIAAS_HEADLESS','SIAAS_RC7_WORKER_SHA256','SIAAS_RC7_VK_DRIVER_VERSION','SIAAS_RC7_VULKAN_QUALIFICATION','NEXT_TELEMETRY_DISABLED','SIAAS_TEST_INSTALL_HELPER')
 $previous = @{}
 foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key,'Process') }
 function Invoke-Checked([string]$Name,[string]$Exe,[string[]]$Arguments) {
@@ -48,6 +50,7 @@ try {
     $env:PATH = "$nodeHome;$env:PATH"
     if ((& $node -p 'process.versions.node') -ne $nodeVersion) { throw 'Node runtime differs.' }
     & $node --version | Set-Content (Join-Path $EvidenceDir 'versions.txt')
+    if ((& $node $npm --version) -ne '11.19.1') { throw 'npm version differs.' }
     & $node $npm --version | Add-Content (Join-Path $EvidenceDir 'versions.txt')
     $PSVersionTable.PSVersion.ToString() | Add-Content (Join-Path $EvidenceDir 'versions.txt')
     if (!$UiRetest) {
@@ -103,11 +106,23 @@ try {
     $uiFailures = @()
     try { Invoke-Checked 'approval-media-ui' $node @('--import','tsx','tests/project-chat-api.mjs','--ui','--media-ui') } catch { $uiFailures += $_.Exception.Message }
     try { Invoke-Checked 'electron-ui' $node @('tests/actions-ui.mjs') } catch { $uiFailures += $_.Exception.Message }
+    if ($CorrectiveRetest) {
+        # Fixture-only tests: no backend/model acquisition or inference.
+        try { Invoke-Checked 'corrective-fixtures' $node @('--import','tsx','--test','tests/media-revocation.test.ts','tests/media-diagnostics.test.ts','tests/chat-failure.test.ts','tests/ollama-extraction.test.cjs','tests/installer.test.cjs') } catch { $uiFailures += $_.Exception.Message }
+        try { Invoke-Checked 'distribution' $node @($npm,'run','test:distribution') } catch { $uiFailures += $_.Exception.Message }
+        try {
+            Invoke-Checked 'desktop-prepare' $node @($npm,'run','desktop:prepare')
+            Invoke-Checked 'windows-package' $node @('node_modules/electron-builder/cli.js','--config','electron-builder.cjs','--win','--dir','--publish','never')
+            Invoke-Checked 'packaged-dependencies' $node @('tests/packaged-dependencies.mjs','dist/win-unpacked/resources')
+            $env:SIAAS_TEST_INSTALL_HELPER = Join-Path $root 'dist/win-unpacked/resources/helpers/install-ollama.cjs'
+            Invoke-Checked 'bundled-extraction' $node @('--test','tests/ollama-extraction.test.cjs')
+        } catch { $uiFailures += $_.Exception.Message }
+    }
     if ($uiFailures.Count) {
         'AUTOMATED UI INCOMPLETE/FAIL. GPU inference remains unauthorized.' | Set-Content (Join-Path $EvidenceDir 'gate.txt')
         throw ($uiFailures -join [Environment]::NewLine)
     }
-    'AUTOMATED UI PASS. Manual accessibility review and evidence review remain required. GPU inference remains unauthorized.' | Set-Content (Join-Path $EvidenceDir 'gate.txt')
+    'AUTOMATED UI PASS (and requested corrective stages PASS). Manual accessibility review and evidence review remain required. GPU inference remains unauthorized.' | Set-Content (Join-Path $EvidenceDir 'gate.txt')
 } finally {
     if (Test-Path test-results/rc7-ui) { Copy-Item test-results/rc7-ui (Join-Path $EvidenceDir 'rc7-ui') -Recurse -Force }
     if (Test-Path test-results/actions) { Copy-Item test-results/actions (Join-Path $EvidenceDir 'actions') -Recurse -Force }

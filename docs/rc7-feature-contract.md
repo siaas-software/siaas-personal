@@ -2,6 +2,10 @@
 
 **Status:** DRAFT FOUNDATION / IMPLEMENTATION INCOMPLETE. **SIAAS-FLOW-01 phases B→C.** Prepared 2026-11-23 from RC6 PR #44 HEAD `0a475823e6b64702b2e208583a04d5f40cbbd42e`, itself pending publication. Not a released feature. This branch must remain stacked until RC6 is merged. Do not publish RC7 now.
 
+## Supported interface scope — maintainer decision, December 2, 2026
+
+RC7 officially supports an **English-only interface**. Partial Italian component translations and the internal `lang` parameter are not a supported multilingual product feature. Manual Italian UI acceptance is **NOT APPLICABLE**, not a release blocker. Preserve existing automated EN/IT regression coverage. English keyboard/focus, responsive visibility and screen-reader accessibility remain required; unperformed checks remain NOT RUN. Built-in interface labels must be English without rewriting user-defined Actions/content. AI response language remains independent of interface language. Do not add a language selector or multilingual settings architecture in RC7.
+
 ## Architectural invariants
 
 - Keep Project, Assistants, Actions, **Skills**, Project Templates as distinct user-facing concepts. The new Skills interface is maintainer-authorized on 2026-11-23; earlier decisions prohibiting a Skills registry are superseded. Project orchestration remains optional; each assistant retains its own Hybrid Router, Ollama model, Knowledge, and runtime tools. No Agent Context Builder, dynamic supervisor, second router or prompt-driven executor.

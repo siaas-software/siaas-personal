@@ -1,3 +1,5 @@
+> Historical f67fa74 procedure below. For changed corrective source use [the corrective Windows handoff](rc7-windows-corrective-handoff.md). Do not rerun f67fa74 merely to validate these documentation changes.
+
 # Targeted native Windows UI retest
 
 > Current checkpoint (December 2): [native UI acceptance and remaining gates](rc7-acceptance-2026-12-02.md). Automated Windows UI passed on f67fa74; manual accessibility remains partial. Earlier results below retain their original source/date. The [new image qualification plan](rc7-windows-image-qualification-2026-12-02.md) supersedes older trial instructions and does not authorize inference.
@@ -45,7 +47,7 @@ Approval checks cover all three controls simultaneously, actual viewport bounds,
 
 Electron waits for the model PUT response and checked state before reload, then verifies persisted selection. Failure screenshots and traces are saved under test-results/actions and copied to evidence. Review traces locally before sharing because they can include local paths and session keys. Return the evidence privately. Publish only a sanitized summary.
 
-Follow the existing operator guide's trace-review and archive steps with the new $root and $evidence variables. Confirm the full assistant title, countdown and Approve/Reject/Cancel controls are readable together above the composer in both languages. Preserve the project approval and narrow Media Engine results. Record manual accessibility as PASS, FAIL or INCOMPLETE with observations. UI and manual accessibility acceptance remain open until evidence review. GPU inference remains unauthorized; Wan, merge and publication remain outside this retest.
+Follow the existing operator guide's trace-review and archive steps with the new $root and $evidence variables. Confirm the full assistant title, countdown and Approve/Reject/Cancel controls are readable together above the composer in English. Preserve the project approval and narrow Media Engine results. Record manual accessibility as PASS, FAIL or INCOMPLETE with observations. UI and manual accessibility acceptance remain open until evidence review. GPU inference remains unauthorized; Wan, merge and publication remain outside this retest.
 
 
 ## Independent outcomes and failure evidence
@@ -67,9 +69,11 @@ Only synthetic fixture requests execute. Native installed-model discovery/select
 
 ## Targeted manual accessibility review
 
+RC7 is officially English-only. Manual Italian acceptance is NOT APPLICABLE. Keep automated EN/IT checks; they do not imply multilingual product support. English screen-reader acceptance remains required and NOT RUN until recorded.
+
 Record Windows display resolution/scaling and application zoom separately. CSS zoom in the automated matrix is not a substitute for Windows display scaling. Review at supported Windows scaling 100%, 125%, 150%, and app content zoom through 200%; do not count unsupported display modes as passed.
 
-In both English and Italian, verify that the pending approval's complete title, countdown, parameters summary and Approve/Reject/Cancel controls are visible together immediately above the composer. At reduced widths, verify the existing navigation menu remains keyboard reachable, knowledge configuration stacks instead of squeezing chat, and shortcuts remain available below narrow chat. Check visible focus using Tab/Shift+Tab, Enter/Space activation, parameters disclosure, distinguishable control names, countdown readability and screen-reader labels where available. Confirm that another conversation does not display this approval. Record any unperformed item as INCOMPLETE. Use only a disposable test project and a deterministic list-sources action with documents.read set to Ask; leave assistant model unselected and media generation disabled. Do not invoke a model or change global security settings for this review.
+In the supported English interface, verify that the pending approval's complete title, countdown, parameters summary and Approve/Reject/Cancel controls are visible together immediately above the composer. At reduced widths, verify the existing navigation menu remains keyboard reachable, knowledge configuration stacks instead of squeezing chat, and shortcuts remain available below narrow chat. Check visible focus using Tab/Shift+Tab, Enter/Space activation, parameters disclosure, distinguishable control names, countdown readability and screen-reader labels where available. Confirm that another conversation does not display this approval. Record any unperformed item as INCOMPLETE. Use only a disposable test project and a deterministic list-sources action with documents.read set to Ask; leave assistant model unselected and media generation disabled. Do not invoke a model or change global security settings for this review.
 
 The automated script covers actual request rejection/cancellation and real lease expiration; do not infer those behaviors from a still image. The existing Electron manual PASS remains functional evidence, not accessibility certification. If no interactive review is performed, record manual accessibility INCOMPLETE.
 
