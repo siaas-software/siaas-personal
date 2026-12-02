@@ -1,5 +1,7 @@
 # Targeted native Windows UI retest
 
+> Current checkpoint (December 2): [native UI acceptance and remaining gates](rc7-acceptance-2026-12-02.md). Automated Windows UI passed on f67fa74; manual accessibility remains partial. Earlier results below retain their original source/date. The [new image qualification plan](rc7-windows-image-qualification-2026-12-02.md) supersedes older trial instructions and does not authorize inference.
+
 Run when available on December 2 or 3, 2026, or later. No immediate operator action is required. Use native PowerShell 7, non-elevated, on the same host. Close existing SIAAS windows normally; singleton behavior remains intact. Preserve the previous evidence ZIP. The successful worker, browser installation and HTTP results belong to adaaddc7461128547b3c2d97812835ac007cb718. This retest uses a fresh verified source directory, the previously qualified worker and the existing download/npm caches. Use npm ci with the existing npm cache to validate the unchanged locked dependencies; do not copy an unverified node_modules directory. A Windows desktop rebuild is required for the CSS change.
 
 The corrected candidate is f67fa74c59200cbbacb407034c3b84d5edb4f7a2. Its ZIP was compared file by file with its immutable Git tree. If the previous worker file has been removed, retain the evidence and report that prerequisite before proceeding.

@@ -1,0 +1,174 @@
+# Windows SDXS Vulkan qualification plan — not authorization
+
+This is the next bounded native image trial plan, separate from the accepted UI run. **Do not execute the inference section without explicit maintainer authorization.** Manual accessibility is still partial, security/packaging disposition is open, and immediate revocation termination is not established. Preparation and review do not waive those gates. No Wan/video model acquisition is included.
+
+Use the already UI-qualified candidate `f67fa74c59200cbbacb407034c3b84d5edb4f7a2`, tree `27cb1a2089ee043dd7f99a1356e672d26ace3eb6`, source ZIP SHA-256 `c5c60ad9ad162d877f93939998c7343bbc0d5c7a72b8d959c0a12e97cb7f7954`. Keep the prior Windows UI evidence and worker results attached to their original sources. Do not silently substitute branch HEAD. A change to worker, media, permission, runtime or dependency inputs requires an impact review and affected validation before using this plan.
+
+## Exact prerequisites and resource envelope
+
+| Input / bound | Required value |
+| --- | --- |
+| Host | Native non-elevated Windows x64, PowerShell 7.6.10; disposable profile; existing SIAAS windows closed normally |
+| Runtime | Portable Node 24.22.0, npm 11.19.1 from verified official ZIP |
+| Source/build | Existing native UI-qualified source and desktop build, unchanged; locked dependencies and Electron 44.9.3 retained |
+| Worker | SHA-256 4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea; reuse, do not rebuild or rerun native fixtures without a relevant change |
+| Backend ZIP | sd-master-241518b-bin-win-vulkan-x64.zip; SHA-256 f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604 |
+| Model | Existing SDXS Q8_0, revision 3144d898d61492f8382ffcabec055733fc5b2a0e; SHA-256 409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a |
+| Device/driver | Intel Iris Xe, deviceId 42913, Vulkan API 4206856 (1.3.264), driverVersion 1659737, Windows driver 31.0.101.4953 |
+| Admission | Available local Vulkan heap at least 2 GiB at probe AND worker admission; no software device/CPU fallback |
+| Operation | Exactly 256 × 256, one step, CFG 1, one thread, seed 41, one active backend process, auto-fit off |
+| Job Object | 4,831,838,208-byte (4.5 GiB) job committed-memory ceiling; 100 CPU seconds; 90-second wall deadline; kill-on-close; membership verified before resume |
+| Vulkan settings | 536,870,912-byte single-allocation setting; backend --max-vram Vulkan0=1.5; neither is a total OS/driver GPU memory hard cap |
+| Output | Decoded nonuniform 256 × 256 PNG, at most 4 MiB; stored digest matches downloaded bytes; positive bounded job metrics |
+| Operational margin | At least 6 GiB free system RAM and 4 GiB free volume space before trial (conservative operator checks, not additional application-enforced limits) |
+
+Prior hardware/backend enumeration and November 30 failure are historical, not successful image inference. A changed driver/device invalidates this exact combination; stop for requalification rather than editing pins. If previously downloaded backend/model files are missing, stop; this plan grants no new acquisition consent. The Windows profile supports image qualification only; deterministic Windows media processing is still unavailable in this source.
+
+## Preparation only — no inference
+
+Run in a new PowerShell window. Reuse the source directory from the accepted UI run, its cached source ZIP and the existing download cache. Verify tracked source files against the already independently verified ZIP. Do not copy raw traces into the repository.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Windows x64 required' }
+$candidate = 'f67fa74c59200cbbacb407034c3b84d5edb4f7a2'
+$root = (Get-Item -LiteralPath (Read-Host 'Unchanged UI-qualified source directory')).FullName
+$cache = Join-Path $env:LOCALAPPDATA 'SIAAS-RC7-qualification-cache'
+$sourceZip = Join-Path $cache "$candidate.zip"
+if ((Get-FileHash -LiteralPath $sourceZip).Hash -ine 'c5c60ad9ad162d877f93939998c7343bbc0d5c7a72b8d959c0a12e97cb7f7954') { throw 'Source ZIP mismatch' }
+$z = [IO.Compression.ZipFile]::OpenRead($sourceZip)
+try {
+    foreach ($entry in $z.Entries) {
+        if (!$entry.Name) { continue }
+        $prefix = "siaas-personal-$candidate/"
+        if (!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)) { throw 'Unexpected source root' }
+        $relative = $entry.FullName.Substring($prefix.Length)
+        $file = Join-Path $root $relative
+        $stream = $entry.Open()
+        try { $expectedFile = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) } finally { $stream.Dispose() }
+        if ((Get-FileHash -LiteralPath $file).Hash -ine $expectedFile) { throw "Changed source: $relative" }
+    }
+} finally { $z.Dispose() }
+$helper = Join-Path $root '.next/standalone/scripts/windows-media-worker.exe'
+$workerHash = '4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea'
+if ((Get-FileHash -LiteralPath $helper).Hash -ine $workerHash) { throw 'Worker mismatch' }
+foreach ($path in @('.next/standalone/server.js','node_modules/electron/dist/electron.exe')) {
+    if (!(Test-Path -LiteralPath (Join-Path $root $path))) { throw 'Qualified build missing; restore pinned setup before proceeding' }
+}
+$archive = (Get-Item -LiteralPath (Read-Host 'Existing backend ZIP or digest-named installed archive')).FullName
+$model = (Get-Item -LiteralPath (Read-Host 'Existing SDXS model or digest-named installed model')).FullName
+if ((Get-FileHash -LiteralPath $archive).Hash -ine 'f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604') { throw 'Backend mismatch' }
+if ((Get-FileHash -LiteralPath $model).Hash -ine '409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a') { throw 'Model mismatch' }
+$trial = New-Item -ItemType Directory -Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) ('SIAAS-RC7-IMAGE-' + (Get-Date -Format 'yyyyMMdd-HHmmss')))
+$runtimeDir = Join-Path $trial.FullName 'portable-runtime'
+$nodeZip = Join-Path $cache 'node-v24.22.0-win-x64.zip'
+$sums = (Invoke-WebRequest 'https://nodejs.org/dist/v24.22.0/SHASUMS256.txt').Content
+$nodeHash = (($sums -split "`n" | Where-Object { $_.Trim().EndsWith(' node-v24.22.0-win-x64.zip') }) -split '\s+')[0]
+if ($nodeHash -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash -LiteralPath $nodeZip).Hash -ine $nodeHash) { throw 'Portable Node checksum mismatch' }
+Expand-Archive -LiteralPath $nodeZip -DestinationPath $runtimeDir
+$node = Join-Path $runtimeDir 'node-v24.22.0-win-x64/node.exe'
+if ((& $node -p 'process.versions.node') -ne '24.22.0') { throw 'Wrong Node' }
+$npm = Join-Path $runtimeDir 'node-v24.22.0-win-x64/node_modules/npm/bin/npm-cli.js'
+if ((& $node $npm --version) -ne '11.19.1') { throw 'Wrong npm' }
+$adapter = @(Get-CimInstance Win32_VideoController | Where-Object Name -eq 'Intel(R) Iris(R) Xe Graphics')
+if ($adapter.Count -ne 1 -or $adapter[0].DriverVersion -ne '31.0.101.4953') { throw 'Hardware/driver changed' }
+$os = Get-CimInstance Win32_OperatingSystem
+if ([long]$os.FreePhysicalMemory * 1KB -lt 6GB) { throw 'Insufficient free RAM margin' }
+$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($trial.FullName))
+if ($drive.AvailableFreeSpace -lt 4GB) { throw 'Insufficient free disk margin' }
+$raw = & $helper --probe
+if ($LASTEXITCODE -ne 0) { throw 'Worker probe failed' }
+$raw | Set-Content (Join-Path $trial.FullName 'vulkan-budget.json')
+$probe = $raw | ConvertFrom-Json
+if ($probe.availableLocalHeapBytes -lt 2GB -or $probe.driverVersion -ne 1659737 -or $probe.deviceId -ne 42913 -or $probe.vulkanApiVersion -ne 4206856) { throw 'Vulkan admission mismatch' }
+@("candidate=$candidate",'tree=27cb1a2089ee043dd7f99a1356e672d26ace3eb6',"workerSha256=$workerHash",'Node=24.22.0','npm=11.19.1',"PowerShell=$($PSVersionTable.PSVersion)",'inference=NOT AUTHORIZED') | Set-Content (Join-Path $trial.FullName 'source-runtime.txt')
+$profileDir = Join-Path $trial.FullName 'profile'
+```
+
+This preflight does not certify the local generated build bytes, current GPU counters or successful inference. It checks source/worker/components and reuses the maintainer's accepted native build. If the build or dependencies were altered, stop and restore the exact pinned build with its normal install/build steps; determine affected validation before proceeding. No successful UI repetition is required solely for unchanged documentation.
+
+## After explicit authorization only — one operation at a time
+
+Record the authorization and exact permitted cases in the private evidence directory. Do not interpret approval of this document as approval to execute it. Launch uses normal singleton/security behavior; no sandbox flags or private-session-key extraction.
+
+```powershell
+# Set true only after explicit maintainer authorization for this bounded trial.
+$ImageQualificationAuthorized = $false
+if (!$ImageQualificationAuthorized) { throw 'Inference is not authorized. Stop before launching qualification.' }
+$keys = @('SIAAS_NODE_EXECUTABLE','SIAAS_RC7_WORKER_SHA256','SIAAS_RC7_VK_DRIVER_VERSION','SIAAS_RC7_VULKAN_QUALIFICATION')
+$old = @{}
+foreach ($key in $keys) { $old[$key] = [Environment]::GetEnvironmentVariable($key,'Process') }
+Push-Location $root
+try {
+    $env:SIAAS_NODE_EXECUTABLE = $node
+    $env:SIAAS_RC7_WORKER_SHA256 = $workerHash
+    $env:SIAAS_RC7_VK_DRIVER_VERSION = '1659737'
+    $env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
+    & (Join-Path $root 'node_modules/electron/dist/electron.exe') (Join-Path $root 'desktop/main.cjs') "--user-data-dir=$profileDir"
+    if ($LASTEXITCODE -ne 0) { throw "Electron exited $LASTEXITCODE" }
+} finally {
+    Pop-Location
+    foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key,$old[$key],'Process') }
+}
+```
+
+In the disposable app, install the two verified LOCAL paths through Media Engine Settings. Enable the separate 256 × 256 generation opt-in. Create a fresh project/assistant with no Ollama model selected and set `media.image.generate` to Ask. Start the monitor below before submission. Submit exactly:
+
+```text
+/media {"kind":"generate-image","prompt":"A red ceramic cup on a white table","width":256,"seed":41}
+```
+
+Check the operation-specific approval and Vulkan0 profile, approve once, then wait. No standalone sd-cli invocation qualifies the application. No automatic retry after a generic error. Retain the execution trace first, including reason_code, worker_exit and backend_exit if present. Worker exit 14 means backend failure; preserve the separate unsigned sd-cli status rather than replacing it with 1 or 14. Other worker codes include admission 11, containment 12, creation 13, controller closure 16, PNG decode 17 and wall timeout 124. Missing numeric backend status remains missing evidence, not success.
+
+In a second native PowerShell window, use the same source/profile paths and run the already validated monitor (do not repeat its fixture tests on unchanged source):
+
+```powershell
+$root = (Get-Item -LiteralPath (Read-Host 'Exact qualified source directory')).FullName
+$profileDir = (Get-Item -LiteralPath (Read-Host 'Disposable image profile directory')).FullName
+$PSNativeCommandUseErrorActionPreference = $false
+pwsh -NoProfile -File (Join-Path $root 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir -TimeoutSeconds 180 -IntervalMilliseconds 250
+$monitorExit = $LASTEXITCODE
+Write-Host "Monitor exit=$monitorExit"
+if ($monitorExit -ne 0) { throw 'Incomplete/error monitoring; preserve evidence and stop qualification' }
+```
+
+Exit 0 requires a scoped backend sighting, valid GPU sample and observed exit; exit 2 is incomplete; exit 1 is an error. A header-only CSV or process listing is not GPU placement evidence. Record missing/ambiguous adapter counters explicitly. The application's pinned placement parser requires positive Vulkan0 compute peaks for clip/unet/taesd and GPU-only model parameters. Direct graph execution need not emit SPLIT lines. CPU/foreign buffers, missing peaks or receipt fail the run. The app retains bounded success metrics and sanitized failure codes, not a persistent raw backend log; do not fabricate per-stage measurements from the monitor. Independent raw-log inspection would require a separately reviewed diagnostic capture change and affected validation.
+
+Stop on any admission/hash/device mismatch, foreign placement, missing counters/receipt, invalid output, resource limit, unexpected child exit or leftover process/staging. Do not raise limits, change driver pins, select CPU or download another model to obtain PASS. If processes survive the 90-second worker deadline, request normal application cancellation/close, retain exact scoped PIDs and evidence and stop; never kill unrelated processes or start another job.
+
+## Output, cancellation and revocation evidence
+
+After a successful approved job, download its PNG and close the disposable app normally. Independently decode/hash it and read its receipt with the same portable Node. Keep IDs and database private.
+
+```powershell
+$png = (Get-Item -LiteralPath (Read-Host 'Downloaded approved PNG')).FullName
+$id = Read-Host 'Artifact ID from the approved assistant'
+Add-Type -AssemblyName System.Drawing
+$bmp = [System.Drawing.Bitmap]::new($png)
+try {
+    if ($bmp.RawFormat.Guid -ne [System.Drawing.Imaging.ImageFormat]::Png.Guid -or $bmp.Width -ne 256 -or $bmp.Height -ne 256) { throw 'Invalid decoded PNG' }
+    $colors = [Collections.Generic.HashSet[int]]::new()
+    for ($y=0; $y -lt 256; $y++) { for ($x=0; $x -lt 256; $x++) { [void]$colors.Add($bmp.GetPixel($x,$y).ToArgb()) } }
+    if ($colors.Count -lt 2) { throw 'Uniform image' }
+} finally { $bmp.Dispose() }
+$sha = (Get-FileHash -LiteralPath $png).Hash.ToLowerInvariant()
+& $node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const [path,id,sha]=process.argv.slice(1);const db=new DatabaseSync(path,{readOnly:true});const r=db.prepare("SELECT f.project_id,f.assistant_id,f.digest,q.peak_job_commit_bytes,q.wall_ms FROM media_files f JOIN media_qualification q ON q.file_id=f.id WHERE f.id=?").get(id);if(!r||r.digest!==sha||r.peak_job_commit_bytes<=0||r.peak_job_commit_bytes>4831838208||r.wall_ms<=0||r.wall_ms>90000)process.exit(1);console.log(JSON.stringify(r));db.close();' (Join-Path $profileDir 'siaas.sqlite') $id $sha
+if ($LASTEXITCODE -ne 0) { throw 'Qualification receipt mismatch' }
+$staging = Join-Path $profileDir 'media-staging-windows'
+if (Test-Path -LiteralPath $staging) {
+    if (@(Get-ChildItem -LiteralPath $staging -Force).Count) { throw 'Staging not empty' }
+}
+```
+
+Compare receipt project/assistant IDs with the approved request. Verify the artifact is not accessible from a different assistant/project through normal app/API scope tests. An independent PNG decode and stored digest plus enforced placement/metrics are all required; no single screenshot closes the gate.
+
+Only if separately covered by the authorization, run subsequent cases one at a time with a new Ask approval and separate monitor output:
+
+1. **Explicit cancellation:** cancel during observed backend execution, then verify both scoped PIDs exit, no new artifact is committed, staging is empty, and trace records cancellation. A cancellation before the backend starts does not prove in-flight termination.
+2. **Revocation:** during an observed job change the project's media.image.generate permission to Deny (or disable generation). Record the time and process state, verify no new artifact and eventual cleanup. Current source revalidates before launch and commit, but does not directly abort the backend on revision change. If it continues running, explicitly cancel for containment, mark immediate revocation termination NOT PASS and stop the qualification; do not relabel this as a successful revocation-stop test. Corrective implementation and affected regression would be required before claiming that gate.
+3. **Controller death/limits:** reuse historical native Job Object fixtures as containment evidence only. Do not deliberately crash the whole desktop or repeat expensive model runs to test each limit. Any new controller-death scenario needs a separate disposable, scoped authorization and process identity checks; no duplicate retained Job handle may keep the job alive.
+
+Keep the original output, monitor CSV, source/runtime/hash record, bounded trace outcomes, private receipt, case timings, cancellation/revocation observations and cleanup result. Record each as PASS/FAIL/INCOMPLETE/NOT RUN. Review locally and publish only a sanitized summary; never commit profile SQLite, raw traces, desktop keys, paths or private screenshots. Preserve evidence before removing the disposable profile/runtime. Do not delete the verified caches or historical acceptance bundles.
+
+Successful image qualification would still leave real generative video, supported-platform packaging and final L3 open. Wan acquisition and video execution require separate authorization and an enforceable video resource profile; deterministic FFmpeg output is not a substitute. This document authorizes neither image inference nor release operations.
