@@ -90,7 +90,8 @@ const license = await fetch(
 if (!license.ok)
   throw new Error("Unable to include the Node.js license; packaging stopped.");
 await writeFile(".desktop/resources/runtime/LICENSE", await license.text());
-await build({
+const helperBuild = await build({
+  metafile: true,
   entryPoints: ["desktop/install-ollama.cjs"],
   outfile: ".desktop/resources/helpers/install-ollama.cjs",
   bundle: true,
@@ -99,6 +100,13 @@ await build({
   format: "cjs",
   legalComments: "eof",
 });
+// Inventory the actual bundled dependency inputs, not merely production npm edges.
+const tarInputs = Object.keys(helperBuild.metafile.inputs).filter(path => path.startsWith("node_modules/tar/"));
+if (!tarInputs.length) throw new Error("Missing bundled tar dependency evidence.");
+const tarPackage = JSON.parse(await readFile("node_modules/tar/package.json", "utf8"));
+await writeFile(".desktop/resources/helpers/dependencies.json", JSON.stringify({
+  tar: { version: tarPackage.version, inputs: tarInputs.sort() },
+}, null, 2));
 // Never ship credentials, source maps containing local paths, or machine databases.
 async function check(path) {
   for (const entry of await readdir(path, { withFileTypes: true })) {
