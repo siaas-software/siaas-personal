@@ -1,5 +1,7 @@
 # Exact-source Windows corrective retest — no GPU authorization
 
+> Completed for e152763 on December 2. See the [reviewed native receipt](rc7-windows-corrective-acceptance.md). Retain the steps below for reproducibility. Reuse the qualified build for the separate bounded image trial.
+
 This handoff replaces the old UI-only bootstrap for changed source. It preserves the December 2 f67fa74 UI PASS, archive `227084675148f2af849464415ba802d82c7bb5ad055b49b6e4eb320f8a631e83`, and prior native worker evidence. It does not claim that those runs validated the following candidate.
 
 | Identity | Value |
