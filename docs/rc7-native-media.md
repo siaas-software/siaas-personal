@@ -1,5 +1,7 @@
 # RC7 native media qualification
 
+For the current Windows Vulkan worker, use the [capability admission checkpoint](rc7-windows-vulkan-admission.md). Earlier worker pins and launch blocks below apply only to their historical sources.
+
 > Current checkpoint (December 2): [native UI acceptance and remaining gates](rc7-acceptance-2026-12-02.md). Automated Windows UI passed on f67fa74; manual accessibility remains partial. Earlier results below retain their original source/date. The [new image qualification plan](rc7-windows-image-qualification-2026-12-02.md) supersedes older trial instructions and does not authorize inference.
 
 Only the Linux x86-64 SDXS CPU image profile and the Linux FFmpeg worker have executable application evidence. The image worker has a 4.5 GiB address-space ceiling, 100 CPU seconds and a 90-second deadline. Deterministic processing has a 1.5 GiB ceiling, 40 CPU seconds and a 30-second deadline. Both use the existing managed worker. Video generation remains a required open gate. This revision rejects it before inference. Linux Settings selects the CPU image profile. The Windows x64 source checkout has a separately enabled SDXS Vulkan qualification profile.

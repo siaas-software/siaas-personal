@@ -1,5 +1,7 @@
 # Windows SDXS Vulkan qualification plan — not authorization
 
+For the current Windows Vulkan worker, use the [capability admission checkpoint](rc7-windows-vulkan-admission.md). Earlier worker pins and launch blocks below apply only to their historical sources.
+
 This is the next bounded native image trial plan, separate from the accepted UI run. **Do not execute the inference section without explicit maintainer authorization.** The [reviewed Windows receipt](rc7-windows-corrective-acceptance.md) closes the targeted native regression. Screen-reader disposition, final installer and security sign-off remain open. Active revocation now passes bounded subprocess fixtures, but native GPU revocation termination is not established. Preparation and review do not waive those gates. No Wan/video model acquisition is included.
 
 Use corrective candidate `e152763cb8389daa1170deac45f0a5d8a942984e`, tree `88bb2118371e524dc005c85edcdbb7f2fa1eaf73`, source ZIP SHA-256 `6057d5ae6a1c350c00cf60cb4262fec14cecc90987818093d8be8aa2dc3ae343`, using the retained source and desktop build from the 13-stage native corrective run. Keep the prior Windows UI evidence and worker results attached to their original sources. Do not silently substitute branch HEAD. A change to worker, media, permission, runtime or dependency inputs requires an impact review and affected validation before using this plan.
