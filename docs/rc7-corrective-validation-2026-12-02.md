@@ -46,3 +46,9 @@ Historical maintainer-reported English approval visibility, controls, keyboard/f
 - Native SDXS Vulkan output, in-flight cancellation/revocation, resource admission, cleanup and backend receipt remain unqualified. GPU inference needs separate authorization. Video generation remains a real generative gate; FFmpeg evidence is not a substitute. No Wan acquisition.
 - WP05: retain Templates #7 → #8 protected integration sequence and current immutable RC6 catalog pin; private Skills #1 validation and distribution boundary are unchanged. No catalog integration or public/private content transfer occurred.
 - WP06: exact-source handoff and bounded SDXS procedure are prepared separately. No final release candidate or L3 pass is claimed. PR stays Draft; mergeability is reported at the PR checkpoint, never resolved by automatic rebase/merge. No Actions activation, publication, RC8 or historical release changes.
+
+## Exact-source handoff receipt
+
+Corrective application candidate **e152763cb8389daa1170deac45f0a5d8a942984e**, tree **88bb2118371e524dc005c85edcdbb7f2fa1eaf73**, GitHub ZIP SHA-256 **6057d5ae6a1c350c00cf60cb4262fec14cecc90987818093d8be8aa2dc3ae343**. ZIP CRC and all 795 Git blob identities verified. The follow-up handoff commit changes documentation only; qualify this pinned application source rather than an unverified moving HEAD. Seven PowerShell instruction blocks parse successfully under PowerShell 7.6.10. Worker source diff against f67fa74 is empty, so its native pin and historical tests remain applicable to the unchanged worker.
+
+GitHub's inspected PR state at this application candidate: open Draft, base `develop` at `c44e74ecdc24d177fdf9989760343585b8386b79`, `mergeable:null`, `mergeable_state:unknown`. Mergeability is therefore **not confirmed**, not a reported clean merge or a diagnosed conflict. No merge/rebase/protected integration was attempted. Recheck at integration time after all gates and applicable authorization.

@@ -1,8 +1,8 @@
 # Windows SDXS Vulkan qualification plan — not authorization
 
-This is the next bounded native image trial plan, separate from the accepted UI run. **Do not execute the inference section without explicit maintainer authorization.** Manual accessibility is still partial, security/packaging disposition is open, and immediate revocation termination is not established. Preparation and review do not waive those gates. No Wan/video model acquisition is included.
+This is the next bounded native image trial plan, separate from the accepted UI run. **Do not execute the inference section without explicit maintainer authorization.** English screen-reader accessibility, corrective-candidate native regression and security/packaging disposition remain open. Active revocation now passes bounded subprocess fixtures, but native GPU revocation termination is not established. Preparation and review do not waive those gates. No Wan/video model acquisition is included.
 
-Use the already UI-qualified candidate `f67fa74c59200cbbacb407034c3b84d5edb4f7a2`, tree `27cb1a2089ee043dd7f99a1356e672d26ace3eb6`, source ZIP SHA-256 `c5c60ad9ad162d877f93939998c7343bbc0d5c7a72b8d959c0a12e97cb7f7954`. Keep the prior Windows UI evidence and worker results attached to their original sources. Do not silently substitute branch HEAD. A change to worker, media, permission, runtime or dependency inputs requires an impact review and affected validation before using this plan.
+Use corrective candidate `e152763cb8389daa1170deac45f0a5d8a942984e`, tree `88bb2118371e524dc005c85edcdbb7f2fa1eaf73`, source ZIP SHA-256 `6057d5ae6a1c350c00cf60cb4262fec14cecc90987818093d8be8aa2dc3ae343`, only after the [targeted Windows handoff](rc7-windows-corrective-handoff.md) passes and is reviewed. This candidate has not yet passed native UI acceptance. Keep the prior Windows UI evidence and worker results attached to their original sources. Do not silently substitute branch HEAD. A change to worker, media, permission, runtime or dependency inputs requires an impact review and affected validation before using this plan.
 
 ## Exact prerequisites and resource envelope
 
@@ -10,7 +10,7 @@ Use the already UI-qualified candidate `f67fa74c59200cbbacb407034c3b84d5edb4f7a2
 | --- | --- |
 | Host | Native non-elevated Windows x64, PowerShell 7.6.10; disposable profile; existing SIAAS windows closed normally |
 | Runtime | Portable Node 24.22.0, npm 11.19.1 from verified official ZIP |
-| Source/build | Existing native UI-qualified source and desktop build, unchanged; locked dependencies and Electron 44.9.3 retained |
+| Source/build | Corrective source rebuilt and targeted native tests passed/reviewed; locked dependencies and Electron 44.9.3 retained |
 | Worker | SHA-256 4ec90a855b06c6dea378e013eb91b4bf014bed0e76606cb80602f3e3fb4e1bea; reuse, do not rebuild or rerun native fixtures without a relevant change |
 | Backend ZIP | sd-master-241518b-bin-win-vulkan-x64.zip; SHA-256 f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604 |
 | Model | Existing SDXS Q8_0, revision 3144d898d61492f8382ffcabec055733fc5b2a0e; SHA-256 409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a |
@@ -26,17 +26,17 @@ Prior hardware/backend enumeration and November 30 failure are historical, not s
 
 ## Preparation only — no inference
 
-Run in a new PowerShell window. Reuse the source directory from the accepted UI run, its cached source ZIP and the existing download cache. Verify tracked source files against the already independently verified ZIP. Do not copy raw traces into the repository.
+Run in a new PowerShell window. Reuse the new corrective source directory AFTER its targeted native qualification, its verified source ZIP and the existing download cache. Do not reuse the historical f67fa74 build. Verify tracked source files against the already independently verified ZIP. Do not copy raw traces into the repository.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Windows x64 required' }
-$candidate = 'f67fa74c59200cbbacb407034c3b84d5edb4f7a2'
+$candidate = 'e152763cb8389daa1170deac45f0a5d8a942984e'
 $root = (Get-Item -LiteralPath (Read-Host 'Unchanged UI-qualified source directory')).FullName
 $cache = Join-Path $env:LOCALAPPDATA 'SIAAS-RC7-qualification-cache'
 $sourceZip = Join-Path $cache "$candidate.zip"
-if ((Get-FileHash -LiteralPath $sourceZip).Hash -ine 'c5c60ad9ad162d877f93939998c7343bbc0d5c7a72b8d959c0a12e97cb7f7954') { throw 'Source ZIP mismatch' }
+if ((Get-FileHash -LiteralPath $sourceZip).Hash -ine '6057d5ae6a1c350c00cf60cb4262fec14cecc90987818093d8be8aa2dc3ae343') { throw 'Source ZIP mismatch' }
 $z = [IO.Compression.ZipFile]::OpenRead($sourceZip)
 try {
     foreach ($entry in $z.Entries) {
@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Worker probe failed' }
 $raw | Set-Content (Join-Path $trial.FullName 'vulkan-budget.json')
 $probe = $raw | ConvertFrom-Json
 if ($probe.availableLocalHeapBytes -lt 2GB -or $probe.driverVersion -ne 1659737 -or $probe.deviceId -ne 42913 -or $probe.vulkanApiVersion -ne 4206856) { throw 'Vulkan admission mismatch' }
-@("candidate=$candidate",'tree=27cb1a2089ee043dd7f99a1356e672d26ace3eb6',"workerSha256=$workerHash",'Node=24.22.0','npm=11.19.1',"PowerShell=$($PSVersionTable.PSVersion)",'inference=NOT AUTHORIZED') | Set-Content (Join-Path $trial.FullName 'source-runtime.txt')
+@("candidate=$candidate",'tree=88bb2118371e524dc005c85edcdbb7f2fa1eaf73',"workerSha256=$workerHash",'Node=24.22.0','npm=11.19.1',"PowerShell=$($PSVersionTable.PSVersion)",'inference=NOT AUTHORIZED') | Set-Content (Join-Path $trial.FullName 'source-runtime.txt')
 $profileDir = Join-Path $trial.FullName 'profile'
 ```
 
@@ -166,7 +166,7 @@ Compare receipt project/assistant IDs with the approved request. Verify the arti
 Only if separately covered by the authorization, run subsequent cases one at a time with a new Ask approval and separate monitor output:
 
 1. **Explicit cancellation:** cancel during observed backend execution, then verify both scoped PIDs exit, no new artifact is committed, staging is empty, and trace records cancellation. A cancellation before the backend starts does not prove in-flight termination.
-2. **Revocation:** during an observed job change the project's media.image.generate permission to Deny (or disable generation). Record the time and process state, verify no new artifact and eventual cleanup. Current source revalidates before launch and commit, but does not directly abort the backend on revision change. If it continues running, explicitly cancel for containment, mark immediate revocation termination NOT PASS and stop the qualification; do not relabel this as a successful revocation-stop test. Corrective implementation and affected regression would be required before claiming that gate.
+2. **Revocation:** during an observed owned backend job change the project's `media.image.generate` permission to Deny. If separately authorized, repeat once for disabling generation, with a new approval and independent monitor. Record the permission-save completion timestamp and both owned process exit timestamps. Require `tool.revoked` / `media-revoked`, no newly committed artifact and empty staging. The Gateway observes scoped changes every 25 ms and fixture tests assert termination below 750 ms on Linux; neither is a proven Windows GPU bound. For this proposed Windows trial use **2 seconds** after confirmed revocation as an operator stop threshold (250 ms monitoring resolution), not a guaranteed performance claim: if either owned process remains, cancel explicitly, preserve evidence and mark FAIL. Never kill unrelated processes. Deny then Allow must not resurrect the original run; a new request requires fresh Ask approval. Changing another project's permissions must not stop this job. A completion/commit that demonstrably preceded revocation is classified completed-before-revocation, not a revocation PASS; do not silently relabel an ambiguous timing result. Do not attempt two GPU jobs concurrently to test isolation: same-database bounded executable fixtures cover that case without added GPU load.
 3. **Controller death/limits:** reuse historical native Job Object fixtures as containment evidence only. Do not deliberately crash the whole desktop or repeat expensive model runs to test each limit. Any new controller-death scenario needs a separate disposable, scoped authorization and process identity checks; no duplicate retained Job handle may keep the job alive.
 
 Keep the original output, monitor CSV, source/runtime/hash record, bounded trace outcomes, private receipt, case timings, cancellation/revocation observations and cleanup result. Record each as PASS/FAIL/INCOMPLETE/NOT RUN. Review locally and publish only a sanitized summary; never commit profile SQLite, raw traces, desktop keys, paths or private screenshots. Preserve evidence before removing the disposable profile/runtime. Do not delete the verified caches or historical acceptance bundles.

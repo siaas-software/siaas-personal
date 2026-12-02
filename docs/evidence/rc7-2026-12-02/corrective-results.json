@@ -31,5 +31,10 @@
   "windowsCorrectiveRetest": "NOT RUN",
   "gpuInference": "NOT AUTHORIZED",
   "manualItalian": "NOT APPLICABLE",
-  "englishScreenReader": "NOT RUN"
+  "englishScreenReader": "NOT RUN",
+  "candidate": "e152763cb8389daa1170deac45f0a5d8a942984e",
+  "tree": "88bb2118371e524dc005c85edcdbb7f2fa1eaf73",
+  "sourceZipSha256": "6057d5ae6a1c350c00cf60cb4262fec14cecc90987818093d8be8aa2dc3ae343",
+  "verifiedSourceBlobs": 795,
+  "powershellProcedureBlocksParsed": 7
 }
