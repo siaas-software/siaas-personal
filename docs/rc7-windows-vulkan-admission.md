@@ -2,7 +2,9 @@
 
 Draft PR #45, SIAAS-FLOW-01 v3. Application candidate `88aa6f92a2855e02cde63d84a179c07b9b04c223`, Git tree `6de25974c533b18400d722603c1001059a62db96`. The previous application was `e152763cb8389daa1170deac45f0a5d8a942984e`. Its native UI, accessibility disposition, packaging and corrective fixture records retain their original scope.
 
-**Current decision.** The maintainer verified the previous ZIP and all 795 members, worker, backend and model hashes, 17.96 GiB available RAM and 93.1 GiB disk. Windows reported Iris Xe 8086:A7A1, driver 32.0.101.6737, device API 1.4.309, instance API 1.4.304, loader file 1.4.304.0 and Intel proprietary driver. The old probe failed generically. The old equality test necessarily rejects this device API. The old result does not identify which check ran first. Environment, Vulkan heap and new worker behavior on this host await native evidence. The registry layer-manifest warning from vulkaninfo is not a worker result. Image qualification remains open for both drivers.
+**December 3 update.** The maintainer completed native preparation. See the [accepted receipt, proposed profile and next operator check](rc7-vulkan-native-acceptance-2026-12-03.md).
+
+**December 2 baseline.** The maintainer verified the previous ZIP and all 795 members, worker, backend and model hashes, 17.96 GiB available RAM and 93.1 GiB disk. Windows reported Iris Xe 8086:A7A1, driver 32.0.101.6737, device API 1.4.309, instance API 1.4.304, loader file 1.4.304.0 and Intel proprietary driver. The old probe failed generically. The old equality test necessarily rejects this device API. The old result does not identify which check ran first. Environment, Vulkan heap and new worker behavior on this host await native evidence. The registry layer-manifest warning from vulkaninfo is not a worker result. Image qualification remains open for both drivers.
 
 ## Implementation and ABI
 
