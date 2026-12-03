@@ -1,5 +1,7 @@
 # RC7 Windows Vulkan admission checkpoint
 
+**Enrollment update.** Use the [enrolled candidate and native Windows preparation procedure](rc7-windows-vulkan-enrolled-2026-12-03.md) for the approved driver. The record below describes the preceding candidate.
+
 Draft PR #45, SIAAS-FLOW-01 v3. Application candidate `88aa6f92a2855e02cde63d84a179c07b9b04c223`, Git tree `6de25974c533b18400d722603c1001059a62db96`. The previous application was `e152763cb8389daa1170deac45f0a5d8a942984e`. Its native UI, accessibility disposition, packaging and corrective fixture records retain their original scope.
 
 **December 3 update.** The maintainer completed native preparation. See the [accepted receipt, proposed profile and next operator check](rc7-vulkan-native-acceptance-2026-12-03.md).

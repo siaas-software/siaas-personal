@@ -1,5 +1,7 @@
 # RC7 native Windows Vulkan admission acceptance · December 3, 2026
 
+**Enrollment update.** Use the [enrolled candidate and native Windows preparation procedure](rc7-windows-vulkan-enrolled-2026-12-03.md) for the approved driver. The record below describes the preceding candidate.
+
 **Decision.** Accept the maintainer's native preparation evidence for application commit `88aa6f92a2855e02cde63d84a179c07b9b04c223`, tree `6de25974c533b18400d722603c1001059a62db96`, from PR #45 checkpoint `814314d79ce49849d85a80d6f3b4e1a239d198cd`. The current driver passed technical admission and received the expected `VK_PROFILE_UNQUALIFIED` (41). Enrollment is proposed. Image execution qualification is open. This checkpoint carries a documentation-only change.
 
 ## Native results reported by the maintainer
