@@ -79,7 +79,7 @@ test("qualification measurements publish atomically and are removed with the sco
 test("Windows approval binds the reviewed backend and driver and rejects overrides", async () => {
   const { windowsGenerationIdentity } = await import("../src/lib/local/media/generator");
   const env = {
-    SIAAS_RC7_WORKER_SHA256: "6c43ce8281129d4d983ada4f2c78e41b3264c4a1ba3882b7e5b4a3f314c31d9f",
+    SIAAS_RC7_WORKER_SHA256: "d7de668f784ede6599aa733e202ae73970da3fb70229e0b2e0b34e4de08ffc86",
     SIAAS_RC7_WINDOWS_DRIVER: "31.0.101.4953",
     SIAAS_RC7_VK_BINDING: "4206856:1659737:" + "1".repeat(32) + ":" + "2".repeat(32),
   };
@@ -90,4 +90,32 @@ test("Windows approval binds the reviewed backend and driver and rejects overrid
     [{ vk_driver_files: "private" }, 39],
   ] as const)
     assert.throws(() => windowsGenerationIdentity({...env,...changes}), { workerExit: exit });
+});
+
+test("Windows approval accepts each enrolled tuple and rejects mixed API and raw driver values", async () => {
+  const { windowsGenerationIdentity } = await import("../src/lib/local/media/generator");
+  const profiles = [
+    { windowsDriver: "31.0.101.4953", api: 4206856, driver: 1659737 },
+    { windowsDriver: "32.0.101.6737", api: 4210997, driver: 1661521 },
+  ];
+  for (const profile of profiles) {
+    for (const api of profiles.map(p => p.api)) {
+      for (const driver of profiles.map(p => p.driver)) {
+        const binding = [api, driver, "a".repeat(32), "b".repeat(32)].join(":");
+        const env = {
+          SIAAS_RC7_WORKER_SHA256: "d7de668f784ede6599aa733e202ae73970da3fb70229e0b2e0b34e4de08ffc86",
+          SIAAS_RC7_WINDOWS_DRIVER: profile.windowsDriver,
+          SIAAS_RC7_VK_BINDING: binding,
+        };
+        if (api === profile.api && driver === profile.driver) {
+          const identity = windowsGenerationIdentity(env);
+          assert.equal(identity.binding, binding);
+          assert.equal(identity.windowsDriver, profile.windowsDriver);
+          assert.equal(identity.backend, "f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604");
+        } else {
+          assert.throws(() => windowsGenerationIdentity(env), {workerExit: 41});
+        }
+      }
+    }
+  }
 });

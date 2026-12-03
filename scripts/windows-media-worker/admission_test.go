@@ -84,3 +84,47 @@ func TestOverridesAndDiagnosticCodes(t *testing.T) {
 		seen[v] = true
 	}
 }
+
+func TestEnrolledTuplesAndStaleBindings(t *testing.T) {
+	older := oldDevice()
+	newer := older
+	newer.API, newer.Driver, newer.WindowsDriver = 4210997, 1661521, "32.0.101.6737"
+	for _, pair := range [][2]gpuAdmission{{older, newer}, {newer, older}} {
+		g, other := pair[0], pair[1]
+		if err := g.adapter(); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.verify(g.binding(), g.WindowsDriver, backendSHA); err != nil {
+			t.Fatalf("enrolled %s: %v", g.WindowsDriver, err)
+		}
+		for _, change := range []func(*gpuAdmission){
+			func(x *gpuAdmission) { x.WindowsDriver = other.WindowsDriver },
+			func(x *gpuAdmission) { x.API = other.API },
+			func(x *gpuAdmission) { x.Driver = other.Driver },
+		} {
+			mixed := g
+			change(&mixed)
+			if got := mixed.verify(mixed.binding(), mixed.WindowsDriver, backendSHA); got != unqualified {
+				t.Fatalf("mixed tuple: %v", got)
+			}
+		}
+		if g.verify(g.binding(), g.WindowsDriver, "unreviewed") != unqualified {
+			t.Fatal("unreviewed backend")
+		}
+		for _, change := range []func(*gpuAdmission){
+			func(x *gpuAdmission) { x.DeviceUUID = strings.Repeat("3", 32) },
+			func(x *gpuAdmission) { x.DriverUUID = strings.Repeat("4", 32) },
+			func(x *gpuAdmission) { x.API = other.API },
+			func(x *gpuAdmission) { x.Driver = other.Driver },
+		} {
+			live := g
+			change(&live)
+			if live.verify(g.binding(), g.WindowsDriver, backendSHA) != driverMismatch {
+				t.Fatal("accepted stale preflight")
+			}
+		}
+		if g.verify(g.binding(), other.WindowsDriver, backendSHA) != driverMismatch {
+			t.Fatal("stale OS driver")
+		}
+	}
+}

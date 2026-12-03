@@ -49,7 +49,7 @@ const windowsBackend = {
   size: 31950469,
 };
 const windowsWorkerSha =
-  "6c43ce8281129d4d983ada4f2c78e41b3264c4a1ba3882b7e5b4a3f314c31d9f";
+  "d7de668f784ede6599aa733e202ae73970da3fb70229e0b2e0b34e4de08ffc86";
 const registry = () =>
   windowsQualificationRequested()
     ? { backend: windowsBackend, model: cpuComponents.model }
