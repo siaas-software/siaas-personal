@@ -34,6 +34,8 @@ Recheck using npm audit --json, npm audit --omit=dev --json and npm ls uuid mini
 
 ## Exact-candidate L3 checklist (pending)
 
+- [ ] Before publication, complete **both native GPU in-flight cancellation and permission revocation** on the final candidate; prefer Playwright synchronization with the scoped worker/backend observer. The application-level cancellation receipt and its native evidence gap are recorded in the [Windows acceptance record](rc7-windows-sdxs-desktop.md#cancellation-observations-and-l3-sequencing--december-3). Keep the original successful image qualification under its tested identity. The [video feasibility decision](rc7-generative-video-feasibility.md) defines the next independent media gate.
+
 Record the exact release commit and tree, version in both manifests, template commit and hashes, runtime and toolchain versions, platform, test commands, exit codes, sanitized logs and artifact digests. A candidate change invalidates the final receipt. Execute only when the protected prerequisites, native media evidence and release-candidate preparation are complete.
 
 - [ ] Use an isolated checkout, pinned Node from runtime.json, npm ci and npm ci --prefix services/morphic. Verify versions, source pins, licensing inventory and both dependency audits. Run npm test, npm run typecheck, npm run templates:check and npm run desktop:build.

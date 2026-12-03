@@ -30,6 +30,17 @@ The first Playwright launch encountered the already-open desktop, consistent wit
 
 **Bounded Windows Vulkan SDXS image qualification PASS** for the exact application, worker and one-image operation recorded above, on i7-1355U / Iris Xe (8086:A7A1), Windows driver 32.0.101.6737, Vulkan API 1.4.309, raw driver 1661521. Backend archive SHA-256 `f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604`; SDXS Q8_0 SHA-256 `409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a`. Retain this result across documentation checkpoints. Reassess affected checks only after a relevant implementation or tuple change.
 
+### Cancellation observations and L3 sequencing · December 3
+
+The maintainer moved native in-flight cancellation and permission revocation to final RC7 L3. Both are mandatory before publication. Preserve the completed single-image PASS above. Suspend further manual attempts during consolidation.
+
+| Manual attempt | Application evidence | Native disposition |
+| --- | --- | --- |
+| 1 | Operator did not press Stop. Both processes exited normally, tool.completed, one artifact, clean staging. | Cancellation INCOMPLETE. Monitor exit 2, four counter errors. |
+| 2 | UI reported Response cancelled. At 11:13:45.227Z tool.permission_checked, 11:13:45.229Z approval.requested, 11:13:48.702Z approval.approved, 11:13:48.704Z tool.started, 11:13:52.053Z tool.cancelled / media-cancelled. Zero artifacts, clean staging. | Application cancellation PASS for this request. Neither process observed; monitor exit 2 with zero counter errors. Native in-flight cancellation INCOMPLETE. |
+
+At L3 prefer a Playwright-controlled desktop with a scoped native process observer armed before Ask approval. Resolve an event only when live handles for the worker and backend belong to the same current profile/job. Immediately trigger the real Stop control or the active project's permission save, record the confirmed action and both process exit times, then use the existing trace, artifact baseline, cleanup and monitoring checks below. Each case must have its own explicit authorization and Ask approval. A missed window or completed job remains incomplete. The 2-second revocation stop threshold still applies. No repeat of either manual attempt is requested now.
+
 ### Remaining mandatory RC7 gates
 
 - **Native media.** Native in-flight cancellation and permission revocation still need their own authorizations, scoped process exit, zero new artifact and clean staging. Real generative video remains open pending its own enforceable resource profile, authorization and native evidence.
