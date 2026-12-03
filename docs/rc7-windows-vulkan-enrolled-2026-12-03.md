@@ -1,5 +1,7 @@
 # RC7 enrolled Windows Vulkan candidate · December 3, 2026
 
+**Native enrollment accepted.** Continue with the [exact desktop build and bounded image preparation](rc7-windows-sdxs-desktop.md). The preparation record below identifies the enrolled candidate.
+
 ## Backend acceptance and enrollment decision
 
 The maintainer ran the verified stable-diffusion.cpp Vulkan backend in read-only enumeration mode on Windows driver 32.0.101.6737. Its archive SHA-256 matched `f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604`. Exit 0 listed exactly one Vulkan device as Vulkan0, Intel(R) Iris(R) Xe Graphics (Intel Corporation). The CPU backend also appeared in inventory. The reported capabilities were UMA 1, FP16 1, BF16 0, FP4 0, warp size 32, shared memory 32768, integer dot product 1 and no matrix cores. The enumeration loaded no model and ran no inference.
