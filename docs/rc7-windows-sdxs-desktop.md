@@ -18,18 +18,176 @@ These are single-run worker measurements. Peak job commit measures committed pro
 
 The pinned worker requests Vulkan0 for both computation and parameters and disables auto-fit. The app stops on a foreign scheduler split and checks the bounded backend output after a successful worker exit. Every reported split and compute-buffer line must match Vulkan0. Direct graph execution may report no splits. The parser requires positive Vulkan0 peaks for clip, unet and taesd and one parameter summary with zero reported RAM and positive VRAM for text encoders, diffusion model and VAE. Dimensions, peak commit and wall-time bounds must also pass before the generator returns qualification metrics. The service rechecks scope and writes the artifact and metrics in the same transaction. The matching artifact and metrics therefore support **application-enforced placement PASS** for this run. Per-stage numeric peaks were transient; the 23 counter samples do not reconstruct them. No further inference or raw-log capture is required to establish this placement result. [Pinned placement checks](https://github.com/siaas-software/siaas-personal/blob/028ce3d6efb12d20a2e8c35e814949d0532b8c34/src/lib/local/media/generator.ts#L197) · [Artifact transaction](https://github.com/siaas-software/siaas-personal/blob/028ce3d6efb12d20a2e8c35e814949d0532b8c34/src/lib/local/media/service.ts#L62)
 
-**Independent scope evidence remains open.** The native SQLite lookup used a unique SHA-256. It establishes correspondence between the stored and downloaded image. To close the scope check, use the retained profile read-only: obtain the expected project, assistant and artifact IDs independently from the approved app request/trace, match them in the existing scoped receipt query, and confirm through the normal app/API that another assistant/project cannot retrieve that artifact. Keep IDs and database private. Record any unavailable observation as incomplete. This uses the existing artifact and requires no generation.
+**Independent isolation PASS · December 3, 2026.** Read-only SQLite verification matched the original request, approval trace, project and assistant scope, and scoped artifact receipt. The maintainer then checked the retained artifact through the unchanged native desktop build:
+
+| Access context | Desktop UI | Electron Playwright API |
+| --- | --- | --- |
+| Original assistant | Artifact present | HTTP 200 |
+| Different assistant in the same project | Artifact absent | HTTP 404 |
+| Assistant in another project | Artifact absent | HTTP 404 |
+
+The first Playwright launch encountered the already-open desktop, consistent with the single-instance lock. It executed zero HTTP assertions. After normal desktop closure, all three assertions passed on the retained profile. The original digest lookup and subsequent independent scope checks refer to the same image. No additional image was generated.
+
+**Bounded Windows Vulkan SDXS image qualification PASS** for the exact application, worker and one-image operation recorded above, on i7-1355U / Iris Xe (8086:A7A1), Windows driver 32.0.101.6737, Vulkan API 1.4.309, raw driver 1661521. Backend archive SHA-256 `f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604`; SDXS Q8_0 SHA-256 `409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a`. Retain this result across documentation checkpoints. Reassess affected checks only after a relevant implementation or tuple change.
 
 ### Remaining mandatory RC7 gates
 
-- **Native media.** Close the independent scope check above. Native in-flight cancellation and permission revocation still need their own authorizations, scoped process exit, zero new artifact and clean staging. Real generative video remains open pending its own enforceable resource profile, authorization and native evidence.
+- **Native media.** Native in-flight cancellation and permission revocation still need their own authorizations, scoped process exit, zero new artifact and clean staging. Real generative video remains open pending its own enforceable resource profile, authorization and native evidence.
 - **Accessibility.** Resolve the English Narrator check or obtain the documented explicit maintainer scheduling disposition. Previously accepted UI and keyboard evidence retains its original scope. [Accessibility decision](rc7-windows-corrective-acceptance.md)
 - **Catalog.** Complete the protected Templates #7 → #8 integration, pin the integrated SHA and validate all eleven presets, including existing-profile compatibility. Keep private Skills review and any authorized adoption within its existing distribution boundary. [Catalog sequence](rc7-final-review.md#protected-catalog-sequence)
 - **Security and final release candidate.** Resolve the outstanding dependency and packaged-helper risk dispositions against actual shipped bytes. Complete final versioning, supported-platform installer/package lifecycle, Docker-free and integrated L3 regressions, and exact-source verification of six manifests and twelve assets on the final release candidate. [Security disposition](rc7-security-correction-2026-12-02.md) · [Final L3 checklist](rc7-final-review.md#exact-candidate-l3-checklist-pending)
 
-The procedure below is the historical handoff for the completed image operation. This checkpoint documents the outcome without changing application code or authorizing another run.
+## Operator procedure for native cancellation and permission revocation
 
-## Original desktop handoff
+**Authorization boundary.** Both cases are pending. Before submitting anything, obtain explicit maintainer authorization naming each case to run. One authorization may name both. Allow one request and one operation-specific Ask approval per authorized case, sequentially. Stop after a failed or ambiguous attempt; another attempt needs a new decision. Leave the qualified image and its retained profile intact.
+
+### 1. Start one isolated case
+
+Close the existing desktop normally. Use the same enrolled application tree, previously built standalone server, portable Node, verified worker and local backend/model. In a new PowerShell 7.6.10 x64 window use the following paths. **Build root** means the candidate directory containing `desktop/main.cjs` and `.next/standalone/server.js`. **Trial directory** means the previous enrolled preparation directory containing `check-profile.json`. The command prints the exact **monitoring profile**, a fresh directory for this case. Use it in both observer shells. Repeat this section for the second case only when authorized.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$case = Read-Host 'Authorized case (cancel or revoke)'
+if ($case -cnotin @('cancel','revoke')) { throw 'Unknown case' }
+$trial = Get-Item -LiteralPath (Read-Host 'Existing enrolled trial directory')
+$buildRoot = (Get-Item -LiteralPath (Read-Host 'Existing verified build root')).FullName
+$node = (Get-Item -LiteralPath (Read-Host 'Existing verified portable node.exe')).FullName
+$electron = Join-Path $buildRoot 'node_modules/electron/dist/electron.exe'
+$stagedWorker = Join-Path $buildRoot '.next/standalone/scripts/windows-media-worker.exe'
+$workerHash = 'd7de668f784ede6599aa733e202ae73970da3fb70229e0b2e0b34e4de08ffc86'
+if ((Get-FileHash -LiteralPath $stagedWorker).Hash -ine $workerHash -or (& $node -p 'process.versions.node') -ne '24.22.0') { throw 'Worker/runtime mismatch' }
+$caseDir = New-Item -ItemType Directory -Path (Join-Path $trial.FullName ("interrupt-$case-" + [guid]::NewGuid()))
+$profileDir = (New-Item -ItemType Directory -Path (Join-Path $caseDir.FullName 'profile')).FullName
+$accepted = Get-Content -LiteralPath (Join-Path $trial.FullName 'check-profile.json') -Raw | ConvertFrom-Json
+$live = (& $stagedWorker --check-profile) | ConvertFrom-Json
+foreach ($field in @('device','vendorId','deviceId','deviceType','driverId','windowsDriver','vulkanApiVersion','driverVersion','deviceUUID','driverUUID')) {
+    if ($live.$field -cne $accepted.$field) { throw "Preflight identity changed: $field" }
+}
+if ($live.windowsDriver -cne '32.0.101.6737' -or $live.driverVersion -ne 1661521 -or $live.vulkanApiVersion -ne 4210997 -or $live.availableLocalHeapBytes -lt 2GB) { throw 'Current admission differs' }
+if (Get-ChildItem -LiteralPath $profileDir -Force) { throw 'Use the fresh image profile' }
+$keys = @('SIAAS_NODE_EXECUTABLE','SIAAS_RC7_WORKER_SHA256','SIAAS_RC7_WINDOWS_DRIVER','SIAAS_RC7_VK_BINDING','SIAAS_RC7_VULKAN_QUALIFICATION')
+$saved = @{}
+foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key,'Process') }
+try {
+    $env:SIAAS_NODE_EXECUTABLE = $node
+    $env:SIAAS_RC7_WORKER_SHA256 = $workerHash
+    $env:SIAAS_RC7_WINDOWS_DRIVER = $live.windowsDriver
+    $env:SIAAS_RC7_VK_BINDING = "$($live.vulkanApiVersion):$($live.driverVersion):$($live.deviceUUID):$($live.driverUUID)"
+    $env:SIAAS_RC7_VULKAN_QUALIFICATION = '1'
+    Write-Host "Source: $buildRoot"
+    Write-Host "Monitoring profile: $profileDir"
+    & $electron (Join-Path $buildRoot 'desktop/main.cjs') "--user-data-dir=$profileDir"
+} finally {
+    foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key,$saved[$key],'Process') }
+}
+~~~
+
+In the fresh profile enable Media Engine, select the existing verified local backend archive and SDXS file through Settings, and enable the bounded image opt-in. Create a test project and assistant without an Ollama model. Set the project rule for `media.image.generate` to **Ask**. For revocation, identify the control for saving **Deny** before starting. Keep the active request alive while accessing that control. If navigation cancels it, record the observed cancellation; it cannot pass the revocation case.
+
+### 2. Arm observers before approving
+
+In a second PowerShell window run the official monitor. It must watch this case's profile. The application must already have initialized its database. Confirm the usual 6 GiB free system RAM and 4 GiB free disk margins. Keep the monitor output and CSV private.
+
+~~~powershell
+$buildRoot = (Get-Item -LiteralPath (Read-Host 'Build root printed by launch')).FullName
+$profileDir = (Get-Item -LiteralPath (Read-Host 'Monitoring profile printed by launch')).FullName
+if ([long](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB -lt 6GB -or
+    [IO.DriveInfo]::new([IO.Path]::GetPathRoot($profileDir)).AvailableFreeSpace -lt 4GB) { throw 'RAM/disk margin' }
+pwsh -NoProfile -File (Join-Path $buildRoot 'scripts/monitor-windows-media.ps1') -ProfileDir $profileDir -TimeoutSeconds 180 -IntervalMilliseconds 250
+Write-Host "Monitor exit=$LASTEXITCODE"
+~~~
+
+In a third PowerShell window take the artifact baseline and start the process observer below. Use the exact project and assistant IDs from the case. Its signal to intervene requires **both** scoped processes in the same job directory. Keep their timestamps locally.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$profileDir = (Get-Item -LiteralPath (Read-Host 'Same monitoring profile')).FullName
+$node = (Get-Item -LiteralPath (Read-Host 'Verified portable node.exe for this trial')).FullName
+$dbFile = Join-Path $profileDir 'siaas.sqlite'
+$projectId = Read-Host 'Expected disposable project ID'
+$assistantId = Read-Host 'Expected disposable assistant ID'
+$listArtifacts = @'
+import {DatabaseSync} from "node:sqlite";
+const [file, project, assistant] = process.argv.slice(1);
+const db = new DatabaseSync(file, {readOnly:true});
+console.log(JSON.stringify(db.prepare("SELECT id,digest FROM media_files WHERE project_id=? AND assistant_id=? ORDER BY id").all(project,assistant)));
+db.close();
+'@
+$before = & $node --input-type=module -e $listArtifacts $dbFile $projectId $assistantId
+if ($LASTEXITCODE -ne 0) { throw 'Baseline unavailable' }
+$stage = Join-Path $profileDir 'media-staging-windows'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$pair = @()
+while ($clock.Elapsed.TotalSeconds -lt 180) {
+    $pair = @(Get-Process -Name 'windows-media-worker','sd-cli' -ErrorAction SilentlyContinue | Where-Object {
+        if (!$_.Path) { return $false }
+        $dir = [IO.Directory]::GetParent($_.Path)
+        $dir.Parent.FullName -eq $stage -and $dir.Name -match '^[1-9][0-9]*_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'
+    })
+    if ($pair.Count -gt 2) { throw 'Multiple scoped processes' }
+    if ($pair.Count -eq 2 -and ($pair.ProcessName | Sort-Object -Unique).Count -eq 2 -and
+        [IO.Path]::GetDirectoryName($pair[0].Path) -eq [IO.Path]::GetDirectoryName($pair[1].Path)) { break }
+    $pair = @()
+    Start-Sleep -Milliseconds 100
+}
+if ($pair.Count -ne 2) { throw 'No simultaneous scoped process sighting' }
+foreach ($proc in $pair) { [void]$proc.Handle }
+if (@($pair | Where-Object HasExited).Count) { throw 'Process already ended' }
+Write-Host 'Both scoped processes are live. Perform the authorized action now.'
+$observedAt = [datetime]::UtcNow
+foreach ($proc in $pair) {
+    $remainingMs = [int][Math]::Max(0, 90000 - ([datetime]::UtcNow - $observedAt).TotalMilliseconds)
+    if (!$proc.WaitForExit($remainingMs)) { throw 'Process still live; stop and preserve evidence' }
+    [pscustomobject]@{ process=$proc.ProcessName; id=$proc.Id; exitUtc=$proc.ExitTime.ToUniversalTime().ToString('o'); exitCode=$proc.ExitCode }
+}
+~~~
+
+### 3. Submit once and interrupt in flight
+
+Use the identical prompt and limits for either case. Submit once in the case assistant and approve the Vulkan image Ask once. One SDXS image, 256 × 256, one step, seed 41, Vulkan0 only; the worker's 90-second deadline and original Job Object/memory limits apply.
+
+~~~text
+/media {"kind":"generate-image","prompt":"A red ceramic cup on a white table","width":256,"seed":41}
+~~~
+
+| Authorized case | Action while both processes are live | Required terminal trace |
+| --- | --- | --- |
+| Cancel | Use the active request's Stop/Cancel control. Capture the action time and both exits. | `tool.cancelled` / `media-cancelled` |
+| Revoke | Save **Deny** on the active project's `media.image.generate` rule. Record the confirmed save time and both exits on the same UTC clock. Keep Deny in force. | `tool.revoked` / `media-revoked` |
+
+The previous image took 9.201 seconds; have the action and observers ready. The observer prompt precedes human reaction. Use a private timestamped recording or application evidence for the actual intervention. For revocation, enforce the existing **2-second operator stop threshold** from confirmed save. If an owned process remains, cancel the request normally, preserve evidence and mark FAIL. The observer's outer wait collects exit times; it does not extend this limit. If completion won the race, or the action cannot be placed within the live job, record INCOMPLETE. Never kill unrelated processes.
+
+### 4. Decide each case from its own evidence
+
+After the app settles, run this in the **third** shell. The trace ID must belong to the approved case. Independently match the request and its Ask approval to the same project, assistant and trace. Capture both process exit times, the confirmed action time and the monitor exit. Require both scoped PIDs gone, unchanged artifact baseline, empty staging and exactly one expected terminal result. The official monitor's successful exit corroborates the process/GPU observations; missing observations are incomplete evidence. No successful PNG or qualification receipt should be produced for an interrupted request.
+
+~~~powershell
+$after = & $node --input-type=module -e $listArtifacts $dbFile $projectId $assistantId
+if ($LASTEXITCODE -ne 0 -or $before -cne $after) { throw 'Artifact baseline changed or unavailable' }
+if ((Test-Path -LiteralPath $stage) -and @(Get-ChildItem -LiteralPath $stage -Force).Count) { throw 'Staging residue' }
+$traceId = Read-Host 'Exact request trace ID'
+$expectedKind = Read-Host 'Expected terminal kind (tool.cancelled or tool.revoked)'
+if ($expectedKind -notin @('tool.cancelled','tool.revoked')) { throw 'Invalid interruption case' }
+$checkTrace = @'
+import {DatabaseSync} from "node:sqlite";
+const [file,project,assistant,trace,expected] = process.argv.slice(1);
+const db = new DatabaseSync(file,{readOnly:true});
+const rows = db.prepare("SELECT kind,created_at,details FROM execution_events WHERE project_id=? AND assistant_id=? AND trace_id=? ORDER BY sequence").all(project,assistant,trace)
+  .map(row => ({...row,details:JSON.parse(row.details)})).filter(row => row.details.tool_key === "media.image.generate");
+const terminal = rows.filter(row => ["tool.completed","tool.cancelled","tool.failed","tool.revoked"].includes(row.kind));
+console.log(JSON.stringify(terminal));
+const reason = expected === "tool.revoked" ? "media-revoked" : "media-cancelled";
+if (!rows.some(row => row.kind === "tool.started") || terminal.length !== 1 || terminal[0].kind !== expected || terminal[0].details.reason_code !== reason) process.exitCode = 1;
+db.close();
+'@
+& $node --input-type=module -e $checkTrace $dbFile $projectId $assistantId $traceId $expectedKind
+if ($LASTEXITCODE -ne 0) { throw 'Expected scoped terminal receipt missing or different' }
+~~~
+
+Close this case's desktop normally before opening another. Return one sanitized summary for the authorized cases together: case name, PASS/FAIL/INCOMPLETE, observed worker/backend exits, action-to-exit times, monitor disposition, terminal kind/reason, artifact delta and staging result. Keep SQLite, UUIDs, IDs, CSV, filesystem paths and recordings private. The completed image gate needs no repeat. This procedure grants no inference authorization.
+
+## Original desktop handoff (historical)
 
 
 **December 3, 2026 · PR #45.** Native enrollment **PASS** for candidate `028ce3d6efb12d20a2e8c35e814949d0532b8c34`, tree `feccc0e87ebaafc661130a545bd53cafdf8ea2fc`. The maintainer confirmed the host/environment, component and source ZIP hashes, successful native test command under terminating native error handling, enrolled-tuples/stale-bindings test, and two independent worker binaries matching the expected digest. Discovery, capability admission and the enrolled profile passed on Windows. The pasted console excerpt was abbreviated. The complete native-tests.txt stays with the maintainer. No new per-test count or duration is inferred.
