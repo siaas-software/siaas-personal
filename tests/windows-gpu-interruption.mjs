@@ -1,12 +1,14 @@
 // One operator-approved SDXS request per invocation. The operator submits and approves it.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { _electron as electron } from "playwright";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+const { _electron: electron } = createRequire(resolve("package.json"))("playwright");
 
 const [mode, profile] = process.argv.slice(2);
 assert(process.platform === "win32" && ["cancel", "revoke"].includes(mode));
@@ -19,7 +21,8 @@ const app = await electron.launch({
   executablePath: resolve("node_modules/electron/dist/electron.exe"),
   args: [resolve("desktop/main.cjs"), "--user-data-dir=" + profile],
 });
-let observer, db;
+const children = [];
+let db;
 try {
   assert.equal(
     await app.evaluate(({ app }) => app.getPath("userData")),
@@ -58,6 +61,9 @@ try {
       )
       .all();
   const baseline = artifacts();
+  await writeFile(join(profile, "..", "pre-action.json"), JSON.stringify({
+    projectId, assistantId, traceId, baseline,
+  }), {flag: "wx"});
   const trace = () =>
     db
       .prepare(
@@ -70,32 +76,41 @@ try {
   const cancel = page
     .locator("form.chat-composer")
     .getByRole("button", { name: /^(Cancel|Annulla)$/ });
-  observer = spawn(
-    "pwsh.exe",
-    [
-      "-NoProfile",
-      "-File",
-      resolve("tests/windows-gpu-observer.ps1"),
-      "-ProfileDir",
-      profile,
-    ],
-    { stdio: ["ignore", "pipe", "inherit"] },
-  );
-  const closed = new Promise((resolve) => {
-    observer.once("error", () => resolve(-1));
-    observer.once("close", resolve);
-  });
-  const lines = createInterface({ input: observer.stdout })[
-    Symbol.asyncIterator
-  ]();
-  console.log("ARMED. Inspect the Vulkan Ask card and approve this case once.");
-  const next = async () => {
-    const row = await lines.next();
-    assert(!row.done, "Incomplete native evidence");
-    return JSON.parse(row.value);
-  };
-  const live = await next();
-  assert(live.event === "live" && new Set(live.pids).size === 2);
+  function watch(independent) {
+    const script = fileURLToPath(new URL("./windows-gpu-observer.ps1", import.meta.url));
+    const proc = spawn("pwsh.exe", ["-NoProfile", "-File", script, "-ProfileDir", profile,
+      ...(independent ? ["-Independent"] : [])], {stdio: ["ignore", "pipe", "inherit"]});
+    children.push(proc);
+    const closed = new Promise(resolve => {
+      proc.once("error", () => resolve(-1));
+      proc.once("close", resolve);
+    });
+    const lines = createInterface({input: proc.stdout})[Symbol.asyncIterator]();
+    async function next() {
+      const row = await lines.next();
+      assert(!row.done, "Incomplete native evidence");
+      return JSON.parse(row.value);
+    }
+    return {closed, next};
+  }
+  async function bounded(promise, ms) {
+    const controller = new AbortController();
+    try {
+      return await Promise.race([promise, delay(ms, null, {signal: controller.signal}).then(() => {
+        throw Error("Native observation exceeded its deadline");
+      })]);
+    } finally {controller.abort()}
+  }
+  const sources = [watch(false), watch(true)];
+  const ready = await bounded(Promise.all(sources.map(s => s.next())), 30000);
+  assert(ready.every(e => e.event === "ready"));
+  console.log("ARMED. Both counter queries are ready. Inspect and approve this case once.");
+  const [live, corroboration] = await bounded(Promise.all(sources.map(s => s.next())), 100000);
+  assert.equal(live.event, "live");
+  assert.equal(corroboration.event, "live");
+  assert.equal(new Set(live.pids).size, 2);
+  assert.equal(live.instance, corroboration.instance);
+  assert.deepEqual([...live.pids].sort(), [...corroboration.pids].sort());
   assert(trace().some((row) => row.kind === "tool.started"));
   const start = Date.now();
   if (mode === "cancel") await cancel.click({ timeout: 1500 });
@@ -120,19 +135,18 @@ try {
       if (!saved.ok) throw Error("Permission save failed");
     }, projectId);
   const confirmed = Date.now();
-  const exits = await Promise.race([
-    Promise.all([next(), next()]),
-    delay(mode === "revoke" ? 2000 : 90000, null, { ref: false }).then(() => {
-      throw Error("Scoped processes exceeded interruption deadline");
-    }),
-  ]);
-  assert.equal(await closed, 0);
-  assert.deepEqual(exits.map((v) => v.pid).sort(), [...live.pids].sort());
-  for (const exit of exits) {
-    assert.equal(exit.event, "exit");
-    assert(Date.parse(exit.utc) >= start, "Process exited before intervention");
-    if (mode === "revoke") assert(Date.parse(exit.utc) <= confirmed + 2000);
-  }
+  const allExits = await bounded(Promise.all(sources.map(async s => {
+    const events = [await s.next(), await s.next()];
+    assert.equal(await s.closed, 0);
+    assert.deepEqual(events.map(v => v.pid).sort(), [...live.pids].sort());
+    for (const e of events) {
+      assert.equal(e.event, "exit");
+      assert(Date.parse(e.utc) >= start, "Process exited before intervention");
+      if (mode === "revoke") assert(Date.parse(e.utc) <= confirmed + 2000);
+    }
+    return events;
+  })), mode === "revoke" ? 2000 : 90000);
+  const [exits, independentExits] = allExits;
   const expected = mode === "cancel" ? "tool.cancelled" : "tool.revoked";
   const stage = join(profile, "media-staging-windows");
   for (let i = 0; i < 50; i++) {
@@ -172,13 +186,15 @@ try {
       start,
       confirmed,
       exits,
+      corroboration,
+      independentExits,
       terminal: expected,
       artifactDelta: 0,
       stagingEntries: 0,
     }),
   );
 } finally {
-  observer?.kill();
+  for (const proc of children) if (proc.exitCode === null) proc.kill();
   db?.close();
   await app.close();
 }
