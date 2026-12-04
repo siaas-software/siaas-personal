@@ -1,10 +1,36 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([string]$OldCase, [ValidateSet('InspectAndProbe','Recover','AuthorizedCancel')][string]$Mode='InspectAndProbe',
+param([string]$OldCase, [ValidateSet('InspectAndProbe','ProbeOnly','Recover','AuthorizedCancel')][string]$Mode='InspectAndProbe',
       [string]$ProbeReceipt, [string]$Backend, [string]$Model,
       [string]$CacheDir=(Join-Path $env:LOCALAPPDATA 'SIAAS-RC7-qualification-cache'))
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+# Capture the entry script before running any child or dot-sourced scripts.
+$runnerFile = Get-Item -LiteralPath $PSCommandPath
+$diagnosticDir = $runnerFile.Directory.FullName
+function DiagnosticFile([string]$name) {
+    $file = Get-Item -LiteralPath (Join-Path $diagnosticDir $name) -ErrorAction Stop
+    if ($file -isnot [IO.FileInfo] -or ![IO.Path]::IsPathFullyQualified($file.FullName)) {
+        throw "Expected an absolute diagnostic file: $name"
+    }
+    $file.FullName
+}
+function BuildObserverFixture([string]$compiler,[string]$source,[string]$destination) {
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = (Get-Item -LiteralPath $compiler -ErrorAction Stop).FullName
+    $info.WorkingDirectory = [IO.Path]::GetDirectoryName($source)
+    $info.UseShellExecute = $false
+    foreach ($arg in @('/nologo','/target:exe','/platform:x64',"/out:$destination",$source)) {
+        $info.ArgumentList.Add($arg)
+    }
+    Write-Host "Compiling fixture: $source"
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) { throw "Fixture compiler exit $($process.ExitCode): $source" }
+    } finally { $process.Dispose() }
+    if (!(Test-Path -LiteralPath $destination -PathType Leaf)) { throw "Missing compiled fixture: $destination" }
+}
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') { throw 'Use native x64 PowerShell 7 on the enrolled Windows PC.' }
 $sha = '4fb333c05272aca607a448be2fe667082a83ef02'
 $workerHash = 'd7de668f784ede6599aa733e202ae73970da3fb70229e0b2e0b34e4de08ffc86'
@@ -38,9 +64,9 @@ VerifyEntry $nodeZip 'node-v24.22.0-win-x64/node.exe' $node
 $env:PATH="$nodeDir;$env:PATH"
 $output=(New-Item -ItemType Directory -Path (Join-Path $trial ('observer-evidence-'+[guid]::NewGuid()))).FullName
 Write-Host "Private evidence: $output"
-if ($Mode -ne 'AuthorizedCancel') {
-    . "$PSScriptRoot/recovery.ps1"
-    Recover-InterruptedCase $OldCase $output $node "$PSScriptRoot/recover.mjs"
+if ($Mode -in 'InspectAndProbe','Recover') {
+    . (DiagnosticFile 'recovery.ps1')
+    Recover-InterruptedCase $OldCase $output $node (DiagnosticFile 'recover.mjs')
     if ($Mode -eq 'Recover') { return }
 }
 Add-Type -TypeDefinition @'
@@ -88,21 +114,23 @@ $original=Get-Content -LiteralPath (Join-Path $OldCase 'result.json') -Raw | Con
 $luid=[Rc7Adapter]::Find(0x8086,0xa7a1)
 if ($luid -cne $original.adapterLuid) { throw 'Adapter LUID changed since the incomplete case; review the new binding.' }
 $env:SIAAS_RC7_ADAPTER_LUID=$luid
-$observer=Join-Path $PSScriptRoot '../windows-gpu-observer.ps1'
-$harness=Join-Path $PSScriptRoot '../windows-gpu-interruption.mjs'
+$observer = DiagnosticFile '../windows-gpu-observer.ps1'
+$harness = DiagnosticFile '../windows-gpu-interruption.mjs'
+$fixtureSource = DiagnosticFile 'fixture.cs'
+$probe = DiagnosticFile 'probe.mjs'
 $inputs=[ordered]@{}
-foreach($file in @($observer,$harness,"$PSScriptRoot/pdh.ps1","$PSScriptRoot/probe.mjs","$PSScriptRoot/fixture.cs","$PSScriptRoot/run.ps1")) {
+foreach($file in @($observer,$harness,(DiagnosticFile 'pdh.ps1'),$probe,$fixtureSource,$runnerFile.FullName)) {
     $inputs[[IO.Path]::GetFileName($file)]=(Get-FileHash -LiteralPath $file).Hash
 }
-if ($Mode -eq 'InspectAndProbe') {
-    & "$PSScriptRoot/selection.test.ps1"
+if ($Mode -in 'InspectAndProbe','ProbeOnly') {
+    & (DiagnosticFile 'selection.test.ps1')
     $compiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-    $fixture=Join-Path $output 'observer-fixture.exe'
-    & $compiler /nologo /target:exe /platform:x64 "/out:$fixture" "$PSScriptRoot/fixture.cs"
-    & $node "$PSScriptRoot/probe.mjs" $output $fixture $observer
+    $fixture=[IO.Path]::Combine($output,'observer-fixture.exe')
+    BuildObserverFixture $compiler $fixtureSource $fixture
+    & $node $probe $output $fixture $observer
     [ordered]@{candidate=$sha;status='PASS';test='D3D11 observer fixture';oldCase=$OldCase;adapterLuid=$luid;inputs=$inputs} |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $output 'observer-pass.json')
-    Write-Host "Observer-only verification passed. Review recovery.json and observer-pass.json."
+    Write-Host "Observer-only verification passed: $output/observer-pass.json"
     return
 }
 # The first attempt's marker is permanent. This separate entry point needs a new
