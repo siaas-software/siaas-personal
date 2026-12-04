@@ -40,7 +40,7 @@ try {
     await new Promise(r => setTimeout(r, 100));
   }
   const presets = await api('/api/templates');
-  assert.deepEqual(presets.map(t => t.name), ['Computer Science Study', 'Production Planning', 'Personal Finance', 'Construction Cost Analysis', 'Technical Documentation', 'Materials & Procurement', 'PDF Maintenance Acceptance Review', 'Spreadsheet Purchase Order Reconciliation']);
+  assert.deepEqual(presets.map(t => t.name), ['Computer Science Study', 'Production Planning', 'Personal Finance', 'Construction Cost Analysis', 'Technical Documentation', 'Materials & Procurement', 'PDF Maintenance Acceptance Review', 'Spreadsheet Purchase Order Reconciliation', 'Business Launch & Business Plan', 'AI Image Studio', 'AI Video Studio']);
   const project = await api('/api/projects', 'POST', { template_id: presets[0].id });
   const workspace = await api('/api/workspace');
   assert.match(workspace.version, /^\d+\.\d+\.\d+/);
@@ -167,7 +167,7 @@ try {
       console.log('PASS official draft template import/export, assistant isolation and inactive capabilities: '+slug);
     }
   }
-  console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 8 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
+  console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 11 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
 } finally {
   server.kill('SIGKILL'); await new Promise(r => server.once('exit', r));
   await new Promise(resolve => ollama.close(resolve));

@@ -105,7 +105,7 @@ export async function executeMedia(
   )
     throw new ActionError(
       409,
-      "Generative video requires a verified backend, model and hardware profile. / La generazione video richiede un profilo backend, modello e hardware verificato.",
+      "Generative video is disabled on all hardware in RC7. / In RC7 la generazione video è disattivata su tutti i profili hardware.",
     );
   const parsed = mediaRequest.safeParse(raw);
   if (!parsed.success)

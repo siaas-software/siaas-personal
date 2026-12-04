@@ -21,7 +21,7 @@ try {
   const a = db.put("assistants", {tenant_id: LOCAL_USER_ID, project_id: project.id, name: "Fixture"});
   setSettings(db, {enabled: true, generation: true, threads: 1});
   const trace = {projectId: project.id, traceId: randomUUID(), sessionId: randomUUID()};
-  await assert.rejects(executeMedia(db, a.id, trace, {kind:"generate-video"}, signal), /verified backend/);
+  await assert.rejects(executeMedia(db, a.id, trace, {kind:"generate-video"}, signal), /Generative video is disabled on all hardware in RC7/);
   await assert.rejects(runFixture(db, binary, "--bounded-wan-job", signal), /Unqualified/);
   const approved = approvedFixture(db, a.id, trace, binary, signal);
   const [request] = pendingApprovals(db, project.id);

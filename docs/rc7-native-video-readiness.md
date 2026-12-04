@@ -1,5 +1,8 @@
 # RC7 video readiness and release decisions · 4 December 2026
 
+> December 4 consolidation supersedes the pending RC7 decisions below. Wan2.1 is a final NO-GO on all hardware. Manual English Narrator is NOT RUN and deferred until before stable promotion. See the [candidate report](releases/1.1.0-rc.7-readiness.md).
+
+
 **NO-GO for Wan2.1 T2V 1.3B in the current envelope.** Keep generate-video disabled. No hardware run is required to decide this profile. The independently qualified SDXS desktop image candidate remains 028ce3d6efb12d20a2e8c35e814949d0532b8c34. The video fixture binaries have no desktop registration or execution approval.
 
 ## Static decision for the pinned component set

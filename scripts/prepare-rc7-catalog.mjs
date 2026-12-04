@@ -12,7 +12,7 @@ assert(checkout && /^[0-9a-f]{40}$/.test(ref), "Supply a local Templates checkou
 const root = fileURLToPath(new URL("../", import.meta.url));
 const raw = execFileSync("git", ["-C", resolve(checkout), "show", ref + ":catalog.json"]);
 const hash = data => createHash("sha256").update(data).digest("hex");
-assert.equal(hash(raw), "7317713b944b22aefa7c177d910264e118425b0f04327d04c11b4ef05cb61a67", "Review changed catalog");
+assert.equal(hash(raw), "1a30da73f2d3c85e396c7d42244e0b539923793f9c439d20b2e06386d1bb760d", "Review changed catalog");
 const config = JSON.parse(await readFile(join(root,"templates-source.json")));
 const original = JSON.parse(await readFile(join(root,config.output)));
 config.templateIds = [...new Set([...config.templateIds, "business-launch-plan", "ai-image-studio", "ai-video-studio"])];
@@ -31,6 +31,6 @@ try {
   const snapshot = JSON.parse(generated);
   assert.deepEqual(Object.keys(snapshot),config.templateIds);
   for (const [id,entry] of Object.entries(original)) assert.deepEqual(snapshot[id],entry);
-  assert.equal(hash(generated),"aa23c0f2673cbbc888bf49109fcc1eabb86cb9beab694a1ff37c576bf474aa70");
+  assert.equal(hash(generated),"bdf1b7f17475e0a8f1e95f127d496c62397dfa2fd02b2dfad24fcfb832c04720");
   console.log("Reviewed eleven presets verified at " + ref);
 } finally { await rm(temp,{recursive:true,force:true}); }

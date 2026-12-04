@@ -1,6 +1,6 @@
 # RC7 independent review and candidate handoff
 
-> Current checkpoint and outstanding decisions are in the [native video readiness record](rc7-native-video-readiness.md). Historical results below retain their original scope.
+> The [RC7 consolidation report](releases/1.1.0-rc.7-readiness.md) records the current catalog, scope, accessibility decision and outstanding gates. Earlier entries below are historical.
 
 ## Installed Skills capacity
 

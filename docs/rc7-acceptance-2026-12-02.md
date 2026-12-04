@@ -1,5 +1,8 @@
 # RC7 native UI acceptance and WP05/WP06 checkpoint — 2026-12-02
 
+> December 4 consolidation supersedes the pending RC7 decisions below. Wan2.1 is a final NO-GO on all hardware. Manual English Narrator is NOT RUN and deferred until before stable promotion. See the [candidate report](releases/1.1.0-rc.7-readiness.md).
+
+
 Application candidate: `f67fa74c59200cbbacb407034c3b84d5edb4f7a2`, tree `27cb1a2089ee043dd7f99a1356e672d26ace3eb6`. Documentation baseline: `48b7c975314ef1167f880b8845aecd78167eda27`. This package changes documentation/evidence only; application, lockfile, tests, worker and immutable catalog pins remain byte-identical to the accepted candidate. No repeated native UI run is needed for these documentation changes. This is not a final release candidate L3 receipt.
 
 ## Evidence independently inspected

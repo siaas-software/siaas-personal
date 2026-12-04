@@ -1,5 +1,8 @@
 # RC7 Wan engineering checkpoint · December 3, 2026
 
+> December 4 consolidation supersedes the pending RC7 decisions below. Wan2.1 is a final NO-GO on all hardware. Manual English Narrator is NOT RUN and deferred until before stable promotion. See the [candidate report](releases/1.1.0-rc.7-readiness.md).
+
+
 **Fixture acceptance PASS. Runtime qualification OPEN.** The desktop continues to reject `generate-video` before launch on every hardware profile. The qualified SDXS candidate remains 028ce3d6efb12d20a2e8c35e814949d0532b8c34. Its worker, archive, qualification data and limits have no changes in this checkpoint.
 
 ## What was exercised

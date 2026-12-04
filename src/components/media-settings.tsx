@@ -99,6 +99,7 @@ export function MediaSettings({
   return (
     <section className="panel settings-panel media-settings">
       <h2>Media Engine</h2>
+      <p>{t("RC7 supports deterministic video processing with FFmpeg. Generative video is disabled on all hardware.", "RC7 supporta l’elaborazione video deterministica con FFmpeg. La generazione video è disattivata su tutti i profili hardware.")}</p>
       {deterministic && (
         <p>
           {t(

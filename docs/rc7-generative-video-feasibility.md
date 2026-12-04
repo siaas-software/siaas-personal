@@ -1,5 +1,8 @@
 # Generative video feasibility · RC7 · December 3, 2026
 
+> December 4 consolidation supersedes the pending RC7 decisions below. Wan2.1 is a final NO-GO on all hardware. Manual English Narrator is NOT RUN and deferred until before stable promotion. See the [candidate report](releases/1.1.0-rc.7-readiness.md).
+
+
 **Decision: keep generate-video disabled on Iris Xe and all other current profiles.** The pinned stable-diffusion.cpp revision implements genuine temporal generation. SIAAS currently rejects the operation before execution. Its approved Vulkan worker accepts a seed, stages one image model, launches the fixed SDXS command and verifies one PNG. The approval, placement parser, metrics and SQLite receipt describe that image profile. Merely adding video arguments or a table row cannot qualify a video. No performance defect in the successful image path was found.
 
 ## Models and evidence

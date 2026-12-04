@@ -313,7 +313,7 @@ export async function checkMedia({
       ),
     );
     assert.equal(stopped.status, "error");
-    assert.match(JSON.stringify(stopped), /verified backend/);
+    assert.match(JSON.stringify(stopped), /Generative video is disabled on all hardware in RC7/);
     console.log(
       "PASS imported AI Video Studio real photo assembly and explicit unsupported generative-video outcome.",
     );
