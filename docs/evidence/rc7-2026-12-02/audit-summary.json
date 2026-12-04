@@ -1,0 +1,273 @@
+{
+  "audit-20261202.json": {
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 8,
+      "high": 1,
+      "critical": 0,
+      "total": 9
+    },
+    "packages": {
+      "@electron/universal": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/@electron/universal"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "25.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "app-builder-lib": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/app-builder-lib"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "25.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "dmg-builder": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/dmg-builder"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "25.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "electron-builder": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/electron-builder"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "25.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "electron-builder-squirrel-windows": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/electron-builder-squirrel-windows"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "25.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "exceljs": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/exceljs"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "3.4.0",
+          "isSemVerMajor": true
+        }
+      },
+      "minimatch": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/@electron/universal/node_modules/minimatch",
+          "node_modules/minimatch"
+        ],
+        "advisories": [
+          {
+            "url": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+            "title": "minimatch has potential denial of service via globparts amplification",
+            "range": ">=7.0.0 <11.0.1"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+            "title": "minimatch: minimatch.escape() output matches more or less than the literal input",
+            "range": ">=7.4.0 <=11.0.7"
+          }
+        ],
+        "fixAvailable": {
+          "name": "electron-builder",
+          "version": "25.1.0",
+          "isSemVerMajor": true
+        }
+      },
+      "tar": {
+        "severity": "high",
+        "nodes": [
+          "node_modules/tar"
+        ],
+        "advisories": [
+          {
+            "url": "https://github.com/advisories/GHSA-25mm-r35j-6hgm",
+            "title": "node-tar UnpackSync never completes sync-stream extraction after any failing entry (PEND/UNPEND imbalance)",
+            "range": ">=7.5.22 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4",
+            "title": "node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check)",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73",
+            "title": "node-tar: Symlink linkpath containment bypass via entry paths ending in '/.'",
+            "range": ">=7.5.5 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg",
+            "title": "node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5",
+            "title": "node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-6wwr-g865-f46r",
+            "title": "node-tar: Nested symlink target can escape node-tar extraction root",
+            "range": ">=7.5.22 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6",
+            "title": "node-tar: Symlink target escapes the extraction directory through an in-archive symlink chain",
+            "range": ">=7.5.5 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339",
+            "title": "node-tar: Symlink containment bypass via chained symlinks lets tar.x() create links that resolve outside the extraction directory (regression since 7.5.5)",
+            "range": ">=7.5.5 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-98v3-7xjr-fg83",
+            "title": "node-tar async extraction deadlocks permanently when an entry's linkpath is a hierarchical relative of its own path",
+            "range": ">=7.5.22 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh",
+            "title": "node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x",
+            "title": "node-tar parses PAX extended headers by newline-splitting instead of length-delimiting, causing record dropping and forged-field injection",
+            "range": ">=7.5.0 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27",
+            "title": "node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-p96f-8xj2-g85p",
+            "title": "node-tar: ReadEntry pending PAX size reapplication permits metadata-body file smuggling ",
+            "range": ">=7.0.0 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m",
+            "title": "node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite \u2192 npm postinstall RCE on Windows)",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv",
+            "title": "node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation",
+            "range": "<8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp",
+            "title": "node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping",
+            "range": "<8.0.2"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-72fp-85cc-g945",
+            "title": "node-tar crashes the process with an uncaught exception on a 4-byte zstd magic header when the Node runtime lacks native zstd",
+            "range": ">=7.5.22 <8.0.0"
+          },
+          {
+            "url": "https://github.com/advisories/GHSA-ph3c-p786-j4rp",
+            "title": "node-tar: Non-finite PAX size (Infinity) bypasses validation, causing extraction entry loss and an uncaught exception when re-packing",
+            "range": ">=7.0.0 <7.5.24"
+          }
+        ],
+        "fixAvailable": {
+          "name": "tar",
+          "version": "8.0.5",
+          "isSemVerMajor": true
+        }
+      },
+      "uuid": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/uuid"
+        ],
+        "advisories": [
+          {
+            "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+            "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided",
+            "range": "<11.1.1"
+          }
+        ],
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "3.4.0",
+          "isSemVerMajor": true
+        }
+      }
+    }
+  },
+  "audit-production-20261202.json": {
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 2,
+      "high": 0,
+      "critical": 0,
+      "total": 2
+    },
+    "packages": {
+      "exceljs": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/exceljs"
+        ],
+        "advisories": [],
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "3.4.0",
+          "isSemVerMajor": true
+        }
+      },
+      "uuid": {
+        "severity": "moderate",
+        "nodes": [
+          "node_modules/uuid"
+        ],
+        "advisories": [
+          {
+            "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+            "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided",
+            "range": "<11.1.1"
+          }
+        ],
+        "fixAvailable": {
+          "name": "exceljs",
+          "version": "3.4.0",
+          "isSemVerMajor": true
+        }
+      }
+    }
+  }
+}

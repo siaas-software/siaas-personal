@@ -1,0 +1,15 @@
+✔ MCP accepts only supported scalar schemas and explicit argument fields (12.839929ms)
+✔ MCP transport rejects redirect, oversized body, unapproved local HTTP and endpoint changes (26.545772ms)
+✔ MCP checks current authorization on the connected socket before writing tool arguments (5.71936ms)
+✔ safe defaults do not auto-approve external writes or media generation (0.933205ms)
+✔ user project rules override defaults but never manufacture a tool or widen scope (0.48546ms)
+✔ immutable restrictions cannot be overridden by a template or user setting (0.698091ms)
+✔ malformed, duplicated and privilege-confusing rule objects are rejected (0.317107ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 481.201919

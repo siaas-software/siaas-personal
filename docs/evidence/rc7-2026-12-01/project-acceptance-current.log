@@ -1,0 +1,122 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> <workspace>/toolchains/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-6ml8Kz --remote-debugging-pipe --no-startup-window
+<launched> pid=31
+[pid=31][err] [31:31:1201/163942.166908:FATAL:chrome/browser/process_singleton_posix.cc:297] Check failed: . socket() failed: Operation not permitted (1)
+[pid=31][err] [1201/163942.167186:ERROR:third_party/crashpad/crashpad/util/linux/scoped_ptrace_attach.cc:27] ptrace: Operation not permitted (1)
+[pid=31][err] Received signal 6
+[pid=31][err] #0 0x55c137b87bc3 (<workspace>/toolchains/chrome-linux64/chrome+0x6a9abc2)
+[pid=31][err] #1 0x55c13c84d494 (<workspace>/toolchains/chrome-linux64/chrome+0xb760493)
+[pid=31][err] #2 0x7f33dcd1cd70 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x3fd6f)
+[pid=31][err] #3 0x55c13c80414d (<workspace>/toolchains/chrome-linux64/chrome+0xb71714c)
+[pid=31][err] #4 0x55c13c8040de (<workspace>/toolchains/chrome-linux64/chrome+0xb7170dd)
+[pid=31][err] #5 0x55c13794e603 (<workspace>/toolchains/chrome-linux64/chrome+0x6861602)
+[pid=31][err] #6 0x55c134db1eb9 (<workspace>/toolchains/chrome-linux64/chrome+0x3cc4eb8)
+[pid=31][err] #7 0x55c13c8042c0 (<workspace>/toolchains/chrome-linux64/chrome+0xb7172bf)
+[pid=31][err] #8 0x55c134e9e829 (<workspace>/toolchains/chrome-linux64/chrome+0x3db1828)
+[pid=31][err] #9 0x55c136e22488 (<workspace>/toolchains/chrome-linux64/chrome+0x5d35487)
+[pid=31][err] #10 0x55c136e21737 (<workspace>/toolchains/chrome-linux64/chrome+0x5d34736)
+[pid=31][err] #11 0x55c136e2159f (<workspace>/toolchains/chrome-linux64/chrome+0x5d3459e)
+[pid=31][err] #12 0x55c136e21564 (<workspace>/toolchains/chrome-linux64/chrome+0x5d34563)
+[pid=31][err] #13 0x55c135f0173b (<workspace>/toolchains/chrome-linux64/chrome+0x4e1473a)
+[pid=31][err] #14 0x55c135f00953 (<workspace>/toolchains/chrome-linux64/chrome+0x4e13952)
+[pid=31][err] #15 0x55c1370bc106 (<workspace>/toolchains/chrome-linux64/chrome+0x5fcf105)
+[pid=31][err] #16 0x55c1370bb7a9 (<workspace>/toolchains/chrome-linux64/chrome+0x5fce7a8)
+[pid=31][err] #17 0x55c1370bab00 (<workspace>/toolchains/chrome-linux64/chrome+0x5fcdaff)
+[pid=31][err] #18 0x7f33dcd06ca8 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x29ca7)
+[pid=31][err]   r8: 00002ef00007062b  r9: 0000000000000001 r10: 00002ef00007062b r11: 0000000000000246
+[pid=31][err]  r12: 00007ffd8e9d1608 r13: 0000000000000006 r14: 000000000000008b r15: 00002ef0000d4500
+[pid=31][err]   di: 000000000000001f  si: 000000000000001f  bp: 00007ffd8e9d15a0  bx: 000000000000001f
+[pid=31][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 00007f33dcd7169c  sp: 00007ffd8e9d1490
+[pid=31][err]   ip: 00007f33dcd7169c efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000
+[pid=31][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000
+[pid=31][err] [end of stack trace]
+Call log:
+[2m  - <launching> <workspace>/toolchains/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-6ml8Kz --remote-debugging-pipe --no-startup-window[22m
+[2m  - <launched> pid=31[22m
+[2m  - [pid=31][err] [31:31:1201/163942.166908:FATAL:chrome/browser/process_singleton_posix.cc:297] Check failed: . socket() failed: Operation not permitted (1)[22m
+[2m  - [pid=31][err] [1201/163942.167186:ERROR:third_party/crashpad/crashpad/util/linux/scoped_ptrace_attach.cc:27] ptrace: Operation not permitted (1)[22m
+[2m  - [pid=31][err] Received signal 6[22m
+[2m  - [pid=31][err] #0 0x55c137b87bc3 (<workspace>/toolchains/chrome-linux64/chrome+0x6a9abc2)[22m
+[2m  - [pid=31][err] #1 0x55c13c84d494 (<workspace>/toolchains/chrome-linux64/chrome+0xb760493)[22m
+[2m  - [pid=31][err] #2 0x7f33dcd1cd70 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x3fd6f)[22m
+[2m  - [pid=31][err] #3 0x55c13c80414d (<workspace>/toolchains/chrome-linux64/chrome+0xb71714c)[22m
+[2m  - [pid=31][err] #4 0x55c13c8040de (<workspace>/toolchains/chrome-linux64/chrome+0xb7170dd)[22m
+[2m  - [pid=31][err] #5 0x55c13794e603 (<workspace>/toolchains/chrome-linux64/chrome+0x6861602)[22m
+[2m  - [pid=31][err] #6 0x55c134db1eb9 (<workspace>/toolchains/chrome-linux64/chrome+0x3cc4eb8)[22m
+[2m  - [pid=31][err] #7 0x55c13c8042c0 (<workspace>/toolchains/chrome-linux64/chrome+0xb7172bf)[22m
+[2m  - [pid=31][err] #8 0x55c134e9e829 (<workspace>/toolchains/chrome-linux64/chrome+0x3db1828)[22m
+[2m  - [pid=31][err] #9 0x55c136e22488 (<workspace>/toolchains/chrome-linux64/chrome+0x5d35487)[22m
+[2m  - [pid=31][err] #10 0x55c136e21737 (<workspace>/toolchains/chrome-linux64/chrome+0x5d34736)[22m
+[2m  - [pid=31][err] #11 0x55c136e2159f (<workspace>/toolchains/chrome-linux64/chrome+0x5d3459e)[22m
+[2m  - [pid=31][err] #12 0x55c136e21564 (<workspace>/toolchains/chrome-linux64/chrome+0x5d34563)[22m
+[2m  - [pid=31][err] #13 0x55c135f0173b (<workspace>/toolchains/chrome-linux64/chrome+0x4e1473a)[22m
+[2m  - [pid=31][err] #14 0x55c135f00953 (<workspace>/toolchains/chrome-linux64/chrome+0x4e13952)[22m
+[2m  - [pid=31][err] #15 0x55c1370bc106 (<workspace>/toolchains/chrome-linux64/chrome+0x5fcf105)[22m
+[2m  - [pid=31][err] #16 0x55c1370bb7a9 (<workspace>/toolchains/chrome-linux64/chrome+0x5fce7a8)[22m
+[2m  - [pid=31][err] #17 0x55c1370bab00 (<workspace>/toolchains/chrome-linux64/chrome+0x5fcdaff)[22m
+[2m  - [pid=31][err] #18 0x7f33dcd06ca8 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x29ca7)[22m
+[2m  - [pid=31][err]   r8: 00002ef00007062b  r9: 0000000000000001 r10: 00002ef00007062b r11: 0000000000000246[22m
+[2m  - [pid=31][err]  r12: 00007ffd8e9d1608 r13: 0000000000000006 r14: 000000000000008b r15: 00002ef0000d4500[22m
+[2m  - [pid=31][err]   di: 000000000000001f  si: 000000000000001f  bp: 00007ffd8e9d15a0  bx: 000000000000001f[22m
+[2m  - [pid=31][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 00007f33dcd7169c  sp: 00007ffd8e9d1490[22m
+[2m  - [pid=31][err]   ip: 00007f33dcd7169c efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000[22m
+[2m  - [pid=31][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000[22m
+[2m  - [pid=31][err] [end of stack trace][22m
+[2m  - [pid=31] <gracefully close start>[22m
+[2m  - [pid=31] <kill>[22m
+[2m  - [pid=31] <will force kill>[22m
+[2m  - [pid=31] <process did exit: exitCode=null, signal=SIGABRT>[22m
+[2m  - [pid=31] starting temporary directories cleanup[22m
+[2m  - [pid=31] finished temporary directories cleanup[22m
+[2m  - [pid=31] <gracefully close end>[22m
+
+    at <anonymous> (<workspace>/siaas-personal/tests/project-chat-api.mjs:291:36) {
+  log: [
+    '  - <launching> <workspace>/toolchains/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-6ml8Kz --remote-debugging-pipe --no-startup-window',
+    '  - <launched> pid=31',
+    '  - [pid=31][err] [31:31:1201/163942.166908:FATAL:chrome/browser/process_singleton_posix.cc:297] Check failed: . socket() failed: Operation not permitted (1)',
+    '  - [pid=31][err] [1201/163942.167186:ERROR:third_party/crashpad/crashpad/util/linux/scoped_ptrace_attach.cc:27] ptrace: Operation not permitted (1)',
+    '  - [pid=31][err] Received signal 6',
+    '  - [pid=31][err] #0 0x55c137b87bc3 (<workspace>/toolchains/chrome-linux64/chrome+0x6a9abc2)',
+    '  - [pid=31][err] #1 0x55c13c84d494 (<workspace>/toolchains/chrome-linux64/chrome+0xb760493)',
+    '  - [pid=31][err] #2 0x7f33dcd1cd70 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x3fd6f)',
+    '  - [pid=31][err] #3 0x55c13c80414d (<workspace>/toolchains/chrome-linux64/chrome+0xb71714c)',
+    '  - [pid=31][err] #4 0x55c13c8040de (<workspace>/toolchains/chrome-linux64/chrome+0xb7170dd)',
+    '  - [pid=31][err] #5 0x55c13794e603 (<workspace>/toolchains/chrome-linux64/chrome+0x6861602)',
+    '  - [pid=31][err] #6 0x55c134db1eb9 (<workspace>/toolchains/chrome-linux64/chrome+0x3cc4eb8)',
+    '  - [pid=31][err] #7 0x55c13c8042c0 (<workspace>/toolchains/chrome-linux64/chrome+0xb7172bf)',
+    '  - [pid=31][err] #8 0x55c134e9e829 (<workspace>/toolchains/chrome-linux64/chrome+0x3db1828)',
+    '  - [pid=31][err] #9 0x55c136e22488 (<workspace>/toolchains/chrome-linux64/chrome+0x5d35487)',
+    '  - [pid=31][err] #10 0x55c136e21737 (<workspace>/toolchains/chrome-linux64/chrome+0x5d34736)',
+    '  - [pid=31][err] #11 0x55c136e2159f (<workspace>/toolchains/chrome-linux64/chrome+0x5d3459e)',
+    '  - [pid=31][err] #12 0x55c136e21564 (<workspace>/toolchains/chrome-linux64/chrome+0x5d34563)',
+    '  - [pid=31][err] #13 0x55c135f0173b (<workspace>/toolchains/chrome-linux64/chrome+0x4e1473a)',
+    '  - [pid=31][err] #14 0x55c135f00953 (<workspace>/toolchains/chrome-linux64/chrome+0x4e13952)',
+    '  - [pid=31][err] #15 0x55c1370bc106 (<workspace>/toolchains/chrome-linux64/chrome+0x5fcf105)',
+    '  - [pid=31][err] #16 0x55c1370bb7a9 (<workspace>/toolchains/chrome-linux64/chrome+0x5fce7a8)',
+    '  - [pid=31][err] #17 0x55c1370bab00 (<workspace>/toolchains/chrome-linux64/chrome+0x5fcdaff)',
+    '  - [pid=31][err] #18 0x7f33dcd06ca8 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x29ca7)',
+    '  - [pid=31][err]   r8: 00002ef00007062b  r9: 0000000000000001 r10: 00002ef00007062b r11: 0000000000000246',
+    '  - [pid=31][err]  r12: 00007ffd8e9d1608 r13: 0000000000000006 r14: 000000000000008b r15: 00002ef0000d4500',
+    '  - [pid=31][err]   di: 000000000000001f  si: 000000000000001f  bp: 00007ffd8e9d15a0  bx: 000000000000001f',
+    '  - [pid=31][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 00007f33dcd7169c  sp: 00007ffd8e9d1490',
+    '  - [pid=31][err]   ip: 00007f33dcd7169c efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000',
+    '  - [pid=31][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000',
+    '  - [pid=31][err] [end of stack trace]',
+    '  - [pid=31] <gracefully close start>',
+    '  - [pid=31] <kill>',
+    '  - [pid=31] <will force kill>',
+    '  - [pid=31] <process did exit: exitCode=null, signal=SIGABRT>',
+    '  - [pid=31] starting temporary directories cleanup',
+    '  - [pid=31] finished temporary directories cleanup',
+    '  - [pid=31] <gracefully close end>'
+  ]
+}
+
+Node.js v24.22.0

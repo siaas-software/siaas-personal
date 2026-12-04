@@ -1,0 +1,26 @@
+
+> siaas-templates@2.0.0 build
+> node scripts/build-catalog.mjs
+
+Validated 9 portable project templates.
+
+> siaas-templates@2.0.0 test
+> node scripts/build-catalog.mjs --check && node --test tests/*.test.mjs
+
+Validated 9 portable project templates.
+✔ nine official semantic assignments and portable catalog parity (2.813536ms)
+✔ catalog builds reproducibly and rejects missing or unknown official palette keys (330.805627ms)
+✔ rejects malformed v2 orchestration indexes and enabled budgets (428.594907ms)
+✔ two Gemma example templates are offline, scoped and role-separated (0.484259ms)
+✔ synthetic invoice fixture is internally consistent without model computation (0.528435ms)
+✔ PDF synthetic acceptance fixture is a two-page searchable PDF (0.210356ms)
+✔ business launch plan is portable, conservative and RC5-compatible (0.393312ms)
+✔ business launch synthetic financial scenarios have exact internally consistent totals (0.513934ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 860.440424

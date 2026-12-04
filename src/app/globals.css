@@ -4678,3 +4678,66 @@ textarea::placeholder {
 .project-template-card .eyebrow {
   color: inherit;
 }
+
+.composer-approvals { min-width: 0; flex: 0 0 auto; overflow-wrap: anywhere; }
+.composer-approvals > .notice { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .5rem; margin-bottom: .5rem; }
+.composer-approvals .button-row { display: flex; flex-wrap: wrap; }
+.composer-approvals .button { flex: 0 0 auto; white-space: normal; }
+.chat-panel > .chat-composer { flex-shrink: 0; }
+.workbench-chat .chat-layout:has(.composer-approvals section) { height: auto; }
+.workbench-chat .chat-panel:has(.composer-approvals section) .chat-messages { min-height: 120px; max-height: 40dvh; }
+.composer-approvals pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer-approvals > p { margin: .25rem 0; font-size: .875rem; }
+.media-settings, .media-settings :is(fieldset, form, details, label, input, select) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.media-settings { overflow-wrap: anywhere; }
+.media-settings label:has(> input[type=checkbox]) { display: flex; align-items: flex-start; gap: .55rem; }
+.media-settings input[type=checkbox] { width: 1rem; height: 1rem; flex: 0 0 1rem; margin: .18rem 0 0; }
+.media-settings input[name=path] { width: 100%; }
+
+/* Query available CSS space, including content zoom, rather than only the
+   unchanged media viewport. Keep navigation accessible through its menu. */
+.app-shell { container: application / inline-size; }
+.main-content:has(.assistant-workbench) { container: assistant-space / inline-size; }
+.workbench-chat { container: assistant-chat / inline-size; }
+@container application (max-width: 900px) {
+  .app-shell:has(.assistant-workbench) .sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+    width: min(250px, 100cqw);
+    top: 65px;
+  }
+  .app-shell:has(.assistant-workbench) .sidebar.open { transform: translateX(0); visibility: visible; }
+  .app-shell:has(.assistant-workbench) .main-shell { margin-left: 0; }
+  .app-shell:has(.assistant-workbench) .mobile-menu { display: flex; }
+  .app-shell:has(.assistant-workbench) .topbar { height: 65px; padding-inline: 12px; }
+  .main-content:has(.assistant-workbench) { padding-inline: 12px; }
+}
+@container assistant-space (max-width: 850px) {
+  .assistant-workbench { grid-template-columns: minmax(0, 1fr); }
+  .assistant-workbench .knowledge-panel { max-height: 340px; }
+}
+@container assistant-chat (max-width: 620px) {
+  .workbench-chat .chat-layout,
+  .workbench-chat .chat-layout:has(.history-panel[open]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    height: auto;
+  }
+  .workbench-chat .chat-panel { grid-column: 1; grid-row: 2; }
+  .app-shell .workbench-chat .shortcut-sidebar {
+    grid-column: 1; grid-row: 3;
+    border-left: 0; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 8px;
+    overflow: visible;
+  }
+  .workbench-chat .shortcut-sidebar h3,
+  .workbench-chat .shortcut-sidebar > p { flex-basis: 100%; }
+  .workbench-chat .shortcut-action { max-width: 100%; }
+  .workbench-chat .chat-top { flex-wrap: wrap; }
+}
+@container assistant-chat (max-width: 260px) {
+  .workbench-chat .chat-composer { margin-inline: 4px; }
+  .workbench-chat .composer-approvals > .notice { padding: 8px; gap: 4px; }
+  .workbench-chat .composer-approvals .button-row { gap: 4px; }
+  .workbench-chat .composer-approvals .button { padding: 8px; }
+}

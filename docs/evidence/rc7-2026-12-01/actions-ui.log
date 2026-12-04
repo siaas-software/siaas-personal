@@ -1,0 +1,44 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+electron.launch: Process failed to launch!
+Call log:
+[2m  - <launching> <workspace>/siaas-personal/node_modules/electron/dist/electron --no-sandbox --inspect=0 --remote-debugging-port=0 --ozone-platform=headless --disable-gpu --user-data-dir=/tmp/siaas-actions-ui-uf1Xv9 <workspace>/siaas-personal/desktop/main.cjs[22m
+[2m  - <launched> pid=42[22m
+[2m  - [pid=42][err] [42:1201/163939.068246:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to open socket: Operation not permitted[22m
+[2m  - [pid=42][err] Debugger listening on ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86[22m
+[2m  - [pid=42][err] For help, see: https://nodejs.org/learn/getting-started/debugging[22m
+[2m  - <ws connecting> ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86[22m
+[2m  - <ws connected> ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86[22m
+[2m  - [pid=42][err] Debugger attached.[22m
+[2m  - [pid=42][err] [42:1201/163940.304182:FATAL:chrome/browser/process_singleton_posix.cc:319] Check failed: . socket() failed: Operation not permitted (1)[22m
+[2m  - <ws disconnected> ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86 code=1006 reason=[22m
+[2m  - [pid=42] <kill>[22m
+[2m  - [pid=42] <will force kill>[22m
+[2m  - [pid=42] <process did exit: exitCode=null, signal=SIGTRAP>[22m
+[2m  - [pid=42] starting temporary directories cleanup[22m
+[2m  - [pid=42] finished temporary directories cleanup[22m
+
+    at async file://<workspace>/siaas-personal/tests/actions-ui.mjs:76:9 {
+  log: [
+    '  - <launching> <workspace>/siaas-personal/node_modules/electron/dist/electron --no-sandbox --inspect=0 --remote-debugging-port=0 --ozone-platform=headless --disable-gpu --user-data-dir=/tmp/siaas-actions-ui-uf1Xv9 <workspace>/siaas-personal/desktop/main.cjs',
+    '  - <launched> pid=42',
+    '  - [pid=42][err] [42:1201/163939.068246:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to open socket: Operation not permitted',
+    '  - [pid=42][err] Debugger listening on ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86',
+    '  - [pid=42][err] For help, see: https://nodejs.org/learn/getting-started/debugging',
+    '  - <ws connecting> ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86',
+    '  - <ws connected> ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86',
+    '  - [pid=42][err] Debugger attached.',
+    '  - [pid=42][err] [42:1201/163940.304182:FATAL:chrome/browser/process_singleton_posix.cc:319] Check failed: . socket() failed: Operation not permitted (1)',
+    '  - <ws disconnected> ws://127.0.0.1:34335/a96a1a2a-3109-4ba7-823e-5d7f9586ec86 code=1006 reason=',
+    '  - [pid=42] <kill>',
+    '  - [pid=42] <will force kill>',
+    '  - [pid=42] <process did exit: exitCode=null, signal=SIGTRAP>',
+    '  - [pid=42] starting temporary directories cleanup',
+    '  - [pid=42] finished temporary directories cleanup'
+  ],
+  name: 'Error'
+}
+
+Node.js v24.22.0

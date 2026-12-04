@@ -1,0 +1,29 @@
+PASS real PDF, DOCX and TXT extraction through production HTTP with lexical preparation and no embeddings.
+PASS Linux worker exited when its controlling process was killed.
+PASS desktop FFmpeg overlay png frames=1
+PASS desktop FFmpeg compose png frames=1
+PASS desktop FFmpeg transition h264 frames=18
+PASS desktop FFmpeg transcode h264 frames=24
+PASS desktop FFmpeg join-videos h264 frames=48
+PASS real desktop PNG resize and two-photo H.264 assembly, verified dimensions, frame order, user approval, scope and disabled settings.
+PASS real MCP http discovery, assignment, approval, call, disconnect and revocation through desktop HTTP.
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+429 !== 200
+
+    at direct (<workspace>/siaas-personal/tests/project-chat-api.mjs:192:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async <anonymous> (<workspace>/siaas-personal/tests/project-chat-api.mjs:673:19) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 429,
+  expected: 200,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.0

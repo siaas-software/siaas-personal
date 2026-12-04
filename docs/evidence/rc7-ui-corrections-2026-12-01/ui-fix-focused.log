@@ -1,0 +1,14 @@
+✔ media approvals identify generation, deterministic processing and inspection in English and Italian (1.191584ms)
+✔ approval expires before a non-idempotent operation and private arguments stay out of SQLite events (14.016538ms)
+✔ changed parameters invalidate the exact suspended operation (4.458672ms)
+✔ membership revocation between approval and continuation prevents execution (4.809038ms)
+✔ fresh runtime opening the same profile cannot accept a prior runtime's pending request (235.929068ms)
+✔ approval admission failure closes its trace without executing or retaining parameters (6.96905ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 547.53226

@@ -1,10 +1,17 @@
 "use client";
+
+import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
 import { ActionsPage, ActionsModelsPage } from "./actions";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
 import { Shortcuts } from "./shortcuts";
 import { AboutSettings } from "./about-settings";
+import { MediaSettings } from "./media-settings";
 import { AppVersion } from "./app-version";
+import { ProjectSkills } from "./project-skills";
+import { ProjectMcp } from "./project-mcp";
+import { ProjectGuidance } from "./project-guidance";
+import { ApprovalRequests, ProjectSecurity } from "./project-security";
 import { useInterfaceLanguage } from "./interface-language";
 import { shortcutDisplayPrompt } from "@/lib/shortcuts";
 import { WebKnowledge } from "./web-knowledge";
@@ -425,7 +432,7 @@ export function Workspace() {
       const raw = await file.text();
       const parsed = JSON.parse(raw);
       if (
-        !["siaas-project-v1", "siaas-project-v2"].includes(parsed?.format) ||
+        !["siaas-project-v1", "siaas-project-v2", "siaas-project-v3"].includes(parsed?.format) ||
         !Array.isArray(parsed.project?.assistants)
       )
         throw new Error("This file is not a valid SIAAS Personal template.");
@@ -853,6 +860,7 @@ export function Workspace() {
               : undefined
           }
         >
+
           {error && (
             <div className="notice error" role="alert">
               {error}
@@ -1037,6 +1045,7 @@ export function Workspace() {
                   <ProjectChat
                     key={activeProject.id}
                     project={activeProject}
+                    desktop={desktop}
                     assistants={activeAssistants}
                     onSaved={(next) => {
                       setActiveProject(next);
@@ -1270,6 +1279,7 @@ export function Workspace() {
                   {desktop ? (
                     <>
                       <ExperimentalFeaturesPanel />
+                      <MediaSettings assistants={data?.assistants ?? []} italian={italian}/>
                       <DesktopUpdatesPanel />
                       <LocalStoragePanel />
                       <AboutSettings version={data?.version} />
@@ -1897,6 +1907,10 @@ export function Workspace() {
               </div>
             </form>
           </div>
+          <ProjectMcp key={"mcp-"+activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>
+          <ProjectSkills key={"skills-" + activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>
+          <ProjectGuidance key={"guidance-" + activeProject.id} projectId={activeProject.id} italian={italian}/>
+          <ProjectSecurity key={activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>
           <div className="project-settings-danger">
             <button
               className="button resource-delete"
@@ -2351,7 +2365,7 @@ function Chat({
             ? {
                 ...m,
                 status: "error",
-                content: m.content || "Response unavailable. Please retry.",
+                content: m.content || chatFailureMessage(e, italian),
               }
             : m,
         ),
@@ -2442,7 +2456,7 @@ function Chat({
                 <div className="message-text">
                   {m.content ? (
                     m.role === "assistant" ? (
-                      <ChatMarkdown content={m.content} />
+                      <ChatMarkdown content={m.content} mediaAssistant={m.execution_path==="media" || (m.execution_path==="native-action" && m.action_id==="builtin:media")?assistant.id:undefined}/>
                     ) : (
                       shortcutDisplayPrompt(m.content)
                     )
@@ -2560,6 +2574,10 @@ function Chat({
           )}
           <div ref={endRef} />
         </div>
+        {desktop && !preview && conversation && (
+          <ApprovalRequests key={conversation} projectId={assistant.project_id} assistants={[assistant]}
+            italian={italian} assistantId={assistant.id} conversation={conversation} />
+        )}
         <ChatComposer
           id="question"
           label="Your question"

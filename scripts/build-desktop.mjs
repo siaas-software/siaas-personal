@@ -46,3 +46,14 @@ for (const file of ["research-services.mjs", "docker-prerequisites.mjs"]) {
 
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();
+
+// Next bundles these modules into the server without tracing their license files.
+for (const [name, license] of [
+  ["@modelcontextprotocol/sdk", "LICENSE"],
+  ["remark-parse", "license"],
+  ["unified", "license"],
+]) {
+  const destination = join(".next/standalone/licenses", name);
+  mkdirSync(destination, { recursive: true });
+  cpSync(join("node_modules", name, license), join(destination, license));
+}

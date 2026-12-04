@@ -1,0 +1,9 @@
+{
+  "profile": "wan2.1-t2v-1.3b-engineering",
+  "args": ["-M", "vid_gen", "--diffusion-model", "diffusion.gguf", "--t5xxl", "encoder.gguf", "--vae", "vae.safetensors", "--prompt-file", "prompt.txt", "--backend", "Vulkan0", "--params-backend", "Vulkan0", "--auto-fit", "off", "--max-vram", "Vulkan0=1.5", "-W", "256", "-H", "256", "--video-frames", "5", "--fps", "4", "--steps", "1", "--seed", "41", "-t", "1", "--disable-image-metadata", "-o", "result.avi"],
+  "weights": {
+    "diffusion.gguf": "65181afff758fba25cf311399ccb0638a746f8e0e6533e07a84a5a23e0c12318",
+    "encoder.gguf": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40",
+    "vae.safetensors": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+  }
+}
