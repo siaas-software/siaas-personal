@@ -1,0 +1,101 @@
+{
+  "baseline": "5b57af8608c62656a9f41af41842c90beeb55bc6",
+  "before": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 2,
+    "critical": 0,
+    "total": 2
+  },
+  "afterFull": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "afterProduction": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "fixed": [
+    {
+      "id": "GHSA-4qv8-2p9j-2685",
+      "url": "https://github.com/advisories/GHSA-4qv8-2p9j-2685",
+      "title": "undici vulnerable to Denial of Service via unbounded memory in the EventSource parser",
+      "severity": "moderate",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-f72v-6w45-q472",
+      "url": "https://github.com/advisories/GHSA-f72v-6w45-q472",
+      "title": "undici vulnerable to Subresource Integrity bypass via non-lowercase algorithm tokens",
+      "severity": "moderate",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-xjj6-f33q-929c",
+      "url": "https://github.com/advisories/GHSA-xjj6-f33q-929c",
+      "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+      "severity": "high",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-4w7w-5xrc-9h26",
+      "url": "https://github.com/advisories/GHSA-4w7w-5xrc-9h26",
+      "title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
+      "severity": "high",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-2m5v-pch6-74hx",
+      "url": "https://github.com/advisories/GHSA-2m5v-pch6-74hx",
+      "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+      "severity": "high",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-qrxm-fqhp-jwvm",
+      "url": "https://github.com/advisories/GHSA-qrxm-fqhp-jwvm",
+      "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+      "severity": "high",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-9fm3-97px-rjf6",
+      "url": "https://github.com/advisories/GHSA-9fm3-97px-rjf6",
+      "title": "undici WebSocket client vulnerable to Denial of Service via unbounded automatic PONG buffering",
+      "severity": "moderate",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-55wc-3pg8-jfw6",
+      "url": "https://github.com/advisories/GHSA-55wc-3pg8-jfw6",
+      "title": "undici vulnerable to Denial of Service via unhandled exception in the decompress interceptor",
+      "severity": "moderate",
+      "package": "undici",
+      "resolution": "7.30.5"
+    },
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "severity": "high",
+      "package": "zod",
+      "resolution": "4.6.7"
+    }
+  ]
+}
