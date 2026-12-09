@@ -1,0 +1,390 @@
+{
+  "baseline": "c299ee0bd2aa785245acf569c0e18e8b91c43fad",
+  "lockSha256": "c8ec1ac18e0ccbe9e65708af7de124ecab256ed780813a94c3feb33cdab983d9",
+  "full": {
+    "info": 0,
+    "low": 0,
+    "moderate": 14,
+    "high": 1,
+    "critical": 0,
+    "total": 15
+  },
+  "production": {
+    "info": 0,
+    "low": 0,
+    "moderate": 5,
+    "high": 0,
+    "critical": 0,
+    "total": 5
+  },
+  "morphicFull": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "morphicProduction": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "fixed": [
+    "GHSA-g3hv-75wg-m249",
+    "GHSA-c859-jr93-m5j4",
+    "GHSA-w5hq-g745-h8pq"
+  ],
+  "partial": "Twenty-two tar advisories removed from the app-builder-lib direct edge and still present at node-gyp. Count each residual advisory once.",
+  "residual": [
+    {
+      "id": "GHSA-c6wh-w8c3-cv3g",
+      "url": "https://github.com/advisories/GHSA-c6wh-w8c3-cv3g",
+      "title": "Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces",
+      "severity": "moderate",
+      "dependency": "glob",
+      "version": "7.2.3",
+      "lockPaths": [
+        "node_modules/glob"
+      ],
+      "operation": "Absolute ignore filters in brace-containing cwd/root, via glob.sync in archiver-utils and asynchronous glob in ASAR/rimraf tooling.",
+      "controls": "Linux package file inventory and structured parser bundle inventory contain no standalone glob package. XLSX import and archive output exercised; build file patterns are repository-owned. These checks cover measured inputs only.",
+      "residualExposure": "A build path or archive-selection caller combining these options could include a file intended to be ignored. Production lock reaches glob through ExcelJS archive-writing utilities. Bounded workbook reader does not expose an ignore-pattern argument.",
+      "recommendedDisposition": "Hold pending supported consumer updates or explicit maintainer disposition for the observed operations and packaging hosts. A patched glob is not API-compatible with all callers."
+    },
+    {
+      "id": "GHSA-25mm-r35j-6hgm",
+      "url": "https://github.com/advisories/GHSA-25mm-r35j-6hgm",
+      "title": "node-tar UnpackSync never completes sync-stream extraction after any failing entry (PEND/UNPEND imbalance)",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-mhqm-9wj8-w7r4",
+      "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4",
+      "title": "node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check)",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-jmj2-9c5q-vw73",
+      "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73",
+      "title": "node-tar: Symlink linkpath containment bypass via entry paths ending in '/.'",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-hqgx-p3r3-2cfg",
+      "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg",
+      "title": "node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-gvrf-jx37-rjv5",
+      "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5",
+      "title": "node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-6wwr-g865-f46r",
+      "url": "https://github.com/advisories/GHSA-6wwr-g865-f46r",
+      "title": "node-tar: Nested symlink target can escape node-tar extraction root",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-4pf9-5fpx-xmr6",
+      "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6",
+      "title": "node-tar: Symlink target escapes the extraction directory through an in-archive symlink chain",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-3wwj-8j6r-q339",
+      "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339",
+      "title": "node-tar: Symlink containment bypass via chained symlinks lets tar.x() create links that resolve outside the extraction directory (regression since 7.5.5)",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-98v3-7xjr-fg83",
+      "url": "https://github.com/advisories/GHSA-98v3-7xjr-fg83",
+      "title": "node-tar async extraction deadlocks permanently when an entry's linkpath is a hierarchical relative of its own path",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-wpwg-r92p-fjjh",
+      "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh",
+      "title": "node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-rgjp-p5j7-w36x",
+      "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x",
+      "title": "node-tar parses PAX extended headers by newline-splitting instead of length-delimiting, causing record dropping and forged-field injection",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-qv2w-fc3h-pm27",
+      "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27",
+      "title": "node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-p96f-8xj2-g85p",
+      "url": "https://github.com/advisories/GHSA-p96f-8xj2-g85p",
+      "title": "node-tar: ReadEntry pending PAX size reapplication permits metadata-body file smuggling ",
+      "severity": "moderate",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-mpg7-vg3p-wc3m",
+      "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m",
+      "title": "node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite \u2192 npm postinstall RCE on Windows)",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-ffhw-4r4q-5cwv",
+      "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv",
+      "title": "node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A substituted header archive could affect the build host if native header acquisition is invoked. Header checksum comparison finishes after extraction.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-7c32-79xj-j3jp",
+      "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp",
+      "title": "node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-72fp-85cc-g945",
+      "url": "https://github.com/advisories/GHSA-72fp-85cc-g945",
+      "title": "node-tar crashes the process with an uncaught exception on a 4-byte zstd magic header when the Node runtime lacks native zstd",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "A runtime lacking native zstd could exit on this path. The verified managed Node 24.22.0 supports zstd; alternate builders require separate verification.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-xm6h-2993-3ch9",
+      "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9",
+      "title": "node-tar PathReservations.getDirs() quadratic memory amplification via unbounded symlink linkpath depth \u2014 uncatchable OOM process kill",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-9hmx-4f52-v64x",
+      "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x",
+      "title": "node-tar: Decompression within the ratio limit is buffered in memory without backpressure, and zero-size entries queue without bound",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-9239-v992-p74f",
+      "url": "https://github.com/advisories/GHSA-9239-v992-p74f",
+      "title": "node-tar: Denial of service via unbounded memory allocation bypassing maxDecompressionRatio",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-5qxq-cgm8-6j7r",
+      "url": "https://github.com/advisories/GHSA-5qxq-cgm8-6j7r",
+      "title": "node-tar async extract: deep symlink linkpath reaches quadratic getDirs, causing uncatchable heap-exhaustion DoS",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    },
+    {
+      "id": "GHSA-343g-5v7x-x325",
+      "url": "https://github.com/advisories/GHSA-343g-5v7x-x325",
+      "title": "node-tar: Uncapped linkpath drives quadratic getDirs in async path reservation causing uncatchable OOM DoS",
+      "severity": "high",
+      "dependency": "tar",
+      "version": "7.5.24",
+      "lockPaths": [
+        "node_modules/node-gyp/node_modules/tar"
+      ],
+      "operation": "node-gyp header extraction into its temporary directory, from a local tarball or a checksum-observing download stream",
+      "controls": "RC builder npmRebuild=false; Linux packaging log confirms skipped rebuild, with no node-gyp or build-only tar in installed resource manifests. Full lock still installs node-gyp. An offline application smoke exercises a different path.",
+      "residualExposure": "Malformed headers could stall or terminate the builder if this path is invoked.",
+      "recommendedDisposition": "Hold pending supported @electron/rebuild/node-gyp adoption, or explicit maintainer acceptance limited to a verified build route. Keep native-build inputs private and digest-verified before extraction. No acceptance recorded."
+    }
+  ],
+  "accepted": []
+}

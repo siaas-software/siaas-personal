@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "label": "Integrated security candidate 2026-10-25",
-  "lockSha256": "a8c7dc0675ab7c87a38ee058cda9e5b0afa37cd9b0fad272ed128d3526815160",
+  "label": "RC7 integrated dependency remediation",
+  "lockSha256": "c8ec1ac18e0ccbe9e65708af7de124ecab256ed780813a94c3feb33cdab983d9",
   "limitations": "Includes all locked platform alternatives. Installed text is inspected only at matching versions. Native subcomponents, model weights and dynamic Python dependencies require separate inventories. No legal clearance is implied.",
   "counts": {
     "(MIT AND Zlib)": 1,
@@ -13,18 +13,15 @@
     "Apache-2.0 AND LGPL-3.0-or-later": 3,
     "Apache-2.0 AND LGPL-3.0-or-later AND MIT": 1,
     "BSD": 1,
-    "BSD-2-Clause": 10,
-    "BSD-3-Clause": 12,
-    "BlueOak-1.0.0": 8,
+    "BSD-2-Clause": 11,
+    "BSD-3-Clause": 13,
+    "BlueOak-1.0.0": 10,
     "CC-BY-4.0": 1,
-    "ISC": 43,
+    "ISC": 42,
     "LGPL-3.0-or-later": 10,
-    "MIT": 509,
-    "MIT/X11": 1,
-    "NOT DECLARED": 1,
+    "MIT": 495,
     "OFL-1.1": 2,
     "Python-2.0": 1,
-    "Unlicense": 1,
     "WTFPL": 1,
     "WTFPL OR ISC": 1
   },
@@ -358,52 +355,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "balanced-match",
-      "version": "1.0.2",
-      "path": "node_modules/@electron/universal/node_modules/balanced-match",
-      "direct": false,
-      "scope": "development",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz",
-      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/juliangruber/balanced-match.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE.md",
-          "sha256": "a1bd5deadb6a06dd74efa852c1b8b23f63b67f2214fbe9c8bd591da51da69268"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "brace-expansion",
-      "version": "2.1.7",
-      "path": "node_modules/@electron/universal/node_modules/brace-expansion",
-      "direct": false,
-      "scope": "development",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.1.7.tgz",
-      "integrity": "sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/juliangruber/brace-expansion.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "fs-extra",
       "version": "11.4.1",
       "path": "node_modules/@electron/universal/node_modules/fs-extra",
@@ -421,29 +372,6 @@
         {
           "file": "LICENSE",
           "sha256": "c6a7de1428955aa5a692f4d3a3d3ede658d959616944713337cda296736442e1"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "minimatch",
-      "version": "9.0.9",
-      "path": "node_modules/@electron/universal/node_modules/minimatch",
-      "direct": false,
-      "scope": "development",
-      "optional": false,
-      "license": "ISC",
-      "source": "https://registry.npmjs.org/minimatch/-/minimatch-9.0.9.tgz",
-      "integrity": "sha512-OBwBN9AL4dqmETlpS2zasx+vTeWclWzkblfZk7KTA5j3jeOONz/tRCnZomUyvNg83wL5Zv9Ss6HMJXAgL8R2Yg==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/isaacs/minimatch.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "d11323827fa4edeaafc437cc5b91b6971b335f0127efeeb42bf5122fe8657e8f"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -505,17 +433,9 @@
       "license": "MIT",
       "source": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz",
       "integrity": "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/toyobayashi/emnapi.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
+      "upstream": null,
+      "licenseFiles": [],
+      "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
@@ -1056,12 +976,35 @@
       "obligations": "Include font copyright/OFL; retain reserved font name restrictions for modifications; no sale of font alone."
     },
     {
+      "name": "@hono/node-server",
+      "version": "2.1.11",
+      "path": "node_modules/@hono/node-server",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@hono/node-server/-/node-server-2.1.11.tgz",
+      "integrity": "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/honojs/node-server.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "6895190430d809c4c57a7582ecc2f99acbc2ea39a5dfad20262a41d5b3e91733"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "@img/colour",
       "version": "1.1.0",
       "path": "node_modules/@img/colour",
       "direct": false,
       "scope": "runtime",
-      "optional": true,
+      "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/@img/colour/-/colour-1.1.0.tgz",
       "integrity": "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==",
@@ -1429,18 +1372,9 @@
       "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
       "source": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.5.tgz",
       "integrity": "sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/lovell/sharp.git",
-        "directory": "npm/wasm32"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
+      "upstream": null,
+      "licenseFiles": [],
+      "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
       "obligations": "Retain notices; verify corresponding source, modifications and replacement/relinking requirements for the distributed artifact."
     },
     {
@@ -1521,6 +1455,26 @@
         {
           "file": "LICENSE",
           "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "path": "node_modules/@isaacs/nonrecursive-glob-match",
+      "direct": false,
+      "scope": "development",
+      "optional": false,
+      "license": "BlueOak-1.0.0",
+      "source": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
+      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
+      "upstream": null,
+      "licenseFiles": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -1794,15 +1748,38 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "@modelcontextprotocol/sdk",
+      "version": "1.32.2",
+      "path": "node_modules/@modelcontextprotocol/sdk",
+      "direct": true,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/@modelcontextprotocol/sdk/-/sdk-1.32.2.tgz",
+      "integrity": "sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/modelcontextprotocol/typescript-sdk.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "@next/env",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/env",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/env/-/env-16.4.3.tgz",
-      "integrity": "sha512-a7tz1QCcWWkwC/rPJcPMJk/UNRu9CFhDd3OHYE5hddbJrs8BqRTalxI6GlKCWEGzRLHN+S/B7a4PAHCtm25aBQ==",
+      "source": "https://registry.npmjs.org/@next/env/-/env-16.4.6.tgz",
+      "integrity": "sha512-SunBjJ6t+oBtecS3dTjdVuMhUogP5wD/vrGL5EVuQYM1iS4O5ilL51HkiJ3sPjMzRHiCChvr4dbaSJbR7F3lxA==",
       "upstream": {
         "type": "git",
         "url": "https://github.com/vercel/next.js",
@@ -1814,14 +1791,14 @@
     },
     {
       "name": "@next/swc-darwin-arm64",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-darwin-arm64",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-darwin-arm64/-/swc-darwin-arm64-16.4.3.tgz",
-      "integrity": "sha512-4yq5EXBt+VDtAZwTyfijaFp5D2C5oz3Ikw5a2kiX2K9nw72vrZX2q5UuAlkPtUMO1tQz6JTKpaKWjS7OOefTDQ==",
+      "source": "https://registry.npmjs.org/@next/swc-darwin-arm64/-/swc-darwin-arm64-16.4.6.tgz",
+      "integrity": "sha512-kJ4VVZkley17xKaJx72QN2IBqjrj7zenCQZaUF0l9ShS/1Mt2kW4+Z5KGG6vgr3L/J562xTOizVyM1iA/u5nlg==",
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
@@ -1829,14 +1806,14 @@
     },
     {
       "name": "@next/swc-darwin-x64",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-darwin-x64",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-darwin-x64/-/swc-darwin-x64-16.4.3.tgz",
-      "integrity": "sha512-1Rvkn/LUhnEF8WxnRkOrqGhbwXui1bkWFxONKIbN+r7C+9KHDSZ+iUoj4CzymVMWUyZIyx9szcb9+kbKhD500A==",
+      "source": "https://registry.npmjs.org/@next/swc-darwin-x64/-/swc-darwin-x64-16.4.6.tgz",
+      "integrity": "sha512-eIPGZIqC+8JKaeZmvnCANJQF4xWkkHqSnAAajtFxgwDMAOnCgxNvP52SeWZ41PyVwoe+Le/NQuZSaQ8j7YshSA==",
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
@@ -1844,14 +1821,14 @@
     },
     {
       "name": "@next/swc-linux-arm64-gnu",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-linux-arm64-gnu",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-linux-arm64-gnu/-/swc-linux-arm64-gnu-16.4.3.tgz",
-      "integrity": "sha512-dCKpXErGg3abUM6t5JTJV/ottVBTStJB5lRJTbgdUdQaQ+jNHiK56Hsc0YAEg/rinSh42hYG3HWiYmEMdilnxg==",
+      "source": "https://registry.npmjs.org/@next/swc-linux-arm64-gnu/-/swc-linux-arm64-gnu-16.4.6.tgz",
+      "integrity": "sha512-9nI6O8vvczH2D9ZNdMGqb/3NuT15T9ksOZnAmx9/gjF2cOi74+xxyf1Hk96uIMfm14c9y6wHeBq6SH8g6udvcA==",
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
@@ -1859,14 +1836,14 @@
     },
     {
       "name": "@next/swc-linux-arm64-musl",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-linux-arm64-musl",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-linux-arm64-musl/-/swc-linux-arm64-musl-16.4.3.tgz",
-      "integrity": "sha512-WwYbhWkhYBvBtib1K4W0kL8MW2snBD2A5b3SN4vPpqalZbZs5+bQ1yzAdepVoOqrFfEW3dmREy4Zs1MrWcrFbw==",
+      "source": "https://registry.npmjs.org/@next/swc-linux-arm64-musl/-/swc-linux-arm64-musl-16.4.6.tgz",
+      "integrity": "sha512-7/qPhTxDp2ScluOJOhLuhWmlA17o1yZ0SIgpISBCpBxXgtnK4+KGywBpFkfLPiU1rnSM1faFGzYkH6i7JdTrqA==",
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
@@ -1874,14 +1851,14 @@
     },
     {
       "name": "@next/swc-linux-x64-gnu",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-linux-x64-gnu",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.4.3.tgz",
-      "integrity": "sha512-QymWvfUwDEC5/lpJOsxX5VAbyoR2D13+2Jsjz4be7gT4LPqEgdpkeLIR/HFfCLgKzoMhpJbp6I/JnogyNZHcaA==",
+      "source": "https://registry.npmjs.org/@next/swc-linux-x64-gnu/-/swc-linux-x64-gnu-16.4.6.tgz",
+      "integrity": "sha512-oOpbNa8XOW1qCGd9VvzC4fbkkRxEls7/WI6tz+YHC0xRA7KpV1U7DrAnCPjzVyOk/karzWEepCOcTIDmwK8FwQ==",
       "upstream": {
         "type": "git",
         "url": "https://github.com/vercel/next.js",
@@ -1893,14 +1870,14 @@
     },
     {
       "name": "@next/swc-linux-x64-musl",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-linux-x64-musl",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-linux-x64-musl/-/swc-linux-x64-musl-16.4.3.tgz",
-      "integrity": "sha512-Vmjd9D7DpA4Vv3cUlr82QWgJD/BQZmns801vtC5VWHg6jCIA4a5vMKpQnfrM2pyCrp2eV0ENdUg4PlN3bAc2Yw==",
+      "source": "https://registry.npmjs.org/@next/swc-linux-x64-musl/-/swc-linux-x64-musl-16.4.6.tgz",
+      "integrity": "sha512-aM8CZ+OR2EwXaAYw7KGkW2GDmNDsLBIRe1MMRZCJPTdw/xhTD0IMUVO4sf3KqrzuRouGzwwLZn34+gFeVXiUQA==",
       "upstream": {
         "type": "git",
         "url": "https://github.com/vercel/next.js",
@@ -1912,14 +1889,14 @@
     },
     {
       "name": "@next/swc-win32-arm64-msvc",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-win32-arm64-msvc",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-win32-arm64-msvc/-/swc-win32-arm64-msvc-16.4.3.tgz",
-      "integrity": "sha512-lG1pPdPLk7gTyGb00n5JIMLdBJgjb+UEhSdZvFbhUMg0DyC6z4B7RnpSKF9VCd4imkLObVbXOFA0kFCpw7yFow==",
+      "source": "https://registry.npmjs.org/@next/swc-win32-arm64-msvc/-/swc-win32-arm64-msvc-16.4.6.tgz",
+      "integrity": "sha512-U0p7/tEtqvHX2crhd841CDwKtp5CFkKXVjOhmfccR3Pvp64sj8KBwRqsvltqLOwVBbj0NtkxwXSDpEHYGbxeXQ==",
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
@@ -1927,14 +1904,14 @@
     },
     {
       "name": "@next/swc-win32-x64-msvc",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/@next/swc-win32-x64-msvc",
       "direct": false,
       "scope": "runtime",
       "optional": true,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/@next/swc-win32-x64-msvc/-/swc-win32-x64-msvc-16.4.3.tgz",
-      "integrity": "sha512-NmQC9RkJdnPXRaMxtkCzobB3teVjqF33oSOnwDfi+XYGWWYpt+xlGK3mtktSKLbdjwaWbJu2OkkMiRFGUUncKg==",
+      "source": "https://registry.npmjs.org/@next/swc-win32-x64-msvc/-/swc-win32-x64-msvc-16.4.6.tgz",
+      "integrity": "sha512-3ZG15/5WIdlTQsIEvc9sPTTSL5XFrlLklIKmfF4fwsDnoAhu6NcBDXsk3mbGxNyo6aVLEGex+fHCv2MahY7a9g==",
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
@@ -2912,6 +2889,66 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "accepts",
+      "version": "2.0.0",
+      "path": "node_modules/accepts",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/accepts/-/accepts-2.0.0.tgz",
+      "integrity": "sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==",
+      "upstream": "jshttp/accepts",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "mime-db",
+      "version": "1.54.0",
+      "path": "node_modules/accepts/node_modules/mime-db",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+      "integrity": "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==",
+      "upstream": "jshttp/mime-db",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "mime-types",
+      "version": "3.0.2",
+      "path": "node_modules/accepts/node_modules/mime-types",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mime-types/-/mime-types-3.0.2.tgz",
+      "integrity": "sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==",
+      "upstream": "jshttp/mime-types",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "agent-base",
       "version": "7.1.4",
       "path": "node_modules/agent-base",
@@ -2940,7 +2977,7 @@
       "version": "8.20.0",
       "path": "node_modules/ajv",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/ajv/-/ajv-8.20.0.tgz",
@@ -2950,6 +2987,29 @@
         {
           "file": "LICENSE",
           "sha256": "a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "ajv-formats",
+      "version": "3.0.1",
+      "path": "node_modules/ajv-formats",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ajv-formats/-/ajv-formats-3.0.1.tgz",
+      "integrity": "sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/ajv-validator/ajv-formats.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "9df3bb69929a3b650ed73b3bfa1756725aaff0ac296461605753547004eafeaf"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -3302,52 +3362,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "array-buffer-byte-length",
-      "version": "1.0.2",
-      "path": "node_modules/array-buffer-byte-length",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/array-buffer-byte-length/-/array-buffer-byte-length-1.0.2.tgz",
-      "integrity": "sha512-LHE+8BuR7RYGDKvnrmcuSq3tDcKv9OFEXQt/HpbZhY7V6h0zlUXutnAD82GiFx9rdieCMjkvtcsPqBwgUl1Iiw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/array-buffer-byte-length.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "499507afc8a14166950bd5e445a8206d0b38fab61ea54e436b8bf2fa073cd59a"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "arraybuffer.prototype.slice",
-      "version": "1.0.4",
-      "path": "node_modules/arraybuffer.prototype.slice",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/arraybuffer.prototype.slice/-/arraybuffer.prototype.slice-1.0.4.tgz",
-      "integrity": "sha512-BNoCY6SXXPQ7gF2opIP4GBE+Xw7U+pHMYKuzjgCN3GwiaIR09UUeKfheyIry77QtrCBlC0KK0q5/TER/tYh3PQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/es-shims/ArrayBuffer.prototype.slice.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "a6c1514885935d6b699b7e6c1ab22e9312189a75a4e937d83f20749a67d0dbe7"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "asn1js",
       "version": "3.0.10",
       "path": "node_modules/asn1js",
@@ -3417,29 +3431,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "async-function",
-      "version": "1.0.0",
-      "path": "node_modules/async-function",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/async-function/-/async-function-1.0.0.tgz",
-      "integrity": "sha512-hsU18Ae8CDTR6Kgu9DYf0EbCr/a5iGL0rytQDobUcdpYOKokk8LEjVphnXkDkgpi0wYVsqrXuP0bZxJaTqdgoA==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/async-function.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "eab1e270ad6ecc6fdd64f9c149e019633fb6e59b2445002cb33d14f93092c42f"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "asynckit",
       "version": "0.4.0",
       "path": "node_modules/asynckit",
@@ -3480,29 +3471,6 @@
         {
           "file": "LICENSE",
           "sha256": "ecc042b5f1cdc6854fc00486065084bed877daa8a7fadce15ef943a550d1dff0"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "available-typed-arrays",
-      "version": "1.0.7",
-      "path": "node_modules/available-typed-arrays",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/available-typed-arrays/-/available-typed-arrays-1.0.7.tgz",
-      "integrity": "sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/available-typed-arrays.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -3618,47 +3586,6 @@
       "obligations": "Include license, retain attribution/NOTICE where present, and mark modified upstream files; preserve all AND-license terms."
     },
     {
-      "name": "big-integer",
-      "version": "1.6.52",
-      "path": "node_modules/big-integer",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "Unlicense",
-      "source": "https://registry.npmjs.org/big-integer/-/big-integer-1.6.52.tgz",
-      "integrity": "sha512-QxD8cf2eVqJOOz63z6JIN9BzvVs/dlySa5HGSBH5xtR8dPteIRQnBxxKqkNTiT6jbDTF6jAfrd4oMcND9RGbQg==",
-      "upstream": {
-        "type": "git",
-        "url": "git@github.com:peterolson/BigInteger.js.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "e9b0e94f628e00b5ed98046cfa041696ff89eebbbdd54108ee350625bc6d0363"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "binary",
-      "version": "0.3.0",
-      "path": "node_modules/binary",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/binary/-/binary-0.3.0.tgz",
-      "integrity": "sha512-D4H1y5KYwpJgK8wk1Cue5LLPgmwHKYSChkbspQg5JtVuR5ulGckxfR62H3AE9UDkdMC8yyXlqYihuz3Aqg2XZg==",
-      "upstream": {
-        "type": "git",
-        "url": "http://github.com/substack/node-binary.git"
-      },
-      "licenseFiles": [],
-      "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "bl",
       "version": "4.1.0",
       "path": "node_modules/bl",
@@ -3709,7 +3636,7 @@
       "version": "3.7.2",
       "path": "node_modules/bluebird",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/bluebird/-/bluebird-3.7.2.tgz",
@@ -3722,6 +3649,46 @@
         {
           "file": "LICENSE",
           "sha256": "87092fe7ffd1e92eba5d1dd39b73a73fdb4fdd4df3474beacc3d9f6b08ece82c"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "body-parser",
+      "version": "2.4.0",
+      "path": "node_modules/body-parser",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/body-parser/-/body-parser-2.4.0.tgz",
+      "integrity": "sha512-Ifk1KcLrxaGt1occQagQNFNNOqRt1LFuehEnHHzB8Z6cRgIxRU1TBaiIsUiCdA+gy5PL7Y1IX31DNKkRmxtXjQ==",
+      "upstream": "expressjs/body-parser",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "23d466b1b134b415b66fa50c6526b4cf3e7b9258554da88d3abb371721e7ce68"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "content-type",
+      "version": "2.1.0",
+      "path": "node_modules/body-parser/node_modules/content-type",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+      "integrity": "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==",
+      "upstream": "jshttp/content-type",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -3840,44 +3807,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "buffer-indexof-polyfill",
-      "version": "1.0.2",
-      "path": "node_modules/buffer-indexof-polyfill",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/buffer-indexof-polyfill/-/buffer-indexof-polyfill-1.0.2.tgz",
-      "integrity": "sha512-I7wzHwA3t1/lwXQh+A5PbNvJxgfo5r3xulgpYDB5zckTu/Z9oUK9biouBKQUjEqzaz3HnAT6TYoovmE+GqSf7A==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/sarosia/buffer-indexof-polyfill.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "bb0c66acc537d3d1a046b55181bd77a2fdbf6310b5b2ebd754f9415447944be3"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "buffers",
-      "version": "0.1.1",
-      "path": "node_modules/buffers",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "NOT DECLARED",
-      "source": "https://registry.npmjs.org/buffers/-/buffers-0.1.1.tgz",
-      "integrity": "sha512-9q/rDEGSb/Qsvv2qvzIzdluL5k7AaJOTrw23z9reQthrbF7is4CtlT0DXyO1oei2DCp4uojjzQ7igaSHp1kAEQ==",
-      "upstream": "http://github.com/substack/node-buffers.git",
-      "licenseFiles": [],
-      "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
-      "obligations": "Unresolved: obtain artifact-specific permission or replace/remove before redistribution."
-    },
-    {
       "name": "builder-util",
       "version": "26.15.3",
       "path": "node_modules/builder-util",
@@ -3920,6 +3849,26 @@
         {
           "file": "LICENSE",
           "sha256": "bed8d0ab3e6031817f775a641ff37313b0f5591bc8ba0ed79b978dafbd4231ce"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "bytes",
+      "version": "3.1.2",
+      "path": "node_modules/bytes",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/bytes/-/bytes-3.1.2.tgz",
+      "integrity": "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==",
+      "upstream": "visionmedia/bytes.js",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "e3b44af066615de2ea48d18d852d0762f18c0b2efcea714fa48a6f729d405b85"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -3986,29 +3935,6 @@
         {
           "file": "LICENSE",
           "sha256": "861908ec818ff6142fdd6c4b66d6264c206d3d5a46003b1342e1853a9a85abac"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "call-bind",
-      "version": "1.0.9",
-      "path": "node_modules/call-bind",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/call-bind/-/call-bind-1.0.9.tgz",
-      "integrity": "sha512-a/hy+pNsFUTR+Iz8TCJvXudKVLAnz/DyeSUo10I5yvFDQJBFU2s9uqQpoSrJlroHUKoKqzg+epxyP9lqFdzfBQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/call-bind.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "39c5ec504cf6bd5cd782a7c695828e09189df79f5d94840e4f08feb97b9fd416"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -4098,24 +4024,6 @@
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "chainsaw",
-      "version": "0.1.0",
-      "path": "node_modules/chainsaw",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT/X11",
-      "source": "https://registry.npmjs.org/chainsaw/-/chainsaw-0.1.0.tgz",
-      "integrity": "sha512-75kWfWt6MEKNC8xYXIdRpDehRYY/tNSgwKaJq+dbbDcxORuVrrQ+SEHoWsniVn9XPYfP4gmdWIeDk/4YNp1rNQ==",
-      "upstream": {
-        "type": "git",
-        "url": "http://github.com/substack/node-chainsaw.git"
-      },
-      "licenseFiles": [],
-      "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
@@ -4531,6 +4439,89 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "content-disposition",
+      "version": "2.0.1",
+      "path": "node_modules/content-disposition",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/content-disposition/-/content-disposition-2.0.1.tgz",
+      "integrity": "sha512-e+H0ZXHSWYrENhQzw1LPuP4oF5MzVKmDU6d3hxlvaPEYLLg62MxtQNPRx4SYSuYJSBUgnQIG4HIN2tEtNv7Dog==",
+      "upstream": "jshttp/content-disposition",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "bd47ce7b88c7759630d1e2b9fcfa170a0f1fde522be09e13fb1581a79d090400"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "content-type",
+      "version": "1.0.5",
+      "path": "node_modules/content-type",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/content-type/-/content-type-1.0.5.tgz",
+      "integrity": "sha512-nTjqfcBFEipKdXCv4YDQWCfmcLZKm81ldF0pAopTvyrFGVbcR6P/VAAd5G7N+0tTr8QqiU0tFadD6FK4NtJwOA==",
+      "upstream": "jshttp/content-type",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "cookie",
+      "version": "0.7.2",
+      "path": "node_modules/cookie",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/cookie/-/cookie-0.7.2.tgz",
+      "integrity": "sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==",
+      "upstream": "jshttp/cookie",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "cookie-signature",
+      "version": "1.2.2",
+      "path": "node_modules/cookie-signature",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/cookie-signature/-/cookie-signature-1.2.2.tgz",
+      "integrity": "sha512-D76uU73ulSXrD1UXF4KE2TMxVVwhsnCgfAyTg9k8P6KGZjlXKrOLe4dJQKI3Bxi5wjesZoFXJWElNWBjPZMbhg==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/visionmedia/node-cookie-signature.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "0dd4e47333485760cf8c265db5a5e24ae8d7401064c6f2e19793ee81a5bef42f"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "core-util-is",
       "version": "1.0.3",
       "path": "node_modules/core-util-is",
@@ -4548,6 +4539,26 @@
         {
           "file": "LICENSE",
           "sha256": "33b734d60042d0fe0c92dd1fc1e874193a1c899ec3e276a2eb935d2d0bf5b710"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "cors",
+      "version": "2.8.6",
+      "path": "node_modules/cors",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/cors/-/cors-2.8.6.tgz",
+      "integrity": "sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==",
+      "upstream": "expressjs/cors",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "1aa9a12863eefb583779b2ca0e5d73c610b6e6d07529ae0472721769a6ea0a32"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -4642,14 +4653,14 @@
     },
     {
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "path": "node_modules/cross-spawn",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
-      "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+      "source": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+      "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
       "upstream": {
         "type": "git",
         "url": "git@github.com:moxystudio/node-cross-spawn.git"
@@ -4668,7 +4679,7 @@
       "version": "2.0.0",
       "path": "node_modules/cross-spawn/node_modules/isexe",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "ISC",
       "source": "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz",
@@ -4691,7 +4702,7 @@
       "version": "2.0.2",
       "path": "node_modules/cross-spawn/node_modules/which",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "ISC",
       "source": "https://registry.npmjs.org/which/-/which-2.0.2.tgz",
@@ -4724,75 +4735,6 @@
         {
           "file": "LICENSE",
           "sha256": "11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "data-view-buffer",
-      "version": "1.0.2",
-      "path": "node_modules/data-view-buffer",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/data-view-buffer/-/data-view-buffer-1.0.2.tgz",
-      "integrity": "sha512-EmKO5V3OLXh1rtK2wgXRansaK1/mtVdTUEiEI0W8RkvgT05kfxaH29PliLnpLP73yYO6142Q72QNa8Wx/A5CqQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/data-view-buffer.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "b41d08bc3624d8c436fc80237d73ebb361985a67f4504bbcd703e5ca2b27254c"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "data-view-byte-length",
-      "version": "1.0.2",
-      "path": "node_modules/data-view-byte-length",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/data-view-byte-length/-/data-view-byte-length-1.0.2.tgz",
-      "integrity": "sha512-tuhGbE6CfTM9+5ANGf+oQb72Ky/0+s3xKUpHvShfiz2RxMFgFPjsXuRLBVMtvMs15awe45SRb83D6wH4ew6wlQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/data-view-byte-length.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "data-view-byte-offset",
-      "version": "1.0.1",
-      "path": "node_modules/data-view-byte-offset",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/data-view-byte-offset/-/data-view-byte-offset-1.0.1.tgz",
-      "integrity": "sha512-BS8PfmtDGnrgYdOonGZQdLZslWIeCGFP9tpan0hi1Co2Zr2NKADsvGYA8XxuG/4UWgJ6Cjtv+YJnB6MM69QGlQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/data-view-byte-offset.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -4955,8 +4897,8 @@
       "version": "1.1.4",
       "path": "node_modules/define-data-property",
       "direct": false,
-      "scope": "runtime",
-      "optional": false,
+      "scope": "development",
+      "optional": true,
       "license": "MIT",
       "source": "https://registry.npmjs.org/define-data-property/-/define-data-property-1.1.4.tgz",
       "integrity": "sha512-rBMvIzlpA8v6E+SJZoo++HAYqsLrkg7MSfIinMPFhmkorw7X+dOXVJQs+QT69zGkzMyfDnIMN2Wid1+NbL3T+A==",
@@ -4978,8 +4920,8 @@
       "version": "1.2.1",
       "path": "node_modules/define-properties",
       "direct": false,
-      "scope": "runtime",
-      "optional": false,
+      "scope": "development",
+      "optional": true,
       "license": "MIT",
       "source": "https://registry.npmjs.org/define-properties/-/define-properties-1.2.1.tgz",
       "integrity": "sha512-8QmQKqEASLd5nx0U1B1okLElbUuuttJ/AnYmRXbbbGDWh6uS208EjD4Xqq/I9wK7u0v6O08XhTWnt5XtEbR6Dg==",
@@ -5020,6 +4962,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "depd",
+      "version": "2.0.0",
+      "path": "node_modules/depd",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/depd/-/depd-2.0.0.tgz",
+      "integrity": "sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==",
+      "upstream": "dougwilson/nodejs-depd",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "bd134b41da59e452fb5a1d366b660886f741c87c2bf9428e93764c419fbc40f5"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "dequal",
       "version": "2.0.3",
       "path": "node_modules/dequal",
@@ -5045,7 +5007,7 @@
       "path": "node_modules/detect-libc",
       "direct": false,
       "scope": "runtime",
-      "optional": true,
+      "optional": false,
       "license": "Apache-2.0",
       "source": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
       "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
@@ -5346,6 +5308,26 @@
         {
           "file": "LICENSE.md",
           "sha256": "252a200ba7a38686f7954ec4cb09b3ad7788fa099eb724de167d7ab16b1244b9"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "ee-first",
+      "version": "1.1.1",
+      "path": "node_modules/ee-first",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ee-first/-/ee-first-1.1.1.tgz",
+      "integrity": "sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==",
+      "upstream": "jonathanong/ee-first",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "965ef284f7f4c176842ec2e87fa13e79feed777d56d7a21a5a3b38f1bb6dc288"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -5676,6 +5658,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "encodeurl",
+      "version": "2.0.3",
+      "path": "node_modules/encodeurl",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/encodeurl/-/encodeurl-2.0.3.tgz",
+      "integrity": "sha512-mIteYONiEfc4xWf2F1WXovh1c8npzS00vNeiUPdwFF+QlVJni+gNvpQltLMQhob8rew/bWWc/bGTuUr0EUGt0w==",
+      "upstream": "pillarjs/encodeurl",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "7585ea7bba616ccbbe43cb54ecb67956688c3c5641bb84f3099a652a73193afe"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "end-of-stream",
       "version": "1.4.5",
       "path": "node_modules/end-of-stream",
@@ -5734,52 +5736,6 @@
       },
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "es-abstract",
-      "version": "1.24.2",
-      "path": "node_modules/es-abstract",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/es-abstract/-/es-abstract-1.24.2.tgz",
-      "integrity": "sha512-2FpH9Q5i2RRwyEP1AylXe6nYLR5OhaJTZwmlcP0dL/+JCbgg7yyEo/sEK6HeGZRf3dFpWwThaRHVApXSkW3xeg==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/ljharb/es-abstract.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "210549bd75abec340599f291e5ecd95b9acd0d8a713543838ab42f6f462b16bc"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "es-abstract-get",
-      "version": "1.0.0",
-      "path": "node_modules/es-abstract-get",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/es-abstract-get/-/es-abstract-get-1.0.0.tgz",
-      "integrity": "sha512-6PMWXpdhshVvFp+FoWYs1EvG1Nj0tvk0dZM+XcK0xMEM1czRVcP6ohqPWHy6qPagSpC8j4+p89WXlT+xXJs/fg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/es-abstract-get.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5b06b483b5c8874fd4e977fedb335067a9e8f722fd45c46ed42797af9d37fbf3"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
@@ -5856,7 +5812,7 @@
       "version": "2.1.0",
       "path": "node_modules/es-set-tostringtag",
       "direct": false,
-      "scope": "runtime",
+      "scope": "development",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz",
@@ -5869,29 +5825,6 @@
         {
           "file": "LICENSE",
           "sha256": "1a3aeb1f1398bd697d57c3c585faadf59d825aca6e3162cd7eeb72ff76eb2466"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "es-to-primitive",
-      "version": "1.3.4",
-      "path": "node_modules/es-to-primitive",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/es-to-primitive/-/es-to-primitive-1.3.4.tgz",
-      "integrity": "sha512-yPDz7wqpg1/mmHLmS3tcfTfbw5f1eryXvyghYBffGdERwe+mV7ZcWzTR8LR17Kvqt3qfPurjlonmnq3MKXIOXw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/ljharb/es-to-primitive.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -5964,6 +5897,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "escape-html",
+      "version": "1.0.3",
+      "path": "node_modules/escape-html",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/escape-html/-/escape-html-1.0.3.tgz",
+      "integrity": "sha512-NiSupZ4OeuGwr68lGIeym/ksIZMJodUGOSCZ/FSnTxcrekbvqrgdUxlJOMpijaKZVjAJrWrGs/6Jy8OMuyj9ow==",
+      "upstream": "component/escape-html",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "255aa557a1f55224ce522f311629c0bf20854740a67955cefd798fbd1d3d1ded"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "escape-string-regexp",
       "version": "4.0.0",
       "path": "node_modules/escape-string-regexp",
@@ -6004,6 +5957,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "etag",
+      "version": "1.8.1",
+      "path": "node_modules/etag",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/etag/-/etag-1.8.1.tgz",
+      "integrity": "sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==",
+      "upstream": "jshttp/etag",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "a7996721249a136fbcfc1c201bcb5f414f38a701d4a24f28abe65e16cfcce813"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "eventemitter3",
       "version": "4.0.7",
       "path": "node_modules/eventemitter3",
@@ -6021,6 +5994,52 @@
         {
           "file": "LICENSE",
           "sha256": "3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "eventsource",
+      "version": "3.0.7",
+      "path": "node_modules/eventsource",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/eventsource/-/eventsource-3.0.7.tgz",
+      "integrity": "sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==",
+      "upstream": {
+        "type": "git",
+        "url": "git://git@github.com/EventSource/eventsource.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "f683a72ffe6a9675b5507af22fe0f448d8c8de3da1e14f139d370a7e6a54a23e"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "eventsource-parser",
+      "version": "3.1.1",
+      "path": "node_modules/eventsource-parser",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/eventsource-parser/-/eventsource-parser-3.1.1.tgz",
+      "integrity": "sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ==",
+      "upstream": {
+        "type": "git",
+        "url": "git+ssh://git@github.com/rexxars/eventsource-parser.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "835eb611a23301b27115ca1be9f754c876e643ceb7fe63049c6b50609a1cafeb"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -6050,29 +6069,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "bluebird",
-      "version": "3.4.7",
-      "path": "node_modules/exceljs/node_modules/bluebird",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/bluebird/-/bluebird-3.4.7.tgz",
-      "integrity": "sha512-iD3898SR7sWVRHbiQv+sHUtHnMvC1o3nW5rAcqnq3uOn07DSAppZYUkIGslDz6gXC7HfunPe7YVBgoEJASPcHA==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/petkaantonov/bluebird.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "bd92858f2261ae179cd4c4f56aaa6fa628dee927cc33808044bd7f676198c0fc"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "readable-stream",
       "version": "3.6.2",
       "path": "node_modules/exceljs/node_modules/readable-stream",
@@ -6096,29 +6092,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "unzipper",
-      "version": "0.10.14",
-      "path": "node_modules/exceljs/node_modules/unzipper",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/unzipper/-/unzipper-0.10.14.tgz",
-      "integrity": "sha512-ti4wZj+0bQTiX2KmKWuwj7lhV+2n//uXEotUmGuQqrbVZSEGFMbI68+c6JCQ8aAmUWYvtHEz2A8K6wXvueR/6g==",
-      "upstream": {
-        "type": "git",
-        "url": "https://github.com/ZJONSSON/node-unzipper.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "b9e9abeaf8b92573dc28915d4948dbce30d55b30c688d109898b35e6105c4215"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "readable-stream",
       "version": "2.3.8",
       "path": "node_modules/exceljs/node_modules/unzipper/node_modules/readable-stream",
@@ -6128,17 +6101,9 @@
       "license": "MIT",
       "source": "https://registry.npmjs.org/readable-stream/-/readable-stream-2.3.8.tgz",
       "integrity": "sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/nodejs/readable-stream"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
+      "upstream": null,
+      "licenseFiles": [],
+      "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
@@ -6163,6 +6128,109 @@
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Include license, retain attribution/NOTICE where present, and mark modified upstream files; preserve all AND-license terms."
+    },
+    {
+      "name": "express",
+      "version": "5.3.0",
+      "path": "node_modules/express",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/express/-/express-5.3.0.tgz",
+      "integrity": "sha512-qCqy1xSoaugxOD4IVHb1ZWdkvCF2W3aE2okKouWj8VwJ+ztskSiXoBnCSJqfKT+cVPJhuJqe9YLbY425+Zh00g==",
+      "upstream": "expressjs/express",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "95a5762890e5c1c9808921cef095661fc482c5e1f0bba31446ac85595df6237c"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "express-rate-limit",
+      "version": "8.7.5",
+      "path": "node_modules/express-rate-limit",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.5.tgz",
+      "integrity": "sha512-wi+v38cx2EqD0JnhE/e74o5tFqKWUOAPFJIgyEiqJ8v2MNpoOAA3kI2hXYOI+YM+HE5yqbdAlVxm2GqOIeYOgA==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/express-rate-limit/express-rate-limit.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "license",
+          "sha256": "a752c164b45840ef677e68c738aefabfd665ee9f112ada4538761301a97118b0"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "content-type",
+      "version": "2.1.0",
+      "path": "node_modules/express/node_modules/content-type",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+      "integrity": "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==",
+      "upstream": "jshttp/content-type",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "mime-db",
+      "version": "1.54.0",
+      "path": "node_modules/express/node_modules/mime-db",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+      "integrity": "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==",
+      "upstream": "jshttp/mime-db",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "mime-types",
+      "version": "3.0.2",
+      "path": "node_modules/express/node_modules/mime-types",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mime-types/-/mime-types-3.0.2.tgz",
+      "integrity": "sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==",
+      "upstream": "jshttp/mime-types",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
       "name": "extend",
@@ -6216,7 +6284,7 @@
       "version": "3.1.3",
       "path": "node_modules/fast-deep-equal",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz",
@@ -6239,7 +6307,7 @@
       "version": "3.1.9",
       "path": "node_modules/fast-uri",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "BSD-3-Clause",
       "source": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz",
@@ -6368,23 +6436,20 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "for-each",
-      "version": "0.3.5",
-      "path": "node_modules/for-each",
+      "name": "finalhandler",
+      "version": "2.1.1",
+      "path": "node_modules/finalhandler",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/for-each/-/for-each-0.3.5.tgz",
-      "integrity": "sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==",
-      "upstream": {
-        "type": "git",
-        "url": "https://github.com/Raynos/for-each.git"
-      },
+      "source": "https://registry.npmjs.org/finalhandler/-/finalhandler-2.1.1.tgz",
+      "integrity": "sha512-S8KoZgRZN+a5rNwqTxlZZePjT/4cnm0ROV70LedRHZ0p8u9fRID0hJUZQpkKLzro8LfmC8sx23bY6tVNxv8pQA==",
+      "upstream": "pillarjs/finalhandler",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "d07913d776eef217a95d7ee3ee83577fc3c365b9c870f5a3411f785b81090614"
+          "sha256": "47dcccf62bf40469d23849b0b1dc8df9fc91bce219b880c638d4dc4596e6b5cf"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -6408,6 +6473,46 @@
         {
           "file": "License",
           "sha256": "e5b780d4f38d1d3328e3e53186c4e62d3fa149ea6f2bacd5de5ad0c30ac85343"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "forwarded",
+      "version": "0.2.0",
+      "path": "node_modules/forwarded",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz",
+      "integrity": "sha512-buRG0fpBtRHSTCOASe6hD258tEubFoRLb4ZNA6NxMVHNw2gOcwHo9wyablzMzOA5z9xA9L1KNjk/Nt6MT9aYow==",
+      "upstream": "jshttp/forwarded",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "bd47ce7b88c7759630d1e2b9fcfa170a0f1fde522be09e13fb1581a79d090400"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "fresh",
+      "version": "2.0.0",
+      "path": "node_modules/fresh",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/fresh/-/fresh-2.0.0.tgz",
+      "integrity": "sha512-Rx/WycZ60HOaqLKAi6cHRKKI7zxWbJ31MhntmtwMoaTeF7XFH9hhBp8vITaMidfljRQ6eYWCKkaTK+ykVJHP2A==",
+      "upstream": "jshttp/fresh",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "a0ec0dab16b3666f24950f86d257930ac2ad475557b4bfe245620e0817d8a45d"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -6498,29 +6603,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "fstream",
-      "version": "1.0.12",
-      "path": "node_modules/fstream",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "ISC",
-      "source": "https://registry.npmjs.org/fstream/-/fstream-1.0.12.tgz",
-      "integrity": "sha512-WvJ193OHa0GHPEL+AycEJgxvBEwyfRkN1vhjca23OaPVMCaLCXTd5qAu82AjTcgP1UJmytkOKb63Ypde7raDIg==",
-      "upstream": {
-        "type": "git",
-        "url": "https://github.com/npm/fstream.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "function-bind",
       "version": "1.1.2",
       "path": "node_modules/function-bind",
@@ -6538,75 +6620,6 @@
         {
           "file": "LICENSE",
           "sha256": "773e131a7684726005a7e4688a80b4620033bc08499bc1404dd1a1eb3bca725e"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "function.prototype.name",
-      "version": "1.2.0",
-      "path": "node_modules/function.prototype.name",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/function.prototype.name/-/function.prototype.name-1.2.0.tgz",
-      "integrity": "sha512-jObKIik1P2QjPHP5nz5BaOtUlfgS0fWo8IUByNXkM+o+02sJOi94em77GwJKQSJ3gfPHdgzLNrHc1uokV4P/ew==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/es-shims/Function.prototype.name.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "acfaf437865d82f0fa9b9cdcae8b550bed8d011adaa5b42d973191caf99f62a8"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "functions-have-names",
-      "version": "1.2.3",
-      "path": "node_modules/functions-have-names",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/functions-have-names/-/functions-have-names-1.2.3.tgz",
-      "integrity": "sha512-xckBUXyTIqT97tq2x2AMb+g163b5JFysYk0x4qxNFwbfQkmNZoiRHb6sPzI9/QV33WeuvVYBUIiD4NzNIyqaRQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/functions-have-names.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "cfc3f455254c0af0655cc3ff46a41ed644b67599f6043346169d285bf2b3cf3b"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "generator-function",
-      "version": "2.0.1",
-      "path": "node_modules/generator-function",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/generator-function/-/generator-function-2.0.1.tgz",
-      "integrity": "sha512-SFdFmIJi+ybC0vjlHN0ZGVGHc3lgE0DxPAT0djjVg+kjOnSqclqmj0KQ7ykTOLP6YxoqOvuAODGdcHJn+43q3g==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/TimothyGu/generator-function.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE.md",
-          "sha256": "1ac0263302bfb8eedc54a10a44175b0df51419306d5bc1539bfd7a7da121bd08"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -6696,29 +6709,6 @@
         {
           "file": "license",
           "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "get-symbol-description",
-      "version": "1.1.0",
-      "path": "node_modules/get-symbol-description",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/get-symbol-description/-/get-symbol-description-1.1.0.tgz",
-      "integrity": "sha512-w9UMqWwJxHNOvoNzSJ2oPF5wvYcvP7jUvYzhp67yEhTi17ZDBBC1z9pTdGuzjD+EFIqLSYRweZjqfiPzQ06Ebg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/get-symbol-description.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "e2560e002e13281578c75c850061d9255c33d16d732939e8c2db64c2506642fa"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -6844,8 +6834,8 @@
       "version": "1.0.4",
       "path": "node_modules/globalthis",
       "direct": false,
-      "scope": "runtime",
-      "optional": false,
+      "scope": "development",
+      "optional": true,
       "license": "MIT",
       "source": "https://registry.npmjs.org/globalthis/-/globalthis-1.0.4.tgz",
       "integrity": "sha512-DpLKbNU4WylpxJykQujfCcwYWiV/Jhm50Goo0wrVILAv5jOr9d+H+UR3PhSCD2rCCEIg0uc+G+muBTwD54JhDQ==",
@@ -6929,29 +6919,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "has-bigints",
-      "version": "1.1.0",
-      "path": "node_modules/has-bigints",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/has-bigints/-/has-bigints-1.1.0.tgz",
-      "integrity": "sha512-R3pbpkcIqv2Pm3dUwgjclDRVmWpTJW2DcMzcIhEXEx1oh/CEMObMm3KLmRJOdvhM7o4uQBnwr8pzRK2sJWIqfg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/has-bigints.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "cfc3f455254c0af0655cc3ff46a41ed644b67599f6043346169d285bf2b3cf3b"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "has-flag",
       "version": "4.0.0",
       "path": "node_modules/has-flag",
@@ -6976,37 +6943,14 @@
       "version": "1.0.2",
       "path": "node_modules/has-property-descriptors",
       "direct": false,
-      "scope": "runtime",
-      "optional": false,
+      "scope": "development",
+      "optional": true,
       "license": "MIT",
       "source": "https://registry.npmjs.org/has-property-descriptors/-/has-property-descriptors-1.0.2.tgz",
       "integrity": "sha512-55JNKuIW+vq4Ke1BjOTjM2YctQIvCT7GFzHwmfZPGo5wnrgkid0YQtnAleFSqumZm4az3n2BS+erby5ipJdgrg==",
       "upstream": {
         "type": "git",
         "url": "git+https://github.com/inspect-js/has-property-descriptors.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "0f0ca96f50793990031ebc488a38f7292ff70bce8ab6a8e5eeda674abc32ccdf"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "has-proto",
-      "version": "1.2.0",
-      "path": "node_modules/has-proto",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/has-proto/-/has-proto-1.2.0.tgz",
-      "integrity": "sha512-KIL7eQPfHQRC8+XluaIw7BHUwwqL19bQn4hzNgdr+1wXoU0KKj6rufu47lhY7KbJR2C6T6+PfyN0Ea7wkSS+qQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/has-proto.git"
       },
       "licenseFiles": [
         {
@@ -7045,7 +6989,7 @@
       "version": "1.0.2",
       "path": "node_modules/has-tostringtag",
       "direct": false,
-      "scope": "runtime",
+      "scope": "development",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz",
@@ -7127,6 +7071,29 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "hono",
+      "version": "4.13.23",
+      "path": "node_modules/hono",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/hono/-/hono-4.13.23.tgz",
+      "integrity": "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/honojs/hono.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "a6ab98e5c77b9070c443eaff2ff81034a6f8cc05a7524d5098eb0f24defa0115"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "hosted-git-info",
       "version": "4.1.0",
       "path": "node_modules/hosted-git-info",
@@ -7187,6 +7154,26 @@
         {
           "file": "LICENSE",
           "sha256": "ab868ad5a2ef5068560d9cd3b2180ec63c140bb4c5cae1ba779d300a0ac74fa3"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "http-errors",
+      "version": "2.0.1",
+      "path": "node_modules/http-errors",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/http-errors/-/http-errors-2.0.1.tgz",
+      "integrity": "sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==",
+      "upstream": "jshttp/http-errors",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "dcb94ff9b1e037a847bc20589dc81a1066d041fd4c16deb18b0fa968c66cf395"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -7258,6 +7245,29 @@
         {
           "file": "LICENSE",
           "sha256": "8d8c55319c7729d57be811c747452636688d54f19701ee0752b6b15ad3771d9a"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "iconv-lite",
+      "version": "0.7.3",
+      "path": "node_modules/iconv-lite",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.7.3.tgz",
+      "integrity": "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/pillarjs/iconv-lite.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "ac779f7314c74f232ef847ea86e714abe25cf6eeb5cc97b69451b74e2af6492d"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -7376,23 +7386,43 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "internal-slot",
-      "version": "1.1.0",
-      "path": "node_modules/internal-slot",
+      "name": "ip-address",
+      "version": "10.7.7",
+      "path": "node_modules/ip-address",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/internal-slot/-/internal-slot-1.1.0.tgz",
-      "integrity": "sha512-4gd7VpWNQNB4UKKCFFVcp1AVv+FMOgs9NKzjHKusc8jTMhd5eL1NqQqOpE0KzMds804/yHlglp3uxgluOqAPLw==",
+      "source": "https://registry.npmjs.org/ip-address/-/ip-address-10.7.7.tgz",
+      "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "upstream": {
         "type": "git",
-        "url": "git+https://github.com/ljharb/internal-slot.git"
+        "url": "https://github.com/beaugunderson/ip-address.git"
       },
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "cfc3f455254c0af0655cc3ff46a41ed644b67599f6043346169d285bf2b3cf3b"
+          "sha256": "f8d791359a50cbcac82c29cb7b0b1b889b28be76fdd35b8ee33f0f7c8704702a"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "ipaddr.js",
+      "version": "1.9.1",
+      "path": "node_modules/ipaddr.js",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz",
+      "integrity": "sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==",
+      "upstream": "git://github.com/whitequark/ipaddr.js",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "62568a2d1337b77171ecca9db10579163446de1ba6151678e81f06cdc199971b"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -7439,167 +7469,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "is-array-buffer",
-      "version": "3.0.5",
-      "path": "node_modules/is-array-buffer",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-array-buffer/-/is-array-buffer-3.0.5.tgz",
-      "integrity": "sha512-DDfANUiiG2wC1qawP66qlTugJeL5HyzMpfr8lLK+jMQirGzNod0B12cFB/9q838Ru27sBwfw78/rdoU7RERz6A==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-array-buffer.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "b505862c2bf0b38f98a4629efe0d17fb87690cbd35a9f3ae95d2fd769d7cea23"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-async-function",
-      "version": "2.1.1",
-      "path": "node_modules/is-async-function",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-async-function/-/is-async-function-2.1.1.tgz",
-      "integrity": "sha512-9dgM/cZBnNvjzaMYHVoxxfPj2QXt22Ev7SuuPrs+xav0ukGB0S6d4ydZdEiM48kLx5kDV+QBPrpVnFyefL8kkQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-async-function.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "36571397680e083211d7968a24f46e31cb75df18d4c03fe48896ee1367119fe8"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-bigint",
-      "version": "1.1.0",
-      "path": "node_modules/is-bigint",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-bigint/-/is-bigint-1.1.0.tgz",
-      "integrity": "sha512-n4ZT37wG78iz03xPRKJrHTdZbe3IicyucEtdRsV5yglwc3GyUfbAfpSeD0FJ41NbUNSt5wbhqfp1fS+BgnvDFQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-bigint.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "971e376febf7afbcceab6857e243f2ccb3ea88f520b68c324af15a28171f5de3"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-boolean-object",
-      "version": "1.2.2",
-      "path": "node_modules/is-boolean-object",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-boolean-object/-/is-boolean-object-1.2.2.tgz",
-      "integrity": "sha512-wa56o2/ElJMYqjCjGkXri7it5FbebW5usLw/nPmCMs5DeZ7eziSYZhSmPRn0txqeW4LnAmQQU7FgqLpsEFKM4A==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-boolean-object.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-callable",
-      "version": "1.2.7",
-      "path": "node_modules/is-callable",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-callable/-/is-callable-1.2.7.tgz",
-      "integrity": "sha512-1BC0BVFhS/p0qtw6enp8e+8OD0UrK0oFLztSjNzhcKA3WDuJxxAPXzPuPtKkjEY9UUoEWlX/8fgKeu2S8i9JTA==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-callable.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-data-view",
-      "version": "1.0.2",
-      "path": "node_modules/is-data-view",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-data-view/-/is-data-view-1.0.2.tgz",
-      "integrity": "sha512-RKtWF8pGmS87i2D6gqQu/l7EYRlVdfzemCJN/P3UOs//x1QE7mfhvzHIApBTRf7axvT6DMGwSwBXYCT0nfB9xw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-data-view.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "166ffde0aa2773f509ba6edb3d0716602e076eb1cb1b21ae50b8262641af13b3"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-date-object",
-      "version": "1.1.0",
-      "path": "node_modules/is-date-object",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-date-object/-/is-date-object-1.1.0.tgz",
-      "integrity": "sha512-PwwhEakHVKTdRNVOw+/Gyh0+MzlCl4R6qKvkhuvLtPMggI1WAHt9sOwZxQLSGpUaDnrdyDsomoRgNnCfKNSXXg==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-date-object.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "is-decimal",
       "version": "2.0.1",
       "path": "node_modules/is-decimal",
@@ -7614,52 +7483,6 @@
         {
           "file": "license",
           "sha256": "ca4662cb5d1b738fbe5350c0d5485ba11773b4b7208974082ae6e129a52d631d"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-document.all",
-      "version": "1.0.0",
-      "path": "node_modules/is-document.all",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-document.all/-/is-document.all-1.0.0.tgz",
-      "integrity": "sha512-+XSoyS05OdBbhFuELhgTCpFNHkpBOJqtsZfUFFpe5QTw+9Sjbh8zitxhQkYAo6wV7e1Vb8cAPvpCk9jGam/82g==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-document.all.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "492328129d2df31681bd85ebc673ebadb6017bcbc7a494e2eaf475eefc0e6d24"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-finalizationregistry",
-      "version": "1.1.1",
-      "path": "node_modules/is-finalizationregistry",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-finalizationregistry/-/is-finalizationregistry-1.1.1.tgz",
-      "integrity": "sha512-1pC6N8qWJbWoPtEjgcL2xyhQOP491EQjeUo3qTKcmV8YSDDJrOepfG8pcC7h/QgnQHYSv0mJ3Z/ZWxmatVrysg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-finalizationregistry.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -7686,29 +7509,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "is-generator-function",
-      "version": "1.1.2",
-      "path": "node_modules/is-generator-function",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-generator-function/-/is-generator-function-1.1.2.tgz",
-      "integrity": "sha512-upqt1SkGkODW9tsGNG5mtXTXtECizwtS2kA161M+gJPc1xdb/Ax629af6YrTwcOeQHbewrPNlE5Dx7kzvXTizA==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-generator-function.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "is-hexadecimal",
       "version": "2.0.1",
       "path": "node_modules/is-hexadecimal",
@@ -7723,52 +7523,6 @@
         {
           "file": "license",
           "sha256": "ca4662cb5d1b738fbe5350c0d5485ba11773b4b7208974082ae6e129a52d631d"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-map",
-      "version": "2.0.3",
-      "path": "node_modules/is-map",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-map/-/is-map-2.0.3.tgz",
-      "integrity": "sha512-1Qed0/Hr2m+YqxnM09CjA2d/i6YZNfF6R2oRAOj36eUdS6qIV/huPJNSEpKbupewFs+ZsJlxsjjPbc0/afW6Lw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-map.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5a26e47b9d7020848f061bcad66f8e73cab95f529dab5c02588b21e57c4f876c"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-negative-zero",
-      "version": "2.0.3",
-      "path": "node_modules/is-negative-zero",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-negative-zero/-/is-negative-zero-2.0.3.tgz",
-      "integrity": "sha512-5KoIu2Ngpyek75jXodFvnafB6DJgr3u8uuK0LEZJjrU19DrMD3EVERaR8sjz8CCGgpZvxPl9SuE1GMVPFHx1mw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-negative-zero.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -7795,29 +7549,6 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "is-number-object",
-      "version": "1.1.1",
-      "path": "node_modules/is-number-object",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-number-object/-/is-number-object-1.1.1.tgz",
-      "integrity": "sha512-lZhclumE1G6VYD8VHe35wFaIif+CTy5SJIi5+3y4psDgWu4wPDoBhF8NxUOinEc7pHgiTsT6MaBb92rKhhD+Xw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-number-object.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "is-plain-obj",
       "version": "4.1.0",
       "path": "node_modules/is-plain-obj",
@@ -7838,207 +7569,23 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "is-regex",
-      "version": "1.2.1",
-      "path": "node_modules/is-regex",
+      "name": "is-promise",
+      "version": "4.0.0",
+      "path": "node_modules/is-promise",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/is-regex/-/is-regex-1.2.1.tgz",
-      "integrity": "sha512-MjYsKHO5O7mCsmRGxWcLWheFqN9DJ/2TmngvjKXihe6efViPqc274+Fx/4fYj/r03+ESvBdTXK0V6tA3rgez1g==",
+      "source": "https://registry.npmjs.org/is-promise/-/is-promise-4.0.0.tgz",
+      "integrity": "sha512-hvpoI6korhJMnej285dSg6nu1+e6uxs7zG3BYAm5byqDsgJNWwxzM6z6iZiAgQR4TJ30JmBTOwqZUw3WlyH3AQ==",
       "upstream": {
         "type": "git",
-        "url": "git://github.com/inspect-js/is-regex.git"
+        "url": "https://github.com/then/is-promise.git"
       },
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "dc0fe5a22d9336f345ee984f9bf56f11f22877a3aa5fd16a1db9a8ca0e23a5d1"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-set",
-      "version": "2.0.3",
-      "path": "node_modules/is-set",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-set/-/is-set-2.0.3.tgz",
-      "integrity": "sha512-iPAjerrse27/ygGLxw+EBR9agv9Y6uLeYVJMu+QNCoouJ1/1ri0mGrcWpfCqFZuzzx3WjtwxG098X+n4OuRkPg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-set.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5a26e47b9d7020848f061bcad66f8e73cab95f529dab5c02588b21e57c4f876c"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-shared-array-buffer",
-      "version": "1.0.4",
-      "path": "node_modules/is-shared-array-buffer",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-shared-array-buffer/-/is-shared-array-buffer-1.0.4.tgz",
-      "integrity": "sha512-ISWac8drv4ZGfwKl5slpHG9OwPNty4jOWPRIhBpxOoD+hqITiwuipOQ2bNthAzwA3B4fIjO4Nln74N0S9byq8A==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-shared-array-buffer.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "e2560e002e13281578c75c850061d9255c33d16d732939e8c2db64c2506642fa"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-string",
-      "version": "1.1.1",
-      "path": "node_modules/is-string",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-string/-/is-string-1.1.1.tgz",
-      "integrity": "sha512-BtEeSsoaQjlSPBemMQIrY1MY0uM6vnS1g5fmufYOtnxLGUZM2178PKbhsk7Ffv58IX+ZtcvoGwccYsh0PglkAA==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-string.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-symbol",
-      "version": "1.1.1",
-      "path": "node_modules/is-symbol",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-symbol/-/is-symbol-1.1.1.tgz",
-      "integrity": "sha512-9gGx6GTtCQM73BgmHQXfDmLtfjjTUDSyoxTCbp5WtoixAhfgsDirWIcVQ/IHpvI5Vgd5i/J5F7B9cN/WlVbC/w==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-symbol.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-typed-array",
-      "version": "1.1.15",
-      "path": "node_modules/is-typed-array",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-typed-array/-/is-typed-array-1.1.15.tgz",
-      "integrity": "sha512-p3EcsicXjit7SaskXHs1hA91QxgTw46Fv6EFKKGS5DRFLD8yKnohjF3hxoju94b/OcMZoQukzpPpBE9uLVKzgQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/is-typed-array.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-weakmap",
-      "version": "2.0.2",
-      "path": "node_modules/is-weakmap",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-weakmap/-/is-weakmap-2.0.2.tgz",
-      "integrity": "sha512-K5pXYOm9wqY1RgjpL3YTkF39tni1XajUIkawTLUo9EZEVUFga5gSQJF8nNS7ZwJQ02y+1YCNYcMh+HIf1ZqE+w==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-weakmap.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5a26e47b9d7020848f061bcad66f8e73cab95f529dab5c02588b21e57c4f876c"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-weakref",
-      "version": "1.1.1",
-      "path": "node_modules/is-weakref",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-weakref/-/is-weakref-1.1.1.tgz",
-      "integrity": "sha512-6i9mGWSlqzNMEqpCp93KwRS1uUOodk2OJ6b+sq7ZPDSy2WuI5NFIxp/254TytR8ftefexkWn5xNiHUNpPOfSew==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-weakref.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "is-weakset",
-      "version": "2.0.4",
-      "path": "node_modules/is-weakset",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/is-weakset/-/is-weakset-2.0.4.tgz",
-      "integrity": "sha512-mfcwb6IzQyOKTs84CQMrOwW4gQcaTOAWJ0zzJCl2WSPDrWk/OzDaImWFH3djXhb24g4eudZfLRozAvPGw4d9hQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/is-weakset.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5a26e47b9d7020848f061bcad66f8e73cab95f529dab5c02588b21e57c4f876c"
+          "sha256": "44191656d296391e0ec97e32f5385f0d02b6f2992694082d22ea04ba0f66f9e4"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -8144,6 +7691,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "jose",
+      "version": "6.2.18",
+      "path": "node_modules/jose",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/jose/-/jose-6.2.18.tgz",
+      "integrity": "sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg==",
+      "upstream": "panva/jose",
+      "licenseFiles": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "8078b0829d6c3e9ecde2f003e1966e4cad3efc6e7a640efbab0313cc166b1af1"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "js-tiktoken",
       "version": "1.0.21",
       "path": "node_modules/js-tiktoken",
@@ -8229,7 +7796,7 @@
       "version": "1.0.0",
       "path": "node_modules/json-schema-traverse",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/json-schema-traverse/-/json-schema-traverse-1.0.0.tgz",
@@ -8242,6 +7809,29 @@
         {
           "file": "LICENSE",
           "sha256": "7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "json-schema-typed",
+      "version": "8.0.2",
+      "path": "node_modules/json-schema-typed",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "BSD-2-Clause",
+      "source": "https://registry.npmjs.org/json-schema-typed/-/json-schema-typed-8.0.2.tgz",
+      "integrity": "sha512-fQhoXdcvc3V28x7C7BMs4P5+kNlgUURe2jmUT1T//oBRMDrqy1QPelJimwZGo7Hg9VPV3EQV5Bnq4hbFy2vetA==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/RemyRylan/json-schema-typed.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "bbe87b573c12bda5baf18742117330efa177e0886b3b0a278dacf8f236e1e129"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -8320,7 +7910,7 @@
       "name": "jszip",
       "version": "3.10.2",
       "path": "node_modules/jszip",
-      "direct": false,
+      "direct": true,
       "scope": "runtime",
       "optional": false,
       "license": "(MIT OR GPL-3.0-or-later)",
@@ -8456,26 +8046,6 @@
         {
           "file": "license.md",
           "sha256": "5c81b0caa98593408b03125efa25efe622341ed87ae55561968828cd887d64a4"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "listenercount",
-      "version": "1.0.1",
-      "path": "node_modules/listenercount",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "ISC",
-      "source": "https://registry.npmjs.org/listenercount/-/listenercount-1.0.1.tgz",
-      "integrity": "sha512-3mk/Zag0+IJxeDrxSgaDPy4zZ3w05PRZeJNnlWhzFz5OkX49J4krc+A8X2d2M69vGMBEX0uyl8M+W+8gH+kBqQ==",
-      "upstream": "git@github.com:jden/node-listenercount.git",
-      "licenseFiles": [
-        {
-          "file": "LICENSE.md",
-          "sha256": "a0071c9694f9d2813c586364281e42132539bebe451e31c19bb03f180db1ef04"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -9095,6 +8665,46 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "media-typer",
+      "version": "1.1.1",
+      "path": "node_modules/media-typer",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/media-typer/-/media-typer-1.1.1.tgz",
+      "integrity": "sha512-yz3xRaG20c6/BOzvYoDaGtPmGscs7YivItZEEqe6GbwNfHuxu9YNmvnEkMzKldAGY4/80pRcQRZSEnhquk9XuQ==",
+      "upstream": "jshttp/media-typer",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "bd47ce7b88c7759630d1e2b9fcfa170a0f1fde522be09e13fb1581a79d090400"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "merge-descriptors",
+      "version": "2.0.0",
+      "path": "node_modules/merge-descriptors",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/merge-descriptors/-/merge-descriptors-2.0.0.tgz",
+      "integrity": "sha512-Snk314V5ayFLhp3fkUREub6WtjBfPdCPY1Ln8/8munuLuiYhsABgBVWsozAG+MWMbVEvcdcpbi9R7ww22l9Q3g==",
+      "upstream": "sindresorhus/merge-descriptors",
+      "licenseFiles": [
+        {
+          "file": "license",
+          "sha256": "70b126abc64d7ea06e1243349073935caa16fa47a41a571773ccf0b350b1d574"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "micromark",
       "version": "4.0.3",
       "path": "node_modules/micromark",
@@ -9619,17 +9229,17 @@
     },
     {
       "name": "minimatch",
-      "version": "10.2.6",
+      "version": "11.0.12",
       "path": "node_modules/minimatch",
       "direct": false,
       "scope": "development",
       "optional": false,
       "license": "BlueOak-1.0.0",
-      "source": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz",
-      "integrity": "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==",
+      "source": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.12.tgz",
+      "integrity": "sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==",
       "upstream": {
         "type": "git",
-        "url": "git@github.com:isaacs/minimatch"
+        "url": "git+ssh://git@github.com/isaacs/minimatch.git"
       },
       "licenseFiles": [
         {
@@ -9645,7 +9255,7 @@
       "version": "1.2.8",
       "path": "node_modules/minimist",
       "direct": false,
-      "scope": "runtime",
+      "scope": "development",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz",
@@ -9711,7 +9321,7 @@
       "version": "0.5.6",
       "path": "node_modules/mkdirp",
       "direct": false,
-      "scope": "runtime",
+      "scope": "development",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/mkdirp/-/mkdirp-0.5.6.tgz",
@@ -9793,15 +9403,55 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "negotiator",
+      "version": "1.1.0",
+      "path": "node_modules/negotiator",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/negotiator/-/negotiator-1.1.0.tgz",
+      "integrity": "sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg==",
+      "upstream": "jshttp/negotiator",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "553d4d20029a24e315b428a1a54a9e109eaa340f2e958a4f50a92362c2c4070b"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "content-type",
+      "version": "2.1.0",
+      "path": "node_modules/negotiator/node_modules/content-type",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+      "integrity": "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==",
+      "upstream": "jshttp/content-type",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "next",
-      "version": "16.4.3",
+      "version": "16.4.6",
       "path": "node_modules/next",
       "direct": true,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/next/-/next-16.4.3.tgz",
-      "integrity": "sha512-OqxKTGi9u80FydydsMNYNjnuje9Au+kvHlt2GZ//ftdpDHm1dxKqAaENoOOTX5wKzn+9vaKUNIfZeyZUuLhCnA==",
+      "source": "https://registry.npmjs.org/next/-/next-16.4.6.tgz",
+      "integrity": "sha512-QZJiYhaZLJMo2KpkQGQIwvmd79WVsAWeYIU554a8d7zArS3si/IRy3lBNV/rtYhE70oLwdLYhPAXLPx8HwcwtA==",
       "upstream": "vercel/next.js",
       "licenseFiles": [
         {
@@ -9917,6 +9567,29 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "tar",
+      "version": "7.5.24",
+      "path": "node_modules/node-gyp/node_modules/tar",
+      "direct": false,
+      "scope": "development",
+      "optional": false,
+      "license": "BlueOak-1.0.0",
+      "source": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
+      "integrity": "sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/isaacs/node-tar.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "undici",
       "version": "6.29.1",
       "path": "node_modules/node-gyp/node_modules/undici",
@@ -9963,11 +9636,34 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "yallist",
+      "version": "5.0.0",
+      "path": "node_modules/node-gyp/node_modules/yallist",
+      "direct": false,
+      "scope": "development",
+      "optional": false,
+      "license": "BlueOak-1.0.0",
+      "source": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
+      "integrity": "sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/isaacs/yallist.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "node-int64",
       "version": "0.4.0",
       "path": "node_modules/node-int64",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/node-int64/-/node-int64-0.4.0.tgz",
@@ -10049,6 +9745,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "object-assign",
+      "version": "4.1.1",
+      "path": "node_modules/object-assign",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz",
+      "integrity": "sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==",
+      "upstream": "sindresorhus/object-assign",
+      "licenseFiles": [
+        {
+          "file": "license",
+          "sha256": "6fb9754611c20f6649f68805e8c990e83261f29316e29de9e6cedae607b8634c"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "object-inspect",
       "version": "1.13.4",
       "path": "node_modules/object-inspect",
@@ -10076,8 +9792,8 @@
       "version": "1.1.1",
       "path": "node_modules/object-keys",
       "direct": false,
-      "scope": "runtime",
-      "optional": false,
+      "scope": "development",
+      "optional": true,
       "license": "MIT",
       "source": "https://registry.npmjs.org/object-keys/-/object-keys-1.1.1.tgz",
       "integrity": "sha512-NuAESUOUMrlIXOfHKzD6bpPu3tYt3xvjNdRIQ+FeT0lNb4K8WR70CaDxhuNguS2XG+GjkyMwOzsN5ZktImfhLA==",
@@ -10089,29 +9805,6 @@
         {
           "file": "LICENSE",
           "sha256": "5640e5cbe2e9f57f6ccfdd8dbfbeadb875495bdbcb69d2666ce3177ccd0942e4"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "object.assign",
-      "version": "4.1.7",
-      "path": "node_modules/object.assign",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/object.assign/-/object.assign-4.1.7.tgz",
-      "integrity": "sha512-nK28WOo+QIjBkDduTINE4JkF/UJJKyf2EJxvJKfblDpyg0Q+pkOHNTL0Qwy6NP6FhE/EnzV73BxxqcJaXY9anw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/ljharb/object.assign.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "a596744eec6b05682ed972bf93937668bbc8da2caed93fbf6510389de019b5c0"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -10135,6 +9828,26 @@
         {
           "file": "LICENSE",
           "sha256": "6687182ea5e41cd2b2efb85000a1ad694916330d4df883ef25a5075f3c197daa"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "on-finished",
+      "version": "2.4.2",
+      "path": "node_modules/on-finished",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/on-finished/-/on-finished-2.4.2.tgz",
+      "integrity": "sha512-ATWUv387i+nLD49EiDoOft5scf32Vsdz3ktrQJG9bi7jRFmaXTssvyvj1EmeKVVgvesbqUtvQQvaS2TpTukAZQ==",
+      "upstream": "jshttp/on-finished",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "8089bcc08845ec143e5761f4a101a65b8c792a0dedbfeeb90a15560c0b77f768"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -10181,29 +9894,6 @@
         {
           "file": "LICENSE",
           "sha256": "6663bbd049205d38a496ccacb412a151980b444627d38de218b3b809aef330f1"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "own-keys",
-      "version": "1.0.2",
-      "path": "node_modules/own-keys",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/own-keys/-/own-keys-1.0.2.tgz",
-      "integrity": "sha512-19YVAg7T+WTrxggPukVq7DjTv6+PJ867TmhCvBsYwmbFCsZd344rq2Ld1p0wo8f8Qrrhgp82c6FJRqdXWtSEhg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/own-keys.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -10417,6 +10107,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "parseurl",
+      "version": "1.3.3",
+      "path": "node_modules/parseurl",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/parseurl/-/parseurl-1.3.3.tgz",
+      "integrity": "sha512-CiyeOxFT/JZyN5m0z9PfXw4SCBJ6Sygz1Dpl0wqjlhDEGGBP1GnsUVEL0p63hoG1fcj3fHynXi9NYO4nWOL+qQ==",
+      "upstream": "pillarjs/parseurl",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "11d017c3b9f1ee3f44caf7203035f0461d5b57e0db8ce1bc03a9af34fa7d3f6b"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "path-is-absolute",
       "version": "1.0.1",
       "path": "node_modules/path-is-absolute",
@@ -10441,7 +10151,7 @@
       "version": "3.1.1",
       "path": "node_modules/path-key",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz",
@@ -10451,6 +10161,29 @@
         {
           "file": "license",
           "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "path-to-regexp",
+      "version": "8.4.2",
+      "path": "node_modules/path-to-regexp",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/path-to-regexp/-/path-to-regexp-8.4.2.tgz",
+      "integrity": "sha512-qRcuIdP69NPm4qbACK+aDogI5CBDMi1jKe0ry5rSQJz8JVLsC7jV8XpiJjGRLLol3N+R5ihGYcrPLTno6pAdBA==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/pillarjs/path-to-regexp.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "4eeb3271453a891df609e5a9f4ee79a68307f730c13417a3bfeffa604ac8cf25"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -10537,6 +10270,29 @@
         {
           "file": "LICENSE",
           "sha256": "d0cd141b0c322fded5dfad1d4645bb2fedfc05b7321fe1009469638190d59ef9"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "pkce-challenge",
+      "version": "5.0.2",
+      "path": "node_modules/pkce-challenge",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/pkce-challenge/-/pkce-challenge-5.0.2.tgz",
+      "integrity": "sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==",
+      "upstream": {
+        "type": "git",
+        "url": "git+https://github.com/crouchcd/pkce-challenge.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "feb87a2e0c305de3464cc44077da5393c52d8ca6362d37427157d04ec6f4510d"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -10660,29 +10416,6 @@
         {
           "file": "LICENSE",
           "sha256": "e368bc4263b466cf98c225af15e300549e00da8859416a4536109e9654d434a8"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "possible-typed-array-names",
-      "version": "1.1.0",
-      "path": "node_modules/possible-typed-array-names",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/possible-typed-array-names/-/possible-typed-array-names-1.1.0.tgz",
-      "integrity": "sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/possible-typed-array-names.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -10910,6 +10643,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "proxy-addr",
+      "version": "2.0.8",
+      "path": "node_modules/proxy-addr",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/proxy-addr/-/proxy-addr-2.0.8.tgz",
+      "integrity": "sha512-5nnx0yGyVUcY6t9RnWcARWtwT9F1D8O9rt08htPvnd49W1IgZtmLkhu9WfMzQj1cFxjHIO6connUNVW5k7AVyQ==",
+      "upstream": "jshttp/proxy-addr",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "a7996721249a136fbcfc1c201bcb5f414f38a701d4a24f28abe65e16cfcce813"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "pump",
       "version": "3.0.4",
       "path": "node_modules/pump",
@@ -10976,6 +10729,29 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "qs",
+      "version": "6.17.1",
+      "path": "node_modules/qs",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "BSD-3-Clause",
+      "source": "https://registry.npmjs.org/qs/-/qs-6.17.1.tgz",
+      "integrity": "sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/ljharb/qs.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE.md",
+          "sha256": "e7dc37bf662d7f786efcb46c545615e70c1daf458a38385521c63cf6607cdfe1"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "quick-lru",
       "version": "5.1.1",
       "path": "node_modules/quick-lru",
@@ -10990,6 +10766,46 @@
         {
           "file": "license",
           "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "range-parser",
+      "version": "1.3.0",
+      "path": "node_modules/range-parser",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/range-parser/-/range-parser-1.3.0.tgz",
+      "integrity": "sha512-hek2mFQpPuI4E1BBKrSto+BU3e3x4xuarsbiwr3+lf7p44juvFMV0XFWQAP3xUyqXA4RrXLIoaSUGbSt056ZMw==",
+      "upstream": "jshttp/range-parser",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "f655e6291356ec0de7a8f0e69f294961a2cea86678ec94588be1e6a492e278ab"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "raw-body",
+      "version": "3.0.2",
+      "path": "node_modules/raw-body",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/raw-body/-/raw-body-3.0.2.tgz",
+      "integrity": "sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==",
+      "upstream": "stream-utils/raw-body",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "37876d7de8bdf5e5b9b58a697ebc34044624e493e6f49eff5c938e5226dcac6b"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -11197,56 +11013,10 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "reflect.getprototypeof",
-      "version": "1.0.10",
-      "path": "node_modules/reflect.getprototypeof",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/reflect.getprototypeof/-/reflect.getprototypeof-1.0.10.tgz",
-      "integrity": "sha512-00o4I+DVrefhv+nX0ulyi3biSHCPDe+yLv5o/p6d/UVlirijB8E16FtfwSAi4g3tcqrQ4lRAqQSoFEZJehYEcw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/es-shims/Reflect.getPrototypeOf.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "d6151cc698dc6a772e5b448069270a095488f3962aef0b11e78974e1e1587082"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "regexp.prototype.flags",
-      "version": "1.5.4",
-      "path": "node_modules/regexp.prototype.flags",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/regexp.prototype.flags/-/regexp.prototype.flags-1.5.4.tgz",
-      "integrity": "sha512-dYqgNSZbDwkaJ2ceRd9ojCGjBq+mOm9LmtXnAnEGyHhN/5R7iDW2TRw3h+o/jCFxus3P2LfWIIiwowAjANm7IA==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/es-shims/RegExp.prototype.flags.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "9616325393b574ca774a0409b95b05cb0f640393513f72da00c5e3191de4a1ea"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
       "name": "remark-parse",
       "version": "11.0.0",
       "path": "node_modules/remark-parse",
-      "direct": false,
+      "direct": true,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
@@ -11310,7 +11080,7 @@
       "version": "2.0.2",
       "path": "node_modules/require-from-string",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/require-from-string/-/require-from-string-2.0.2.tgz",
@@ -11329,7 +11099,7 @@
       "name": "resedit",
       "version": "1.7.2",
       "path": "node_modules/resedit",
-      "direct": false,
+      "direct": true,
       "scope": "development",
       "optional": false,
       "license": "MIT",
@@ -11422,7 +11192,7 @@
       "version": "2.6.3",
       "path": "node_modules/rimraf",
       "direct": false,
-      "scope": "runtime",
+      "scope": "development",
       "optional": false,
       "license": "ISC",
       "source": "https://registry.npmjs.org/rimraf/-/rimraf-2.6.3.tgz",
@@ -11484,46 +11254,20 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "safe-array-concat",
-      "version": "1.1.4",
-      "path": "node_modules/safe-array-concat",
+      "name": "router",
+      "version": "2.3.0",
+      "path": "node_modules/router",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/safe-array-concat/-/safe-array-concat-1.1.4.tgz",
-      "integrity": "sha512-wtZlHyOje6OZTGqAoaDKxFkgRtkF9CnHAVnCHKfuj200wAgL+bSJhdsCD2l0Qx/2ekEXjPWcyKkfGb5CPboslg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/safe-array-concat.git"
-      },
+      "source": "https://registry.npmjs.org/router/-/router-2.3.0.tgz",
+      "integrity": "sha512-bpowRfGjEPe8t9R6fJIzhwmyCGAXwKvxBUsgJm+bJukwdcWmUXbMo7p22w7aYmQBPQTUMNqMV39YX0kMou3z8w==",
+      "upstream": "pillarjs/router",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "b41d08bc3624d8c436fc80237d73ebb361985a67f4504bbcd703e5ca2b27254c"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "isarray",
-      "version": "2.0.5",
-      "path": "node_modules/safe-array-concat/node_modules/isarray",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/isarray/-/isarray-2.0.5.tgz",
-      "integrity": "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/juliangruber/isarray.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
+          "sha256": "d0bca4e517157b7a6120c085f5fe43a35b90c095e3bbeb9e67f220c608506a16"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -11553,69 +11297,23 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "safe-push-apply",
-      "version": "1.0.0",
-      "path": "node_modules/safe-push-apply",
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "path": "node_modules/safer-buffer",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/safe-push-apply/-/safe-push-apply-1.0.0.tgz",
-      "integrity": "sha512-iKE9w/Z7xCzUMIZqdBsp6pEQvwuEebH4vdpjcDWnyzaI6yl6O9FHvVpmGelvEHNsoY6wGblkxR6Zty/h00WiSA==",
+      "source": "https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz",
+      "integrity": "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==",
       "upstream": {
         "type": "git",
-        "url": "git+https://github.com/ljharb/safe-push-apply.git"
+        "url": "git+https://github.com/ChALkeR/safer-buffer.git"
       },
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "isarray",
-      "version": "2.0.5",
-      "path": "node_modules/safe-push-apply/node_modules/isarray",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/isarray/-/isarray-2.0.5.tgz",
-      "integrity": "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/juliangruber/isarray.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "safe-regex-test",
-      "version": "1.1.0",
-      "path": "node_modules/safe-regex-test",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/safe-regex-test/-/safe-regex-test-1.1.0.tgz",
-      "integrity": "sha512-x/+Cz4YrimQxQccJf5mKEbIa1NzeCRNI5Ecl/ekmlYaampdNLPalVyIcCZNNH3MvmqBugV5TMYZXv0ljslUlaw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/safe-regex-test.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "d90bf0a089da4cf43d644ed240a0b3825dcdb705e64e38371d56995a4cc9e4c5"
+          "sha256": "4bc935e71be198c67ddf3c2b5fddb195f6edc182bfc155a96a6db61b44b494b9"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -11753,6 +11451,66 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "send",
+      "version": "1.2.1",
+      "path": "node_modules/send",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/send/-/send-1.2.1.tgz",
+      "integrity": "sha512-1gnZf7DFcoIcajTjTwjwuDjzuz4PPcY2StKPlsGAQ1+YH20IRVrBaXSWmdjowTJ6u8Rc01PoYOGHXfP1mYcZNQ==",
+      "upstream": "pillarjs/send",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "25a328069fe771f8ed5b6f983ed4b0e6c84b3312ac0f69b28c3d52dc277962c9"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "mime-db",
+      "version": "1.54.0",
+      "path": "node_modules/send/node_modules/mime-db",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+      "integrity": "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==",
+      "upstream": "jshttp/mime-db",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "mime-types",
+      "version": "3.0.2",
+      "path": "node_modules/send/node_modules/mime-types",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/mime-types/-/mime-types-3.0.2.tgz",
+      "integrity": "sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==",
+      "upstream": "jshttp/mime-types",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "serialize-error",
       "version": "7.0.1",
       "path": "node_modules/serialize-error",
@@ -11773,6 +11531,26 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "serve-static",
+      "version": "2.2.1",
+      "path": "node_modules/serve-static",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/serve-static/-/serve-static-2.2.1.tgz",
+      "integrity": "sha512-xRXBn0pPqQTVQiC8wyQrKs2MOlX24zQ0POGaj0kultvoOCstBQM5yvOhAVSUwOMjQtTvsPWoNCHfPGwaaQJhTw==",
+      "upstream": "expressjs/serve-static",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "63b9a188d7d43e64b0558b7115255045b9fe20a5fc3ff483421cb899e7f52bcb"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "server-only",
       "version": "0.0.1",
       "path": "node_modules/server-only",
@@ -11785,75 +11563,6 @@
       "upstream": null,
       "licenseFiles": [],
       "evidence": "METADATA ONLY — TEXT NOT VERIFIED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "set-function-length",
-      "version": "1.2.2",
-      "path": "node_modules/set-function-length",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/set-function-length/-/set-function-length-1.2.2.tgz",
-      "integrity": "sha512-pgRc4hJ4/sNjWCSS9AmnS40x3bNMDTknHgL5UaMBTMyJnU90EgWh1Rz+MC9eFu4BuN/UwZjKQuY/1v3rM7HMfg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/set-function-length.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "bf9b0d665be2a689851eea667ca9f42066ea1d903b38349c51e6a44b2577680a"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "set-function-name",
-      "version": "2.0.2",
-      "path": "node_modules/set-function-name",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/set-function-name/-/set-function-name-2.0.2.tgz",
-      "integrity": "sha512-7PGFlmtwsEADb0WYyvCMa1t+yke6daIG4Wirafur5kcf+MhUnPms1UeR0CKQdTZD81yESwMHbtn+TR+dMviakQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/set-function-name.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "bf9b0d665be2a689851eea667ca9f42066ea1d903b38349c51e6a44b2577680a"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "set-proto",
-      "version": "1.0.0",
-      "path": "node_modules/set-proto",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/set-proto/-/set-proto-1.0.0.tgz",
-      "integrity": "sha512-RJRdvCo6IAnPdsvP/7m6bsQqNnn1FCBX5ZNtFL98MmFF/4xAIJTIg1YbHW5DC2W5SKZanrC6i4HsJqlajw/dZw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/set-proto.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5e325595b4ea8cfec3802f545b1def5d7b73e4a5b8e9ba63e32a320f67732292"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
@@ -11877,12 +11586,35 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "setprototypeof",
+      "version": "1.2.0",
+      "path": "node_modules/setprototypeof",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/setprototypeof/-/setprototypeof-1.2.0.tgz",
+      "integrity": "sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/wesleytodd/setprototypeof.git"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "76d6d1ea0c268da37dd3c961b4fcfb23dee8417fff9e8786d4d44c585b781b69"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "sharp",
       "version": "0.35.5",
       "path": "node_modules/sharp",
-      "direct": false,
+      "direct": true,
       "scope": "runtime",
-      "optional": true,
+      "optional": false,
       "license": "Apache-2.0",
       "source": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz",
       "integrity": "sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==",
@@ -11904,7 +11636,7 @@
       "version": "2.0.0",
       "path": "node_modules/shebang-command",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz",
@@ -11924,7 +11656,7 @@
       "version": "3.0.0",
       "path": "node_modules/shebang-regex",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz",
@@ -12210,23 +11942,20 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "stop-iteration-iterator",
-      "version": "1.1.0",
-      "path": "node_modules/stop-iteration-iterator",
+      "name": "statuses",
+      "version": "2.0.2",
+      "path": "node_modules/statuses",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/stop-iteration-iterator/-/stop-iteration-iterator-1.1.0.tgz",
-      "integrity": "sha512-eLoXW/DHyl62zxY4SCaIgnRhuMr6ri4juEYARS8E6sCEqzKpOiE521Ucofdx+KnDZl5xmvGYaaKCk5FEOxJCoQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/stop-iteration-iterator.git"
-      },
+      "source": "https://registry.npmjs.org/statuses/-/statuses-2.0.2.tgz",
+      "integrity": "sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==",
+      "upstream": "jshttp/statuses",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "b41d08bc3624d8c436fc80237d73ebb361985a67f4504bbcd703e5ca2b27254c"
+          "sha256": "512cfa4d5e7a7569c7ae4dd95241cb6ae2aaf648ef9ebd080c01bd24868d26e9"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -12270,75 +11999,6 @@
         {
           "file": "license",
           "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "string.prototype.trim",
-      "version": "1.2.11",
-      "path": "node_modules/string.prototype.trim",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/string.prototype.trim/-/string.prototype.trim-1.2.11.tgz",
-      "integrity": "sha512-PwvK7BU+CMTJGYQCTZb5RWXIML92lftJLhQz1tBzgKiqGxJaMlBAa48POXaNAC2s4y8jr3EFqrkF9+44neS46w==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/es-shims/String.prototype.trim.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c16d06f1808d8d8c6ec0f6b6fb7e951126c46730fbb67320863a81f8aa8ca033"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "string.prototype.trimend",
-      "version": "1.0.10",
-      "path": "node_modules/string.prototype.trimend",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/string.prototype.trimend/-/string.prototype.trimend-1.0.10.tgz",
-      "integrity": "sha512-2+3aDAOmPTmuFwjDnmJG2ctEkQKVki7vOSqaxkv42Mowj1V6PnvuwFCRrR5lChUux1TBskPjfkeTOhqczDMxTw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/es-shims/String.prototype.trimEnd.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "a5e49293b629194f16e08c965807b34a4a8f45aa2735658a3b0e3c1478a34b30"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "string.prototype.trimstart",
-      "version": "1.0.8",
-      "path": "node_modules/string.prototype.trimstart",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/string.prototype.trimstart/-/string.prototype.trimstart-1.0.8.tgz",
-      "integrity": "sha512-UXSH262CSZY1tfu3G3Secr6uGLCFVPMhIqHjlgCUtCCcgihYc/xKs9djMTMUOb2j1mVSeU8EU6NWc/iQKU6Gfg==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/es-shims/String.prototype.trimStart.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "a5e49293b629194f16e08c965807b34a4a8f45aa2735658a3b0e3c1478a34b30"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -12495,17 +12155,17 @@
     },
     {
       "name": "tar",
-      "version": "7.5.22",
+      "version": "8.0.5",
       "path": "node_modules/tar",
       "direct": true,
       "scope": "development",
       "optional": false,
       "license": "BlueOak-1.0.0",
-      "source": "https://registry.npmjs.org/tar/-/tar-7.5.22.tgz",
-      "integrity": "sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==",
+      "source": "https://registry.npmjs.org/tar/-/tar-8.0.5.tgz",
+      "integrity": "sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==",
       "upstream": {
         "type": "git",
-        "url": "https://github.com/isaacs/node-tar.git"
+        "url": "git+https://github.com/isaacs/node-tar.git"
       },
       "licenseFiles": [
         {
@@ -12557,29 +12217,6 @@
         {
           "file": "LICENSE",
           "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "yallist",
-      "version": "5.0.0",
-      "path": "node_modules/tar/node_modules/yallist",
-      "direct": false,
-      "scope": "development",
-      "optional": false,
-      "license": "BlueOak-1.0.0",
-      "source": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
-      "integrity": "sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/isaacs/yallist.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE.md",
-          "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -12751,23 +12388,20 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "traverse",
-      "version": "0.3.10",
-      "path": "node_modules/traverse",
+      "name": "toidentifier",
+      "version": "1.0.1",
+      "path": "node_modules/toidentifier",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/traverse/-/traverse-0.3.10.tgz",
-      "integrity": "sha512-pd6fq5qmiFuPA3TpdqBCqJXlOrSdCSt0l9IZDg83Vbf4x3m/X18prEwMMVM5LXp9vGL9NxjeiDGBrTasqyngXQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/ljharb/js-traverse.git"
-      },
+      "source": "https://registry.npmjs.org/toidentifier/-/toidentifier-1.0.1.tgz",
+      "integrity": "sha512-o5sSPKEkg/DIQNmH43V0/uerLrpzVedkUh8tGNvaeXpfpuwjKenlSox/2O/BTlZUtEe+JG7s5YhEz608PlAHRA==",
+      "upstream": "component/toidentifier",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "50810ca34b3c662b51f54cdf2ba6bfa346f5528cc2af4001716092a55c397c28"
+          "sha256": "a832d679750e49ab433626ab196350b89964b60eb0d3edd3341887c7d5f4c128"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -12895,115 +12529,80 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "typed-array-buffer",
-      "version": "1.0.3",
-      "path": "node_modules/typed-array-buffer",
+      "name": "type-is",
+      "version": "2.1.0",
+      "path": "node_modules/type-is",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/typed-array-buffer/-/typed-array-buffer-1.0.3.tgz",
-      "integrity": "sha512-nAYYwfY3qnzX30IkA6AQZjVbtK6duGontcQm1WSG1MD94YLqK0515GNApXkoxKOWMusVssAHWLh9SeaoefYFGw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/typed-array-buffer.git"
-      },
+      "source": "https://registry.npmjs.org/type-is/-/type-is-2.1.0.tgz",
+      "integrity": "sha512-faYHw0anBbc/kWF3zFTEnxSFOAGUX9GFbOBthvDdLsIlEoWOFOtS0zgCiQYwIskL9iGXZL3kAXD8OoZ4GmMATA==",
+      "upstream": "jshttp/type-is",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "b41d08bc3624d8c436fc80237d73ebb361985a67f4504bbcd703e5ca2b27254c"
+          "sha256": "23d466b1b134b415b66fa50c6526b4cf3e7b9258554da88d3abb371721e7ce68"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "typed-array-byte-length",
-      "version": "1.0.3",
-      "path": "node_modules/typed-array-byte-length",
+      "name": "content-type",
+      "version": "2.1.0",
+      "path": "node_modules/type-is/node_modules/content-type",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/typed-array-byte-length/-/typed-array-byte-length-1.0.3.tgz",
-      "integrity": "sha512-BaXgOuIxz8n8pIq3e7Atg/7s+DpiYrxn4vdot3w9KbnBhcRQq6o3xemQdIfynqSeXeDrF32x+WvfzmOjPiY9lg==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/typed-array-byte-length.git"
-      },
+      "source": "https://registry.npmjs.org/content-type/-/content-type-2.1.0.tgz",
+      "integrity": "sha512-mj7UPXE0jaqaOsukNZRUEfEi2AcL7C/vwmwcHV0O97eO1E1pxBZuyjlZrx5seTaNBg1U6+o35wpa35Qfcc+7ag==",
+      "upstream": "jshttp/content-type",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
+          "sha256": "257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "typed-array-byte-offset",
-      "version": "1.0.5",
-      "path": "node_modules/typed-array-byte-offset",
+      "name": "mime-db",
+      "version": "1.54.0",
+      "path": "node_modules/type-is/node_modules/mime-db",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/typed-array-byte-offset/-/typed-array-byte-offset-1.0.5.tgz",
-      "integrity": "sha512-0FHJvLPqZ7KJzp17O13jfsAjsqazgrxBu2zEK95PmUz8lv2+GjRuxUInCr2Rk9Dms3ihN21zJ929ZO43yJ95QQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/typed-array-byte-offset.git"
-      },
+      "source": "https://registry.npmjs.org/mime-db/-/mime-db-1.54.0.tgz",
+      "integrity": "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==",
+      "upstream": "jshttp/mime-db",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
+          "sha256": "cc1dfd4dafa27271e8212cd3b274eeb3f262e40a6fdab36ddc3f9696f706f58b"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
-      "name": "typed-array-length",
-      "version": "1.0.8",
-      "path": "node_modules/typed-array-length",
+      "name": "mime-types",
+      "version": "3.0.2",
+      "path": "node_modules/type-is/node_modules/mime-types",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/typed-array-length/-/typed-array-length-1.0.8.tgz",
-      "integrity": "sha512-phPGCwqr2+Qo0fwniCE8e4pKnGu/yFb5nD5Y8bf0EEeiI5GklnACYA9GFy/DrAeRrKHXvHn+1SUsOWgJp6RO+g==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/typed-array-length.git"
-      },
+      "source": "https://registry.npmjs.org/mime-types/-/mime-types-3.0.2.tgz",
+      "integrity": "sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==",
+      "upstream": "jshttp/mime-types",
       "licenseFiles": [
         {
           "file": "LICENSE",
-          "sha256": "6d0917530cf3b3dca12c1ab7798e4d38ad0a6798ecc1bd27849a3048ba91d265"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "typedarray.prototype.slice",
-      "version": "1.0.6",
-      "path": "node_modules/typedarray.prototype.slice",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/typedarray.prototype.slice/-/typedarray.prototype.slice-1.0.6.tgz",
-      "integrity": "sha512-r+7YvGfM5TkTiDQ5EqWi/Z4L4KP3jUI+YCmTtWg1tmTHUw6xladLJqzR2heMaHBIM0TTFLZmn/EkIaEHYs/bIA==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/es-shims/TypedArray.prototype.slice.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "a6c1514885935d6b699b7e6c1ab22e9312189a75a4e937d83f20749a67d0dbe7"
+          "sha256": "71f83c4c0621102a56d9853812777b85751bce7e9726f686f5b056c1f8a4b0e6"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -13035,29 +12634,6 @@
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
       "obligations": "Include license, retain attribution/NOTICE where present, and mark modified upstream files; preserve all AND-license terms."
-    },
-    {
-      "name": "unbox-primitive",
-      "version": "1.1.0",
-      "path": "node_modules/unbox-primitive",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/unbox-primitive/-/unbox-primitive-1.1.0.tgz",
-      "integrity": "sha512-nWJ91DjeOkej/TA8pXQ3myruKpKEYgqvpw9lz4OPHj/NWFNluYrjbz9j01CJ8yKQd2g4jFoOkINCTW2I5LEEyw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/ljharb/unbox-primitive.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "cfc3f455254c0af0655cc3ff46a41ed644b67599f6043346169d285bf2b3cf3b"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
       "name": "underscore",
@@ -13132,7 +12708,7 @@
       "name": "unified",
       "version": "11.0.5",
       "path": "node_modules/unified",
-      "direct": false,
+      "direct": true,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
@@ -13295,11 +12871,31 @@
       "obligations": "Retain original license, copyright and attribution; inspect the exact text."
     },
     {
+      "name": "unpipe",
+      "version": "1.0.0",
+      "path": "node_modules/unpipe",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/unpipe/-/unpipe-1.0.0.tgz",
+      "integrity": "sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ==",
+      "upstream": "stream-utils/unpipe",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "1a526fbe8d8577f5a4b1c2821842b55b7c0e18862531c62ae4ce69c9b19b74b6"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
       "name": "unzipper",
       "version": "0.12.5",
       "path": "node_modules/unzipper",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/unzipper/-/unzipper-0.12.5.tgz",
@@ -13322,7 +12918,7 @@
       "version": "11.3.1",
       "path": "node_modules/unzipper/node_modules/fs-extra",
       "direct": false,
-      "scope": "development",
+      "scope": "runtime",
       "optional": false,
       "license": "MIT",
       "source": "https://registry.npmjs.org/fs-extra/-/fs-extra-11.3.1.tgz",
@@ -13392,14 +12988,14 @@
     },
     {
       "name": "uuid",
-      "version": "8.3.2",
+      "version": "11.1.1",
       "path": "node_modules/uuid",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/uuid/-/uuid-8.3.2.tgz",
-      "integrity": "sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==",
+      "source": "https://registry.npmjs.org/uuid/-/uuid-11.1.1.tgz",
+      "integrity": "sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==",
       "upstream": {
         "type": "git",
         "url": "https://github.com/uuidjs/uuid.git"
@@ -13408,6 +13004,26 @@
         {
           "file": "LICENSE.md",
           "sha256": "beaa6b04fb82e41dd2ad679e19e27953afb5999b1abbb455b6564e78ebfeb332"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "vary",
+      "version": "1.1.2",
+      "path": "node_modules/vary",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/vary/-/vary-1.1.2.tgz",
+      "integrity": "sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==",
+      "upstream": "jshttp/vary",
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "bd47ce7b88c7759630d1e2b9fcfa170a0f1fde522be09e13fb1581a79d090400"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -13514,121 +13130,6 @@
         {
           "file": "LICENSE",
           "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "which-boxed-primitive",
-      "version": "1.1.1",
-      "path": "node_modules/which-boxed-primitive",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/which-boxed-primitive/-/which-boxed-primitive-1.1.1.tgz",
-      "integrity": "sha512-TbX3mj8n0odCBFVlY8AxkqcHASw3L60jIuF8jFP78az3C2YhmGvqbHBpAjTRH2/xqYunrJ9g1jSyjCjpoWzIAA==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/which-boxed-primitive.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "cfc3f455254c0af0655cc3ff46a41ed644b67599f6043346169d285bf2b3cf3b"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "which-builtin-type",
-      "version": "1.2.1",
-      "path": "node_modules/which-builtin-type",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/which-builtin-type/-/which-builtin-type-1.2.1.tgz",
-      "integrity": "sha512-6iBczoX+kDQ7a3+YJBnh3T+KZRxM/iYNPXicqk66/Qfm1b93iu+yOImkg0zHbj5LNOcNv1TEADiZ0xa34B4q6Q==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/which-builtin-type.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "bfc4406bbf7f0bc110196312ce26471bcc7c47666949ef6a42fa500cfcb4173a"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "isarray",
-      "version": "2.0.5",
-      "path": "node_modules/which-builtin-type/node_modules/isarray",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/isarray/-/isarray-2.0.5.tgz",
-      "integrity": "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/juliangruber/isarray.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "which-collection",
-      "version": "1.0.2",
-      "path": "node_modules/which-collection",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/which-collection/-/which-collection-1.0.2.tgz",
-      "integrity": "sha512-K4jVyjnBdgvc86Y6BkaLZEN933SwYOuBFkdmBu9ZfkcAbdVbpITnDmjvZ/aQjRXQrv5EPkTnD1s39GiiqbngCw==",
-      "upstream": {
-        "type": "git",
-        "url": "git+https://github.com/inspect-js/which-collection.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "5a26e47b9d7020848f061bcad66f8e73cab95f529dab5c02588b21e57c4f876c"
-        }
-      ],
-      "evidence": "MATCHING LICENSE FILE HASHED",
-      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
-    },
-    {
-      "name": "which-typed-array",
-      "version": "1.1.24",
-      "path": "node_modules/which-typed-array",
-      "direct": false,
-      "scope": "runtime",
-      "optional": false,
-      "license": "MIT",
-      "source": "https://registry.npmjs.org/which-typed-array/-/which-typed-array-1.1.24.tgz",
-      "integrity": "sha512-wk4Mf4pR5mRP7eYuuTBCIQ9d0ud2Fv2jRLQpfgnRjbOxAFHmjKFValgTpitVKzJJS8ajnYQV2Du1SZ8j6b/EUQ==",
-      "upstream": {
-        "type": "git",
-        "url": "git://github.com/inspect-js/which-typed-array.git"
-      },
-      "licenseFiles": [
-        {
-          "file": "LICENSE",
-          "sha256": "c61652db3d2808f667b48af0a358f0d85fd07ad4a0d0b1a50882dec3b764c522"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
@@ -13939,6 +13440,29 @@
         {
           "file": "LICENSE",
           "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
+        }
+      ],
+      "evidence": "MATCHING LICENSE FILE HASHED",
+      "obligations": "Retain original license, copyright and attribution; inspect the exact text."
+    },
+    {
+      "name": "zod-to-json-schema",
+      "version": "3.25.2",
+      "path": "node_modules/zod-to-json-schema",
+      "direct": false,
+      "scope": "runtime",
+      "optional": false,
+      "license": "ISC",
+      "source": "https://registry.npmjs.org/zod-to-json-schema/-/zod-to-json-schema-3.25.2.tgz",
+      "integrity": "sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==",
+      "upstream": {
+        "type": "git",
+        "url": "https://github.com/StefanTerdell/zod-to-json-schema"
+      },
+      "licenseFiles": [
+        {
+          "file": "LICENSE",
+          "sha256": "80d3168ad2f70f6f5bb2ab22b23414707abf6f0a392034891481ae36a1a429d4"
         }
       ],
       "evidence": "MATCHING LICENSE FILE HASHED",
