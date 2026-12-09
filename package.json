@@ -102,5 +102,10 @@
   "homepage": "https://siaas.vercel.app",
   "bugs": {
     "url": "https://github.com/siaas-software/siaas-personal/issues"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5"
+    }
   }
 }
