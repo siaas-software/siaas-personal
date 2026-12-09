@@ -72,7 +72,7 @@ export async function buildSource({
       source,
       runtime,
     );
-  npm(["ci", "--no-audit", "--no-fund"]);
+  npm(["ci", "--ignore-scripts", "--include=dev", "--include=optional", "--no-audit", "--no-fund"]);
   emit("building", "Building SIAAS Personal");
   npm(["run", "desktop:build"]);
   npm(["run", "desktop:prepare"]);

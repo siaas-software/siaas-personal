@@ -1,12 +1,20 @@
+import { disableCompilerDownloads, verifyCompiler } from "./check-rc7-compiler.mjs";
 import { buildStructuredParser } from "./build-structured-parser.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, rmSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 const env = {
   ...process.env,
   SIAAS_BUILD_DESKTOP: "1",
   NEXT_TELEMETRY_DISABLED: "1",
 };
+if (process.env.SIAAS_SOURCE_NODE) {
+  await disableCompilerDownloads();
+  const compiler = await verifyCompiler();
+  console.log(JSON.stringify(compiler));
+  env.NEXT_TEST_NATIVE_DIR = dirname(compiler.binary);
+  env.NEXT_DISABLE_SWC_WASM = "1";
+}
 // Build a clean standalone app, without stale web-build output or compiler caches.
 rmSync(".next", { recursive: true, force: true });
 // Keep local credentials and Vercel OIDC tokens out of the standalone bundle.

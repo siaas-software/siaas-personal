@@ -316,6 +316,11 @@ test(
   async () => {
     const expected = await scenario(oldManager());
     const actual = await scenario(null);
+    // Managed ci now excludes dependency lifecycle scripts on the real installer route.
+    for (const event of expected.flatMap(step => step.events || [])) {
+      const index = event.argv.indexOf("ci");
+      if (index >= 0) event.argv.splice(index + 1, 0, "--ignore-scripts", "--include=dev", "--include=optional");
+    }
     assert.deepEqual(actual, expected);
     const fresh = actual.find((x) => x.label === "fresh");
     assert.deepEqual(
@@ -339,7 +344,7 @@ test(
     assert.deepEqual(
       calls.slice(0, 3).map((x) => x.argv.slice(3)),
       [
-        ["ci", "--no-audit", "--no-fund"],
+        ["ci", "--ignore-scripts", "--include=dev", "--include=optional", "--no-audit", "--no-fund"],
         ["run", "desktop:build"],
         ["run", "desktop:prepare"],
       ],
