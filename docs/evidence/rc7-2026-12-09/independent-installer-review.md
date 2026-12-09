@@ -1,6 +1,6 @@
 # Independent review of RC7 installer correction
 
-**HOLD.** A separate read-only reviewer examined Personal PR #56 at bfc36651314fbe5a8e9d5ea3c2648c03865150e0. The installed Linux runtime selected by current.json independently identifies Node 24.22.0, npm 11.19.1, pacote 21.5.1 and tar 7.5.22. All 22 tar advisory ranges from the existing register match this third tar implementation. The review used source, lock data and existing executable receipts. No hostile archive or vulnerability reproduction was needed.
+**HOLD.** A separate read-only reviewer examined Personal PR #56 at bfc36651314fbe5a8e9d5ea3c2648c03865150e0. The installed Linux runtime selected by current.json independently identifies Node 24.22.0, npm 11.19.1, pacote 21.5.1 and tar 7.5.22. All 22 lockfile tar advisory ranges and one further advisory from the Next inventory match this third tar implementation (23 npm tar range matches). The review used source, lock data and existing executable receipts. No hostile archive or vulnerability reproduction was needed.
 
 The managed Next fallback is blocked before cache access, network access or extraction. Both downloader module bodies are authenticated before replacement and the actual Linux server inventory confirms the exclusion. The corrected manager excludes dependency install hooks and its configured builder skips node-gyp rebuilding. Historical managers retain their own npm arguments. The lockfile and vendored inventory remain as previously recorded.
 
@@ -39,6 +39,6 @@ The installed ASAR inventory and brace-directory test constrain the glob assessm
 | [GHSA-8x88-c5mf-7j5w](https://github.com/advisories/GHSA-8x88-c5mf-7j5w) | Vendored-only range in the existing register. The managed Next downloader throws before archive I/O. |
 | [GHSA-gvwx-54wh-qm9j](https://github.com/advisories/GHSA-gvwx-54wh-qm9j) | Vendored-only range in the existing register. The managed Next downloader throws before archive I/O. |
 | [GHSA-r292-9mhp-454m](https://github.com/advisories/GHSA-r292-9mhp-454m) | Vendored-only range in the existing register. The managed Next downloader throws before archive I/O. |
-| [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp) | Vendored-only range in the existing register. The managed Next downloader throws before archive I/O. |
+| [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp) | Both Next 7.5.11 and npm tar 7.5.22 match. Next acquisition is blocked. Pacote processes PAX metadata before complete authentication; repacking is outside this call. |
 
 **Requested disposition.** Prefer complete lock-digest verification of every package archive before extraction, including cache hits, with private verified inputs and no network fallback during installation. A compatible runtime or package manager with a verified corrected parser is also eligible for review. Otherwise RC7 needs an explicit maintainer decision accepting this identified pre-authentication parsing exposure on end-user install and upgrade hosts. No risk was accepted by the reviewer.
