@@ -7,19 +7,23 @@ export const stableVersion = (v) =>
 export const releaseVersion = (v) =>
   stableVersion(v) ||
   (typeof v === "string" &&
-    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)$/.test(v));
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.test(v));
 export function compareVersions(a, b) {
   if (!releaseVersion(a) || !releaseVersion(b))
     throw Error("Invalid release version");
   const [ac, ar] = a.split("-rc."),
     [bc, br] = b.split("-rc.");
-  const x = ac.split(".").map(Number),
-    y = bc.split(".").map(Number);
+  const x = ac.split(".").map(BigInt),
+    y = bc.split(".").map(BigInt);
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
   if (ar === br) return 0;
   if (ar === undefined) return 1;
   if (br === undefined) return -1;
-  return Number(ar) > Number(br) ? 1 : -1;
+  const left = ar.split(".").map(BigInt), right = br.split(".").map(BigInt);
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
+  }
+  return Math.sign(left.length - right.length);
 }
 const digest = (value) =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);

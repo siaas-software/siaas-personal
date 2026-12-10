@@ -10,6 +10,7 @@ const config: NextConfig = {
       "./desktop/**",
       "./tests/**",
       "./scripts/wan-worker/**",
+      "./scripts/verify-rc7-video.mjs",
       "./docs/rc7-wan-engineering.md",
       "./docs/rc7-native-video-readiness.md",
       "./.desktop/**",

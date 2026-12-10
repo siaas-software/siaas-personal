@@ -16,6 +16,10 @@
 - Release exceptions: `release/<version>` starts from integrated `develop`; stable promotion uses a PR into `main`, then synchronization back to `develop`. `hotfix/<description>` starts from `main`, with PRs into `main` and `develop` (and an active release branch when applicable). Preserve ancestry with merge commits for release/hotfix/long-lived synchronization; do not use routine cherry-picks between long-lived branches. These are routing rules, not merge authorization.
 - Keep GitHub Actions disabled; existing workflow files have `.disabled` suffixes. Do not add hosted CI, paid testing infrastructure or deployment changes to satisfy local checks. Older deployment instructions suggesting tag-triggered Actions are not evidence of an active workflow.
 
+## Interface design
+
+Use the GitHub SIAAS Design System for RC7.1 and subsequent releases. The pinned v0.2 source is 1e3a78385e8e81e716b9967da10fb5ba2ce809dd. The adoption decision at e613d050513059e22ed7c6c99ca8d3d80d7f5897 specifies offline token consumption, interaction behavior and acceptance. Changes to reusable specifications belong in the design repository. Link the design and application revisions in coordinated PRs. See [the application mapping](docs/rc7.1/ui-review.md) and [the design decision](https://github.com/siaas-software/siaas-design-system/pull/2).
+
 ## Architecture and code boundaries
 
 | Boundary               | Source and responsibilities                                                                                                                                                                                                                                                                                                                    |
