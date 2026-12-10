@@ -195,3 +195,23 @@
     flex-wrap: wrap;
   }
 }
+.ds-skip {position:fixed;inset:var(--s2) auto auto var(--s2);transform:translateY(-160%);z-index:90;background:var(--surface);color:var(--primary);padding:var(--s3);}
+.ds-skip:focus {transform:none;}
+@media (min-width:1200px) {
+  .app-shell .sidebar {width:var(--nav);}
+  .app-shell .main-shell {margin-left:var(--nav);}
+}
+.app-shell :is(.project-card,.assistant-card,.project-template-card,.action-card,.overview-warning,.overview-empty,.modal,.ds-entry,.composer-approvals .notice) {border-radius:var(--radius);border-color:var(--line);}
+.ds-project-settings,.ds-project-policy {min-width:0;padding:var(--s4);border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);}
+.ds-project-settings legend,.ds-project-policy h3 {font-family:var(--heading);font-weight:700;color:var(--text);}
+.ds-project-settings :is(form,.ds-entry),.ds-project-policy form {display:grid;gap:var(--s3);}
+.ds-project-settings :is(input,select),.ds-project-policy input {max-width:100%;}
+.ds-entry {padding:var(--s3);margin-block:var(--s3);border:1px solid var(--line);}
+.ds-project-policy form > div {display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);}
+.ds-rule-options {display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1);border:0;padding:0;}
+.ds-rule-options label {display:inline-flex;align-items:center;gap:var(--s1);min-height:44px;padding-inline:var(--s2);}
+.ds-rule-options input[type=radio] {width:auto;accent-color:var(--primary);}
+.ds-project-settings button,.ds-project-policy button {border:1px solid var(--control);border-radius:var(--radius);background:var(--surface);color:var(--text);min-height:36px;padding:var(--s1) var(--s3);}
+.ds-trace {padding:0;list-style:none;}
+.ds-trace li {border-left:3px solid var(--control);padding:var(--s2) var(--s3);margin-block:var(--s2);overflow-wrap:anywhere;}
+.ds-trace time {color:var(--muted);}

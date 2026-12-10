@@ -117,7 +117,7 @@ function Modal({
     return () => d?.close();
   }, []);
   return (
-    <dialog ref={ref} className="modal" onCancel={onClose}>
+    <dialog ref={ref} className="modal" aria-label={title} onCancel={onClose}>
       <div className="modal-heading">
         <h2>{title}</h2>
         <button className="icon-button" onClick={onClose} aria-label="Close">
@@ -286,6 +286,7 @@ export function Workspace() {
     );
   }
   function home() {
+    setMobileNav(false);
     setSelected(null);
     setActiveProject(null);
     setMode("assistants");
@@ -738,27 +739,35 @@ export function Workspace() {
   );
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
+      <a className="ds-skip" href="#workspace-main">{italian ? "Vai al contenuto" : "Skip to content"}</a>
+      <aside id="workspace-navigation" className={`sidebar ${mobileNav ? "open" : ""}`} onKeyDown={event => {
+        if (mobileNav && event.key === "Escape") {
+          setMobileNav(false);
+          document.querySelector<HTMLButtonElement>(".mobile-menu")?.focus();
+        }
+      }}>
         <button className="sidebar-logo" onClick={home}>
           <AppLogo />
         </button>
-        <span className="nav-label">NAVIGATION</span>
-        <nav>
+        <span className="nav-label">{italian ? "NAVIGAZIONE" : "NAVIGATION"}</span>
+        <nav aria-label={italian ? "Navigazione principale" : "Main navigation"}>
           {desktop && (
             <button
+              aria-current={mode === "overview" ? "page" : undefined}
               className={mode === "overview" ? "active" : ""}
               onClick={() => navigate("overview")}
             >
               <LayoutDashboard size={19} />
-              Overview
+              {italian ? "Panoramica" : "Overview"}
             </button>
           )}
           <button
+            aria-current={!activeProject && mode === "assistants" ? "page" : undefined}
             className={!activeProject && mode === "assistants" ? "active" : ""}
             onClick={home}
           >
             <FolderOpen size={19} />
-            Projects<span className="nav-count">{data.projects.length}</span>
+            {italian ? "Progetti" : "Projects"}<span className="nav-count">{data.projects.length}</span>
           </button>
           <div className="project-submenu">
             {data.projects.map((project) => (
@@ -769,6 +778,7 @@ export function Workspace() {
                     ? "active project-link"
                     : "project-link"
                 }
+                aria-current={activeProject?.id === project.id && mode === "assistants" ? "location" : undefined}
                 onClick={() => openProject(project)}
               >
                 <span
@@ -786,6 +796,7 @@ export function Workspace() {
             className={
               mode === "actions" || mode === "actions-models" ? "active" : ""
             }
+            aria-current={mode === "actions" || mode === "actions-models" ? "page" : undefined}
             onClick={() => navigate("actions")}
           >
             <Zap size={19} />
@@ -793,6 +804,7 @@ export function Workspace() {
           </button>
           <button
             className={mode === "templates" ? "active" : ""}
+            aria-current={mode === "templates" ? "page" : undefined}
             onClick={() => navigate("templates")}
           >
             <FileText size={19} />
@@ -806,10 +818,11 @@ export function Workspace() {
                 ? "sidebar-settings active"
                 : "sidebar-settings"
             }
+            aria-current={mode === "workspace" ? "page" : undefined}
             onClick={() => navigate("workspace")}
           >
             <Settings2 size={19} />
-            Settings
+            {italian ? "Impostazioni" : "Settings"}
           </button>
           <AppVersion version={data.version} />
         </div>
@@ -819,7 +832,9 @@ export function Workspace() {
           <button
             className="icon-button mobile-menu"
             onClick={() => setMobileNav(!mobileNav)}
-            aria-label="Open navigation"
+            aria-controls="workspace-navigation"
+            aria-expanded={mobileNav}
+            aria-label={italian ? (mobileNav ? "Chiudi navigazione" : "Apri navigazione") : (mobileNav ? "Close navigation" : "Open navigation")}
           >
             <MoreHorizontal />
           </button>
@@ -852,7 +867,7 @@ export function Workspace() {
             {desktop ? "Data on your PC" : "Private access"}
           </span>
         </header>
-        <main
+        <main id="workspace-main" tabIndex={-1}
           className={`main-content ${activeProject && mode === "assistants" ? "project-detail" : ""}`}
           style={
             activeProject && mode === "assistants"

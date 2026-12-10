@@ -202,8 +202,8 @@ try {
     );
     await page.keyboard.press("Escape");
     await page.goto(`${origin}/?lang=it`);
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Apri navigazione", exact: true }).click();
+    await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
     await page
       .getByRole("heading", { name: "Informazioni", exact: true })
       .waitFor();

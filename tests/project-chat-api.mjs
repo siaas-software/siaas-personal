@@ -334,6 +334,7 @@ try {
       }
       if(process.argv.includes("--media-ui")){
         await page.getByRole("button",{name:"Settings",exact:true}).click();
+        await page.getByRole("button",{name:"Local media",exact:true}).click();
         const mediaConfig = await api("/api/local/media");
         const qualification = mediaConfig.components.qualification === true;
         assert.equal(qualification, process.platform === "win32", "Windows UI requires its verified qualification helper");

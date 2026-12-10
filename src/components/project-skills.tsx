@@ -99,7 +99,7 @@ export function ProjectSkills({
     setArchive("");
   }
   return (
-    <fieldset disabled={busy}>
+    <fieldset className="ds-project-settings" disabled={busy}>
       <legend>
         {text("Procedural Skills", "Competenze procedurali (Skills)")}
       </legend>
@@ -204,7 +204,7 @@ export function ProjectSkills({
         </select>
       </label>
       {items.map((i) => (
-        <div key={i.id}>
+        <div className="ds-entry" key={i.id}>
           <label>
             <input
               type="checkbox"
