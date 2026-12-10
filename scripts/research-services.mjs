@@ -122,25 +122,23 @@ async function main() {
       mode: 0o600,
     });
     if (action === "setup" && feature === "web") {
+      const node = process.env.SIAAS_SOURCE_NODE || process.execPath;
       const candidates = [
-        process.env.npm_execpath,
-        join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"),
+        join(dirname(node), "node_modules/npm/bin/npm-cli.js"),
         join(
-          dirname(process.execPath),
+          dirname(node),
           "../lib/node_modules/npm/bin/npm-cli.js",
         ),
       ];
+      if (!process.env.SIAAS_SOURCE_NODE) candidates.push(process.env.npm_execpath);
       const npm = candidates.find((p) => p && existsSync(p));
       if (!npm)
         throw Error(
           "The application npm runtime is missing. Repair the installation or use npm run research:setup from a source checkout.",
         );
-      run(process.execPath, [
-        npm,
-        "ci",
-        "--prefix",
-        "services/morphic",
-        "--ignore-scripts",
+      run(node, [
+        join(root, "scripts/verified-ci.mjs"), npm, join(root, "services/morphic"),
+        join(directory, "verified-archives"),
       ]);
       run(process.execPath, ["services/morphic/build.mjs"]);
     }

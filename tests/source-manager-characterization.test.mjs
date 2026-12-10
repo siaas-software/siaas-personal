@@ -81,6 +81,12 @@ function fixture(managerSource = null, platform = process.platform) {
       source = join(dir, "source");
     mkdirSync(source, { recursive: true });
     cpSync(scripts, join(source, "scripts"), { recursive: true });
+    // This black-box manager fixture records invocations with a synthetic npm.
+    // The verified-ci integration suite exercises the real pinned npm separately.
+    writeFileSync(join(source, "scripts/verified-ci.mjs"), `import {spawnSync} from "node:child_process";
+      const [, , npm, source] = process.argv;
+      process.exit(spawnSync(process.execPath,[npm,"--prefix",source,"--global=false","ci","--ignore-scripts","--include=dev","--include=optional","--no-audit","--no-fund"],{stdio:"inherit"}).status ?? 1);`);
+
     if (options.old)
       writeFileSync(join(source, "scripts/source-manager.mjs"), oldManager());
     const executable = `#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(${JSON.stringify(launches)},JSON.stringify({args:process.argv.slice(2),root:process.env.SIAAS_INSTALL_DIR,manager:process.env.SIAAS_SOURCE_MANAGER,nodeOptions:process.env.NODE_OPTIONS??null})+'\\n');`;

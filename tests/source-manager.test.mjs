@@ -22,6 +22,12 @@ test('managed source installation stages updates, retains matching rollback, and
   function install(version,failBuild=false){
    const source=join(base,'source-'+version),prepared=join(base,'prepared-'+version);mkdirSync(source);mkdirSync(prepared);
    cpSync(resolve('scripts'),join(source,'scripts'),{recursive:true});
+    // This black-box manager fixture records invocations with a synthetic npm.
+    // The verified-ci integration suite exercises the real pinned npm separately.
+    writeFileSync(join(source, "scripts/verified-ci.mjs"), `import {spawnSync} from "node:child_process";
+      const [, , npm, source] = process.argv;
+      process.exit(spawnSync(process.execPath,[npm,"--prefix",source,"--global=false","ci","--ignore-scripts","--include=dev","--include=optional","--no-audit","--no-fund"],{stdio:"inherit"}).status ?? 1);`);
+
    mkdirSync(join(source,'node_modules/electron-builder'),{recursive:true});
    writeFileSync(join(source,'node_modules/electron-builder/cli.js'),`const fs=require('node:fs');fs.mkdirSync('dist/unpacked',{recursive:true});fs.writeFileSync('dist/unpacked/siaas','#!/bin/sh\\nexit 0\\n',{mode:0o755});`);
    writeFileSync(join(source,'package.json'),JSON.stringify({version,failBuild}));writeFileSync(join(source,'runtime.json'),JSON.stringify({nodeVersion:process.versions.node}));

@@ -1,7 +1,7 @@
 // Internal legacy preparation/build sequence; this is not a contained executor.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { runtimeEnv, download, sha256 } from "./managed-runtime.mjs";
 import { executable } from "./source-desktop.mjs";
 
@@ -72,7 +72,10 @@ export async function buildSource({
       source,
       runtime,
     );
-  npm(["ci", "--ignore-scripts", "--include=dev", "--include=optional", "--no-audit", "--no-fund"]);
+  run(runtime.node, [
+    join(source, "scripts", "verified-ci.mjs"), runtime.npm, source,
+    join(dirname(stage), "build-home", "verified-archives"),
+  ], source, runtime);
   emit("building", "Building SIAAS Personal");
   npm(["run", "desktop:build"]);
   npm(["run", "desktop:prepare"]);

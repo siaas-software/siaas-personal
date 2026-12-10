@@ -46,7 +46,7 @@ cpSync("services", ".next/standalone/services", {
   filter: (path) => !/(?:^|[/\\])(node_modules|dist)(?:[/\\]|$)/.test(path),
 });
 mkdirSync(".next/standalone/scripts", { recursive: true });
-for (const file of ["research-services.mjs", "docker-prerequisites.mjs"]) {
+for (const file of ["research-services.mjs", "docker-prerequisites.mjs", "verified-ci.mjs"]) {
   cpSync(join("scripts", file), join(".next/standalone/scripts", file), {
     recursive: true,
   });
