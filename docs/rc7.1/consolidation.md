@@ -17,7 +17,7 @@ Open PRs at baseline: #20, #21, #23, #24, #26, #33 (test and installer work), #4
 | SDXS images and deterministic FFmpeg, including photo-to-video | Retain only on RC7-qualified profiles | Preserve admission, explicit approval, limits, cancellation and artifacts. Backend and model rights require separate artifact-specific review before any redistribution. |
 | Wan2.1 text-to-video | Engineering only | Published final NO-GO. Exclude worker, fixtures and build/download recipes from delivered archives. Keep historic evidence and previously generated artifacts. |
 | Installer adapter experiments and next-release plans | Engineering only | Existing separate PRs. No adoption by this release. |
-| Design system | Verify approved version | GitHub design PR #1 at 1e3a78385e8e81e716b9967da10fb5ba2ce809dd labels v0.2 a draft. ADR-0001 records agreed navigation principles. Require approved design identity before broad migration. |
+| Design system | Authoritative GitHub specification | Maintainer confirmed v0.2 at 1e3a78385e8e81e716b9967da10fb5ba2ce809dd. The adoption decision at e613d050513059e22ed7c6c99ca8d3d80d7f5897 in siaas-design-system PR #2 governs implementation and future changes. |
 
 ## Ordered changes and acceptance
 
