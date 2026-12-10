@@ -232,3 +232,7 @@ try {
   await new Promise((r) => server.once("exit", r));
   await rm(dir, { recursive: true, force: true });
 }
+
+for (const file of ["docs/licensing/notices/dm-sans-OFL.txt","docs/licensing/notices/manrope-OFL.txt","docs/licensing/notices/lucide-feather-LICENSE.txt"]) {
+  assert.deepEqual(await readFile(join(".next/standalone",file)), await readFile(file));
+}
