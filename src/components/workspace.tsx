@@ -1277,10 +1277,10 @@ export function Workspace() {
                   </div>
                   {desktop ? (
                     <>
+                      <AboutSettings version={data?.version} />
                       <MediaSettings assistants={data?.assistants ?? []} italian={italian}/>
                       <DesktopUpdatesPanel />
                       <LocalStoragePanel />
-                      <AboutSettings version={data?.version} />
                     </>
                   ) : (
                     <section className="panel settings-panel">
