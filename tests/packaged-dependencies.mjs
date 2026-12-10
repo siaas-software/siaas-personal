@@ -34,7 +34,7 @@ if (process.argv.includes('--managed')) {
  assert.deepEqual(files, [
    'LICENSE','THIRD_PARTY_NOTICES.md','desktop/main.cjs','desktop/ollama-assets.json',
    'desktop/ollama-manager.cjs','desktop/preload.cjs','desktop/safe-zip.cjs','desktop/updates.cjs',
-   'package.json','services/laya/LICENSE','services/morphic/LICENSE','services/morphic/NOTICE'
+   'package.json'
  ], 'Unexpected selection in installed application archive');
  assert.deepEqual(vulnerable, [], 'Managed server must exclude build tools and compiler archive parser');
  const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');

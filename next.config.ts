@@ -9,6 +9,9 @@ const config: NextConfig = {
       "./.env*",
       "./desktop/**",
       "./tests/**",
+      "./scripts/wan-worker/**",
+      "./docs/rc7-wan-engineering.md",
+      "./docs/rc7-native-video-readiness.md",
       "./.desktop/**",
       // Do not exclude generic dist/build directories: Turbopack also matches
       // dependency output, including Next's request context and document readers.
@@ -19,9 +22,6 @@ const config: NextConfig = {
     "/api/licenses": [
       "./LICENSE",
       "./THIRD_PARTY_NOTICES.md",
-      "./services/laya/LICENSE",
-      "./services/morphic/LICENSE",
-      "./services/morphic/NOTICE",
     ],
   },
   serverExternalPackages: ["mammoth", "unpdf", "exceljs", "papaparse", "yauzl"],

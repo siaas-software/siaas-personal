@@ -40,18 +40,6 @@ if (existsSync("public"))
   cpSync("public", ".next/standalone/public", { recursive: true });
 console.log("SIAAS Personal desktop pronto. Avvia con npm run desktop.");
 
-// Optional research lifecycle assets must also exist beside the standalone server.
-cpSync("services", ".next/standalone/services", {
-  recursive: true,
-  filter: (path) => !/(?:^|[/\\])(node_modules|dist)(?:[/\\]|$)/.test(path),
-});
-mkdirSync(".next/standalone/scripts", { recursive: true });
-for (const file of ["research-services.mjs", "docker-prerequisites.mjs", "verified-ci.mjs"]) {
-  cpSync(join("scripts", file), join(".next/standalone/scripts", file), {
-    recursive: true,
-  });
-}
-
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();
 

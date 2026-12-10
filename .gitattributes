@@ -1,0 +1,7 @@
+# Preserve the Wan qualification sources in Git for engineering review.
+scripts/wan-worker export-ignore
+tests/wan-engineering.mjs export-ignore
+tests/wan-engineering.py export-ignore
+tests/wan-fixture.cpp export-ignore
+docs/rc7-wan-engineering.md export-ignore
+docs/rc7-native-video-readiness.md export-ignore

@@ -11,9 +11,6 @@ import packaging from "../electron-builder.cjs";
 const files = [
   "THIRD_PARTY_NOTICES.md",
   "LICENSE",
-  "services/laya/LICENSE",
-  "services/morphic/LICENSE",
-  "services/morphic/NOTICE",
 ];
 for (const file of files) {
   assert.equal(
@@ -163,7 +160,7 @@ try {
       .locator("pre")
       .filter({ hasText: "# Third-party notices" })
       .waitFor();
-    const ids = ["notices", "siaas", "laya", "morphic", "morphic-notice"];
+    const ids = ["notices", "siaas"];
     for (const [index, id] of ids.entries()) {
       await reader.getByRole("combobox", { name: /^Document/ }).selectOption(id);
       assert.equal(
