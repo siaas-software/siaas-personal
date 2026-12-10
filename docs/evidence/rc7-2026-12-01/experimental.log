@@ -1,0 +1,33 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> siaas-personal@1.1.0-rc.5 test:experimental
+> node --import tsx --test tests/experimental*.test.ts tests/docker-prerequisites.test.mjs
+
+✔ missing Docker produces actionable OS-specific errors without starting or installing it (2.093241ms)
+✔ missing Compose and stopped daemon are distinguished (0.206581ms)
+✔ process execution failures and timeouts have friendly diagnostics (0.163556ms)
+✔ healthy Docker probes only prerequisites (0.185589ms)
+✔ unsupported Docker capability: windows (0.31214ms)
+✔ unsupported Docker capability: old (0.128704ms)
+✔ unsupported Docker capability: architecture (0.125029ms)
+✔ unsupported Docker capability: invalid (0.11946ms)
+✔ async detection distinguishes permission, missing CLI, Compose and stopped Engine without any mutations (0.29869ms)
+✔ new and legacy configurations default to OFF; legacy modes, endpoints and malformed settings never grant consent (2.101714ms)
+✔ migration and restart preserve projects, assistants, selected websites, messages and other settings (14.151323ms)
+✔ backend rejects enabling either feature without prerequisites and never starts services or persists an enabled preference (4.215445ms)
+✔ features activate and stop independently; Docker recovery never enables the other preference (4.640025ms)
+✔ failed start and Docker loss during startup never persist a new activation; revocation succeeds with pending cleanup (3.157333ms)
+✔ backend blocks new assistant opt-in while preserving existing consent for unrelated offline edits (2.907327ms)
+✔ disabled engine requests are blocked before any health or private evidence network request (4.874358ms)
+✔ lifecycle stops only the selected owned service and never deletes volumes or unrelated containers (0.315856ms)
+✔ status never probes disabled engines and distinguishes Docker availability from saved consent (8.096639ms)
+✔ both switches fail closed before Docker status is known; refresh and platform instructions remain available (8.760138ms)
+✔ assistant panel always shows sites, has no exclusive mode selector and disables new Beta opt-in until ready (1.438065ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 331.840395

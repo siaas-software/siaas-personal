@@ -1,0 +1,29 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> siaas-personal@1.1.0-rc.5 test:distribution
+> node --test tests/distribution.test.mjs tests/docker-prerequisites.test.mjs tests/source-manager.test.mjs
+
+✔ all six platforms resolve validated public assets without authentication (9.445138ms)
+✔ missing public release and unsupported platform have actionable errors (0.983821ms)
+✔ manifest rejects tampered URLs, hashes, sizes and runtime target (1.420068ms)
+✔ child environment uses explicit runtime without changing global Node or NVM (0.295935ms)
+✔ corrupt or missing runtime fails before executing it (10.804035ms)
+✔ explicit RC versions validate while stable discovery rejects prereleases (1.42111ms)
+✔ missing Docker produces actionable OS-specific errors without starting or installing it (2.774757ms)
+✔ missing Compose and stopped daemon are distinguished (0.416097ms)
+✔ process execution failures and timeouts have friendly diagnostics (0.219731ms)
+✔ healthy Docker probes only prerequisites (0.341214ms)
+✔ unsupported Docker capability: windows (0.342306ms)
+✔ unsupported Docker capability: old (0.235665ms)
+✔ unsupported Docker capability: architecture (0.19208ms)
+✔ unsupported Docker capability: invalid (0.222395ms)
+✔ async detection distinguishes permission, missing CLI, Compose and stopped Engine without any mutations (0.521375ms)
+✔ managed source installation stages updates, retains matching rollback, and preserves state after failed builds (5641.295881ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5728.161744

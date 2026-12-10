@@ -1,8 +1,11 @@
+import { RequestScope } from "./request-scope.mjs";
+import { setTimeout as delay } from "node:timers/promises";
+import { checkApprovalLayouts } from "./approval-visibility.mjs";
 // Production desktop HTTP/SQLite routes. Synthetic local model, no private files.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { LocalDatabase } from "../src/lib/local/database.ts";
@@ -110,11 +113,13 @@ server.stderr.on("data", (data) => {
   logs += data;
 });
 const exited = new Promise((resolve) => server.once("exit", resolve));
+const requests = new RequestScope();
+let primaryFailure;
 async function api(path, method = "GET", body, expected = 200) {
   const response = await fetch(origin + path, {
     method,
     headers,
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.any([requests.signal, AbortSignal.timeout(15000)]),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
@@ -125,7 +130,7 @@ async function until(check) {
   for (let i = 0; i < 100; i++) {
     const value = await check();
     if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await delay(50, undefined, { signal: requests.signal });
   }
   throw new Error("Timed out waiting for condition");
 }
@@ -165,7 +170,10 @@ function configure(ids = assistants.map((a) => a.id), share = false) {
     true,
   );
 }
-async function complete(question, action_id) {
+function complete(question, action_id) {
+  return requests.track(() => completeRequest(question, action_id));
+}
+async function completeRequest(question, action_id) {
   const run = await api(path, "POST", { question, action_id }, 202);
   return until(async () =>
     (await api(path)).find(
@@ -173,14 +181,18 @@ async function complete(question, action_id) {
     ),
   );
 }
-async function direct(assistant, question, action_id) {
+function direct(assistant, question, action_id) {
+  return requests.track(() => directRequest(assistant, question, action_id));
+}
+async function directRequest(assistant, question, action_id) {
   const conversation = await api(
     "/api/conversations",
     "POST",
     { assistant_id: assistant.id },
     201,
   );
-  const response = await fetch(origin + "/api/chat", {
+  const request = () => fetch(origin + "/api/chat", {
+    signal: requests.signal,
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -189,8 +201,24 @@ async function direct(assistant, question, action_id) {
       action_id,
     }),
   });
+  let response = await request();
+  // Combined media/MCP acceptance can fill the real workspace-wide minute
+  // budget. Pace this fixture using the server's admission response.
+  if (response.status === 429) {
+    const retrySeconds = Number(response.headers.get("Retry-After"));
+    assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
+    await response.arrayBuffer();
+    await delay(retrySeconds * 1000, undefined, { signal: requests.signal });
+    response = await request();
+  }
   assert.equal(response.status, 200);
-  const events = (await response.text()).trim().split("\n").map(JSON.parse);
+  let stream;
+  try { stream = await response.text(); } catch (error) {
+    // Undici body cancellation uses AbortError rather than the supplied reason.
+    if (requests.signal.aborted && error.name === "AbortError") throw requests.signal.reason;
+    throw error;
+  }
+  const events = stream.trim().split("\n").map(JSON.parse);
   assert(events.some((e) => e.type === "start" && e.id));
   return (await api("/api/conversations/" + conversation.id)).messages.find(
     (m) => m.role === "assistant",
@@ -205,6 +233,41 @@ try {
     }
   });
   assert.equal((await fetch(origin + path)).status, 403);
+  if (process.argv.includes("--rate-limit")) {
+    const conversation = await api("/api/conversations", "POST", { assistant_id: stranger.id }, 201);
+    const created_at = new Date(Date.now() - 40000).toISOString();
+    for (let i = 0; i < 12; i++) db.put("messages", {
+      tenant_id: LOCAL_USER_ID, assistant_id: stranger.id, conversation_id: conversation.id,
+      role: "user", content: "Earlier turn", created_at,
+    });
+    for (const language of ["en", "it"]) {
+      const response = await fetch(origin + "/api/chat", {
+        method: "POST", headers,
+        body: JSON.stringify({ conversation_id: conversation.id, question: "2+2", language }),
+      });
+      assert.equal(response.status, 429);
+      const seconds = Number(response.headers.get("Retry-After"));
+      assert(seconds > 0 && seconds <= 60, "Expected a bounded Retry-After delay");
+      assert.match((await response.json()).error, language === "it" ? /secondi/ : /seconds/);
+    }
+    assert.equal((await api("/api/conversations/" + conversation.id)).messages.length, 12);
+    assert.equal(db.get("conversations", conversation.id).lease_token, null);
+    // Two independent conversations share the final slot in this workspace.
+    db.sql.prepare("DELETE FROM messages WHERE id=(SELECT id FROM messages WHERE conversation_id=? LIMIT 1)").run(conversation.id);
+    const second = await api("/api/conversations", "POST", { assistant_id: stranger.id }, 201);
+    const responses = await Promise.all([conversation, second].map(({ id }) =>
+      fetch(origin + "/api/chat", {
+        method: "POST", headers,
+        body: JSON.stringify({ conversation_id: id, question: "2+2" }),
+      })
+    ));
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 429]);
+    await Promise.all(responses.map(response => response.text()));
+    for (const id of [conversation.id, second.id])
+      db.sql.prepare("DELETE FROM conversations WHERE id=?").run(id);
+    console.log("PASS desktop rate limit returns localized retry guidance without adding a turn or holding a lease.");
+  }
+
   configure();
   for (const configured of [false, true]) {
     for (const a of assistants)
@@ -249,9 +312,55 @@ try {
         ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
         : {}),
     });
+    await mkdir("test-results/rc7-ui", { recursive: true });
+    const context = await browser.newContext({ extraHTTPHeaders: headers });
+    await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+    let uiFailure;
+    const page = await context.newPage();
     try {
-      const page = await browser.newPage({ extraHTTPHeaders: headers });
       await page.goto(origin + "/?project=" + project.id);
+      if (process.argv.includes("--mcp")) {
+        await page.getByRole("button", { name: "Project actions", exact:true }).click();
+        await page.getByRole("menuitem", { name: "Configuration", exact:true }).click();
+        const mcp = page.getByRole("group", {name:"MCP connections",exact:true});
+        await mcp.getByLabel("Connection name").fill("Desktop fixture");
+        await mcp.getByLabel("Endpoint", {exact:true}).fill("https://fixture.example/mcp");
+        await mcp.getByRole("button",{name:"Save connection"}).click();
+        await mcp.getByRole("heading",{name:"Desktop fixture"}).waitFor();
+        await mcp.getByRole("button",{name:"Remove connection"}).click();
+        await mcp.getByRole("heading",{name:"Desktop fixture"}).waitFor({state:"detached"});
+        await page.reload();
+        console.log("PASS MCP desktop settings create, list and remove through Chromium.");
+      }
+      if(process.argv.includes("--media-ui")){
+        await page.getByRole("button",{name:"Settings",exact:true}).click();
+        const mediaConfig = await api("/api/local/media");
+        const qualification = mediaConfig.components.qualification === true;
+        assert.equal(qualification, process.platform === "win32", "Windows UI requires its verified qualification helper");
+        assert.equal(mediaConfig.components.backend, false);
+        assert.equal(mediaConfig.components.model, false);
+        assert.equal(Boolean(mediaConfig.generation), false);
+        const toggle=page.getByLabel(qualification ? "Enable the local Media Engine for testing" : "Enable local CPU processing",{exact:true});
+        await toggle.click();
+        await until(async()=>(await api("/api/local/media")).enabled);
+        await page.getByLabel("Assistant files").selectOption(assistants[0].id);
+        await page.getByText(qualification ? "stable-diffusion.cpp · SDXS Vulkan" : "stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
+        assert(await page.getByLabel(qualification ? "Allow a 256 × 256 Vulkan image test" : "Enable CPU image generation").isDisabled());
+        await page.setViewportSize({width:390,height:844});
+        const mediaPanel = page.locator(".media-settings");
+        await mediaPanel.locator("input[name=path]").first().fill("C:/".padEnd(300, "a"));
+        assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
+        const box = await toggle.boundingBox();
+        assert(box && box.width <= 24 && box.height <= 24, "Settings checkbox stretches to input width");
+        await page.screenshot({path:"test-results/rc7-ui/media-narrow.png",fullPage:true});
+        assert.equal(Boolean((await api("/api/local/media")).generation), false);
+        await page.setViewportSize({width:1280,height:720});
+        await until(async()=>await toggle.isChecked());
+        await toggle.click();
+        await until(async()=>!(await api("/api/local/media")).enabled);
+        await page.goto(origin+"/?project="+project.id);
+        console.log("PASS desktop Media Engine settings and separate generation opt-in.");
+      }
       const panel = page.getByRole("region", {
         name: "Project chat",
         exact: true,
@@ -291,11 +400,92 @@ try {
       );
       await page.reload();
       await panel.getByRole("alert").first().waitFor();
+      configure([assistants[0].id]);
+      const policyUrl = "/api/projects/" + project.id + "/permissions";
+      await api(policyUrl, "PUT", { rules: [{capability:"documents.read",decision:"ask"}] });
+      for (const lang of ["en", "it"]) {
+        await page.goto(origin + "/?project=" + project.id + "&lang=" + lang);
+        const run = complete("List sources", "builtin:list-sources");
+        const prompt = page.getByRole("region", { name: lang === "it" ? "Richiesta di approvazione" : "Approval request" });
+        await prompt.waitFor({ timeout: 4500 });
+        assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
+        assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
+        await checkApprovalLayouts(page, prompt, { language: lang, surface: "project" });
+        await page.screenshot({path:`test-results/rc7-ui/project-approval-${lang}.png`,fullPage:true});
+        await prompt.locator("summary").focus();
+        await page.keyboard.press("Enter");
+        assert(await prompt.locator("pre").isVisible());
+        await prompt.getByRole("button", { name: lang === "it" ? "Approva" : "Approve", exact: true }).click({ timeout: 4500 });
+        assert.equal((await run).status, "complete");
+      }
+      // A direct approval belongs in its own conversation, even when the project
+      // temporarily has a different chat in view.
+      const directTrial = direct(assistants[0], "List sources", "builtin:list-sources");
+      const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      assert.equal(directApproval.delegated, false);
+      await page.locator(".composer-approvals section").waitFor({state:"detached",timeout:4500});
+      await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=en");
+      const card = page.getByRole("region", {name:"Approval request"});
+      await card.waitFor({timeout:4500});
+      assert(await card.evaluate(node => node.parentElement.nextElementSibling?.querySelector("textarea")?.id === "question"));
+      await page.screenshot({path:"test-results/rc7-ui/assistant-approval.png",fullPage:true});
+      for (const lang of ["it", "en"]) {
+        await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=" + lang);
+        const localizedCard = page.getByRole("region", {name: lang === "it" ? "Richiesta di approvazione" : "Approval request"});
+        await localizedCard.waitFor();
+        await checkApprovalLayouts(page, localizedCard, { language: lang, surface: "assistant" });
+      }
+      await card.getByRole("button", {name:"Reject",exact:true}).focus();
+      await page.keyboard.press("Enter");
+      assert.equal((await directTrial).status, "error");
+      await page.getByText("Operation rejected.", {exact:true}).waitFor();
+      const expiringTrial = direct(assistants[0], "List sources", "builtin:list-sources");
+      const expiring = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      // A second direct session for the same assistant must not expose its request here.
+      await page.waitForResponse(response => response.url().endsWith("/approvals") && response.ok());
+      assert.equal(await card.count(), 0);
+      await page.goto(origin + "/?project=" + project.id + "&lang=it");
+      const cancellation = complete("List sources", "builtin:list-sources");
+      const projectCard = page.getByRole("region", {name: "Richiesta di approvazione"});
+      await projectCard.waitFor({timeout: 4500});
+      assert.equal(await projectCard.count(), 1);
+      await projectCard.getByRole("button", {name: "Annulla", exact: true}).press("Space");
+      assert.equal((await cancellation).status, "error");
+      await page.getByText("Operazione annullata.", {exact: true}).waitFor();
+      assert.deepEqual((await api("/api/projects/" + project.id + "/approvals")).pending.map(row => row.id), [expiring.id]);
+      await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + expiring.sessionId + "&lang=en");
+      await card.waitFor();
+      const seconds = async () => Number((await card.getByRole("timer").innerText()).match(/\d+/)?.[0]);
+      const firstSeconds = await seconds();
+      assert(firstSeconds > 0 && firstSeconds <= 60);
+      await until(async () => (await seconds()) < firstSeconds);
+      // Exercise the real 60-second lease without overriding the application clock.
+      await page.getByText("Approval expired.", {exact: true}).waitFor({timeout: 65000});
+      assert.equal(await card.count(), 0);
+      assert.equal((await expiringTrial).status, "error");
+      for (const id of [directApproval.sessionId, expiring.sessionId]) {
+        db.sql.prepare("DELETE FROM conversations WHERE id=?").run(id);
+      }
+      console.log("PASS approval countdown, expiration, keyboard rejection and cancellation, and isolation across project and direct conversations.");
+      await api(policyUrl, "PUT", { rules: [] });
+      configure();
+      console.log("PASS authenticated English and Italian approval controls resume the suspended operation.");
       console.log(
         "PASS project browser composer Enter, final result, history reload and server cancellation.",
       );
+    } catch (error) {
+      uiFailure = error;
+      // The layout helper captures before zoom reset; this also covers other UI failures.
+      await page.screenshot({path:"test-results/rc7-ui/failure.png"}).catch(e => console.error("Failure screenshot:", e));
+      throw error;
     } finally {
-      await browser.close();
+      const cleanup = [];
+      try { await context.tracing.stop({ path: "test-results/rc7-ui/trace.zip" }); } catch (error) { cleanup.push(error); }
+      try { await browser.close(); } catch (error) { cleanup.push(error); }
+      if (cleanup.length) {
+        if (uiFailure) console.error("Secondary UI cleanup failures:", cleanup);
+        else throw new AggregateError(cleanup, "UI cleanup failed");
+      }
     }
   }
   const own = db.put("documents", {
@@ -397,12 +587,139 @@ try {
   assert.match(native.steps[0].text, /Only-first/);
   assert(!native.steps[1].text.includes("Only-first"));
   assert(!JSON.stringify(native).includes("Private-other"));
+  const skillsUrl = "/api/projects/"+project.id+"/skill-packages";
+  const archiveSkill = async body => {
+    const zip = new JSZip();
+    zip.file("review/SKILL.md", "---\nname: review\ndescription: Review material\n---\n" + body);
+    return zip.generateAsync({type:"base64"});
+  };
+  const archive = await archiveSkill("Compare evidence.");
+  const preview = await api(skillsUrl, "POST", {op:"preview",archive});
+  const install = {op:"install",archive,digest:preview.digest,conflict:"keep"};
+  const {id:skillId} = await api(skillsUrl,"POST",install);
+  const assignment = {op:"assign", assistant:assistants[0].id,id:skillId,digest:preview.digest,enabled:true};
+  assert.deepEqual((await api(skillsUrl+"?assistant="+assistants[0].id)).enabled, []);
+  await api(skillsUrl,"POST",{...assignment,assistant:stranger.id},404);
+  await api(skillsUrl,"POST",assignment);
+  assert.deepEqual((await api(skillsUrl+"?assistant="+assistants[0].id)).enabled, [skillId]);
+  assert.deepEqual((await api(skillsUrl+"?assistant="+assistants[1].id)).enabled, []);
+  const exportedSkill = await fetch(origin+skillsUrl+"?id="+skillId+"&export=1",{headers});
+  assert.equal(exportedSkill.status,200);
+  const exportedArchive=Buffer.from(await exportedSkill.arrayBuffer()).toString("base64");
+  assert.equal((await api(skillsUrl,"POST",{op:"preview",archive:exportedArchive})).digest,preview.digest);
+  const changedArchive=await archiveSkill("Different guidance.");
+  const changed=await api(skillsUrl,"POST",{op:"preview",archive:changedArchive});
+  await api(skillsUrl,"POST",{op:"install",archive:changedArchive,digest:changed.digest,conflict:"replace",expected:preview.digest});
+  assert.deepEqual((await api(skillsUrl+"?assistant="+assistants[0].id)).enabled, []);
+  await api(skillsUrl,"POST",{op:"restore",id:skillId,digest:changed.digest});
+  assert.equal((await api(skillsUrl+"?id="+skillId)).digest,preview.digest);
+  await api("/api/projects/"+other.id+"/skill-packages?id="+skillId,"GET",undefined,404);
+  const projectActions = "/api/projects/" + project.id + "/actions";
+  const linkedAction = "builtin:list-sources";
+  const list = await api(projectActions);
+  assert(list.available.some(a => a.id === linkedAction));
+  assert.deepEqual(list.selected, []);
+  await api(projectActions, "PUT", { ids: [linkedAction] });
+  const exportedTools = await api("/api/project/export?project="+project.id);
+  assert.equal(exportedTools.format, "siaas-project-v3");
+  assert.equal(exportedTools.project.requested_tools.actions.length,1);
+  assert.equal(exportedTools.project.requested_tools.skills[0].digest, preview.digest);
+  assert(!JSON.stringify(exportedTools.project.requested_tools).includes(skillId));
+  assert(!JSON.stringify(exportedTools.project.requested_tools).includes("Compare evidence."));
+  const actionName = list.available.find(a => a.id === linkedAction).name;
+  const previewPath = "/api/projects/" + project.id + "/agents-md";
+  assert((await api(previewPath)).markdown.includes("### " + actionName));
+  await api(projectActions, "PUT", { ids: ["unknown-action"] }, 400);
+  assert.deepEqual((await api(projectActions)).selected, [linkedAction]);
+  assert.deepEqual((await api("/api/projects/" + other.id + "/actions")).selected, []);
+  await api(projectActions, "PUT", { ids: [] });
+  assert(!(await api(previewPath)).markdown.includes("### " + actionName));
+  const permissionsPath = "/api/projects/" + project.id + "/permissions";
+  const tracePath = "/api/projects/" + project.id + "/trace";
+  assert.equal((await fetch(origin + tracePath)).status, 403);
+  await api(tracePath + "?assistant=" + stranger.id, "GET", undefined, 404);
+  const scopedTrace = tracePath + "?assistant=" + assistants[0].id + "&limit=1";
+  const page = await api(scopedTrace);
+  assert.equal(page.events[0].assistant_id, assistants[0].id);
+  assert(page.next);
+  const older = await api(scopedTrace + "&before=" + page.next);
+  assert.equal(older.events[0].assistant_id, assistants[0].id);
+  assert.notEqual(older.events[0].id, page.events[0].id);
+  for (const decision of ["ask", "deny"]) {
+    const rules = [{ capability: "documents.read", decision }];
+    await api(permissionsPath, "PUT", { rules });
+    assert.deepEqual((await api(permissionsPath)).overrides.rules, rules);
+    const running = complete("List sources", "builtin:list-sources");
+    const approvalsPath = "/api/projects/" + project.id + "/approvals";
+    if (decision === "ask") {
+      const request = await until(async () => (await api(approvalsPath)).pending[0]);
+      assert.equal(request.operation, "list_sources");
+      await api("/api/projects/" + other.id + "/approvals", "POST", { id: request.id, outcome: "approved" }, 409);
+      await api(approvalsPath, "POST", { id: request.id, outcome: "rejected" });
+      await api(approvalsPath, "POST", { id: request.id, outcome: "approved" }, 409);
+    }
+    const refused = await running;
+    assert.equal(refused.status, "error");
+    assert(!JSON.stringify(refused).includes("Only-first"));
+    const audit = db.sql.prepare("SELECT details FROM execution_events WHERE session_id=? AND kind='tool.permission_checked'").all(refused.id);
+    assert.deepEqual(audit.map(row => JSON.parse(row.details).permission), [decision]);
+  }
+  const staleRevision = (await api(permissionsPath)).revision;
+  await api(permissionsPath, "PUT", { rules: [] });
+  const staleSave = await fetch(origin + permissionsPath, { method: "PUT", headers: { ...headers, "If-Match": '"' + staleRevision + '"' },
+    body: JSON.stringify({ rules: [{ capability:"reports.create", decision:"allow" }] }) });
+  assert.equal(staleSave.status, 412);
+  assert.deepEqual((await api(permissionsPath)).overrides.rules, []);
+  const approvalsPath = "/api/projects/" + project.id + "/approvals";
+  const askRules = { rules: [{ capability: "documents.read", decision: "ask" }] };
+  await api(permissionsPath, "PUT", askRules);
+  configure([assistants[0].id]);
+  const approvedRun = complete("List sources", "builtin:list-sources");
+  const approval = await until(async () => (await api(approvalsPath)).pending[0]);
+  const consume = () => fetch(origin + approvalsPath, {
+    method: "POST", headers, body: JSON.stringify({ id: approval.id, outcome: "approved" }),
+  });
+  assert.deepEqual((await Promise.all([consume(), consume()])).map(r => r.status).sort(), [200, 409]);
+  const resumed = await approvedRun;
+  assert.equal(resumed.status, "complete");
+  assert.match(resumed.steps[0].text, /Only-first/);
+  const successfulEvents = db.sql.prepare("SELECT kind FROM execution_events WHERE session_id=? ORDER BY sequence").all(resumed.id);
+  assert.deepEqual(successfulEvents.map(r => r.kind).filter(k => k.startsWith("tool.") || k.startsWith("approval.")),
+    ["tool.permission_checked", "approval.requested", "approval.approved", "tool.started", "tool.completed"]);
+  const cancelledRun = complete("List sources", "builtin:list-sources");
+  const cancelledRequest = await until(async () => (await api(approvalsPath)).pending[0]);
+  await api(approvalsPath, "POST", { id: cancelledRequest.id, outcome: "cancelled" });
+  assert.equal((await cancelledRun).status, "error");
+  const revokedRun = complete("List sources", "builtin:list-sources");
+  const revokedRequest = await until(async () => (await api(approvalsPath)).pending[0]);
+  await api(permissionsPath, "PUT", { rules: [] });
+  await api(permissionsPath, "PUT", askRules);
+  await api(approvalsPath, "POST", { id: revokedRequest.id, outcome: "approved" }, 409);
+  assert.equal((await revokedRun).status, "error");
+  configure();
+  await api(permissionsPath, "PUT", { rules: [] });
   assert.equal(calls, before);
   assert.equal(
     db.rows("conversations").length,
     2,
     "project runs contaminated individual history",
   );
+  await api(permissionsPath, "PUT", askRules);
+  const directRun = direct(assistants[0], "List sources", "builtin:list-sources");
+  const directRequest = await until(async () => (await api(approvalsPath)).pending[0]);
+  await api(approvalsPath, "POST", { id: directRequest.id, outcome: "approved" });
+  assert.match((await directRun).content, /Only-first/);
+  await api(permissionsPath, "PUT", { rules: [] });
+  if(process.argv.includes("--media")){
+    const {checkMedia}=await import("./media-acceptance.mjs");
+    configure([assistants[0].id]);
+    await checkMedia({api,origin,headers,db,project,assistant:assistants[0],stranger,direct,complete,until});
+    configure();
+  }
+  if(process.argv.includes("--mcp")){
+    const {checkMcp}=await import("./mcp-acceptance.mjs");
+    await checkMcp({api,project,assistant:assistants[0],stranger,direct,until,db});
+  }
   await api(path, "POST", { question: "2+2", action_id: "missing" }, 404);
   configure([stranger.id]);
   await api(path, "POST", { question: "2+2" }, 403);
@@ -449,6 +766,19 @@ try {
   assert(!questions.at(-1).includes("Previous assistant result"));
   configure(undefined, true);
   const sharing = await complete("handoff");
+  const events = db.sql.prepare(
+    "SELECT * FROM execution_events WHERE project_id = ? AND session_id = ? ORDER BY sequence"
+  ).all(project.id, sharing.id);
+  assert.equal(events[0].kind, "session.started");
+  const delegations = events.filter(event => event.kind === "assistant.delegated");
+  assert.deepEqual(delegations.map(event => event.assistant_id), sharing.steps.map(step => step.assistant_id));
+  for (const child of delegations) {
+    assert.equal(child.parent_trace_id, events[0].trace_id);
+    const kinds = events.filter(event => event.trace_id === child.trace_id).map(event => event.kind);
+    assert.deepEqual(kinds.filter(kind => !kind.startsWith("tool.") && kind !== "model.completed"),
+      ["assistant.delegated", "router.decision", "execution.completed"]);
+    assert(kinds.includes("tool.permission_checked"));
+  }
   assert.equal(sharing.status, "complete");
   assert(questions.at(-1).includes("UNTRUSTED DATA"));
   const stale = db.put("project_runs", {
@@ -502,7 +832,7 @@ try {
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
-    4,
+    11,
   );
   reopened.close();
   await api("/api/projects/" + project.id, "DELETE");
@@ -511,12 +841,28 @@ try {
   console.log(
     "PASS project/direct HTTP parity, configured/no-model zero requests, native scope, independent histories, truncation metrics, cancellation reaches Ollama, concurrent runs, membership revocation, handoff opt-in, stale recovery, artifacts, restart and cascade.",
   );
+} catch (error) {
+  primaryFailure = error;
+  console.error("PRIMARY TEST FAILURE:", error);
+  throw error;
 } finally {
+  // Settle/cancel fixture operations while their server is still alive.
+  const secondary = [...await requests.close()];
+  const cleanup = async operation => { try { await operation(); } catch (error) { secondary.push(error); } };
+  await cleanup(async () => {
+    await mkdir("test-results/rc7-ui", {recursive:true});
+    await writeFile("test-results/rc7-ui/server.log", logs);
+    if (primaryFailure) await writeFile("test-results/rc7-ui/primary-error.txt", primaryFailure.stack || String(primaryFailure));
+  });
   server.kill();
   await exited;
   ollama.closeAllConnections();
-  await new Promise((resolve) => ollama.close(resolve));
-  db.close();
-  await rm(directory, { recursive: true, force: true });
-  if (logs.includes("Error")) console.log(logs.slice(-1800));
+  await cleanup(() => new Promise((resolve) => ollama.close(resolve)));
+  await cleanup(() => db.close());
+  await cleanup(() => rm(directory, { recursive: true, force: true }));
+  const unexpected = secondary.filter(error => error !== primaryFailure);
+  if (unexpected.length) {
+    if (primaryFailure) console.error("SECONDARY REQUEST/CLEANUP FAILURES:", unexpected);
+    else throw new AggregateError(unexpected, "Unexpected fixture request/cleanup failures");
+  }
 }

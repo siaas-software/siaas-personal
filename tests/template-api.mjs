@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 const ollama = createServer((req, res) => {
@@ -40,7 +40,7 @@ try {
     await new Promise(r => setTimeout(r, 100));
   }
   const presets = await api('/api/templates');
-  assert.deepEqual(presets.map(t => t.name), ['Computer Science Study', 'Production Planning', 'Personal Finance', 'Construction Cost Analysis', 'Technical Documentation', 'Materials & Procurement', 'PDF Maintenance Acceptance Review', 'Spreadsheet Purchase Order Reconciliation']);
+  assert.deepEqual(presets.map(t => t.name), ['Computer Science Study', 'Production Planning', 'Personal Finance', 'Construction Cost Analysis', 'Technical Documentation', 'Materials & Procurement', 'PDF Maintenance Acceptance Review', 'Spreadsheet Purchase Order Reconciliation', 'Business Launch & Business Plan', 'AI Image Studio', 'AI Video Studio']);
   const project = await api('/api/projects', 'POST', { template_id: presets[0].id });
   const workspace = await api('/api/workspace');
   assert.match(workspace.version, /^\d+\.\d+\.\d+/);
@@ -73,7 +73,10 @@ try {
   const exported = await api(`/api/project/export?project=${project.id}`);
   assert.equal(exported.format, 'siaas-project-v2');
   assert.equal(exported.project.orchestration.enabled, true);
-  assert.deepEqual(exported.project.orchestration.assistant_indices, [2, 0]);
+  // Workspace lists newest first, portable export lists oldest first.
+  // Verify participant identity, not coincidental equal-millisecond ordering.
+  const selectedNames = [assistants[2].name, assistants[0].name];
+  assert.deepEqual(exported.project.orchestration.assistant_indices.map(i => exported.project.assistants[i].name), selectedNames);
   assert(!JSON.stringify(exported.project.orchestration).includes(assistants[0].id));
   assert(exported.project.assistants.every(a => a.sources.length === 1 && a.model === null && !('color' in a)));
   assert(!JSON.stringify(exported).includes('SECRET_LOCAL_TEXT_123'));
@@ -90,7 +93,8 @@ try {
   const fresh = (await api('/api/workspace')).assistants.filter(a => a.project_id === empty.id);
   assert.equal(fresh.length, 3);
   const importedConfig = (await api("/api/workspace")).projects.find(p => p.id === empty.id).orchestration;
-  assert.deepEqual(importedConfig.assistant_ids, [fresh[2].id, fresh[0].id]);
+  assert.deepEqual(importedConfig.assistant_ids.map(id => fresh.find(a => a.id === id)?.name), selectedNames);
+  assert(importedConfig.assistant_ids.every(id => !assistants.some(a => a.id === id)));
   assert.equal(importedConfig.enabled, true);
   assert.equal(importedConfig.share_results, true);
   for (const assistant of fresh) assert.equal((await api(`/api/documents?assistant=${assistant.id}`))[0].enabled, true);
@@ -118,7 +122,52 @@ try {
   assert.equal((await request('/api/templates', 'POST', {
     format: 'siaas-project-v1', project: { name: 'Bad key', palette: 'unknown', assistants: [] },
   })).status, 400);
-  console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 8 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
+  if (process.env.SIAAS_TEST_RC7_TEMPLATES) {
+    for (const [slug, count] of [['business-launch-plan',5],['ai-image-studio',2],['ai-video-studio',2]]) {
+      const bundle=JSON.parse(await readFile(join(process.env.SIAAS_TEST_RC7_TEMPLATES,'templates',slug+'.json'),'utf8'));
+      const destination=await api('/api/projects','POST',{name:slug});
+      await api('/api/project/import?project='+destination.id,'POST',bundle);
+      const portable=await api('/api/project/export?project='+destination.id);
+      assert.equal(portable.project.assistants.length,count);
+      assert.deepEqual(portable.project.assistants,bundle.project.assistants);
+      assert.deepEqual(portable.project.orchestration,bundle.project.orchestration);
+      assert.equal(portable.project.orchestration.enabled,false);
+      assert.equal(portable.project.orchestration.share_results,false);
+      assert.equal(portable.project.requested_tools,undefined);
+      assert.deepEqual((await api('/api/projects/'+destination.id+'/mcp')).servers,[]);
+      const assistants=(await api('/api/workspace')).assistants.filter(a=>a.project_id===destination.id);
+      for(const assistant of assistants){
+        assert.equal(assistant.model_id,null);
+        assert.deepEqual(await api('/api/assistants/'+assistant.id+'/media'),[]);
+      }
+      if(slug==='business-launch-plan'){
+        const analyst=assistants.find(a=>a.name==='Financial Scenario Analyst');
+        assert(analyst);
+        const title='financial-scenarios.csv';
+        const bytes=await readFile(join(process.env.SIAAS_TEST_RC7_TEMPLATES,'examples','business-launch-plan',title));
+        const doc=await api('/api/documents','POST',{assistant_id:analyst.id,title,kind:'csv',byte_size:bytes.length});
+        assert((await fetch(origin+'/api/local/files/'+doc.id,{method:'PUT',headers,body:bytes})).ok);
+        await api('/api/documents/'+doc.id+'/process','POST');
+        const [dataset]=(await api('/api/local/structured?assistant='+analyst.id)).datasets;
+        await api('/api/local/structured','POST',{assistantId:analyst.id,action:'mapping',id:dataset.id,value:{...dataset.mapping,confirmed:true}});
+        const derived=(as,operator,left,right)=>({op:'derive',as,operator,left:{column:left},right:{column:right}});
+        const value={stages:[{id:'forecast',datasetId:dataset.id,steps:[
+          derived('revenue','multiply','c3','c4'),derived('variable','multiply','c3','c5'),
+          derived('margin','subtract','revenue','variable'),derived('operating','subtract','margin','c6'),
+          derived('net','subtract','operating','c7'),
+          {op:'group',by:['c2'],aggregates:[{as:'net_eur',fn:'sum',column:'net'},{as:'sales_eur',fn:'sum',column:'revenue'}]}
+        ]}],output:'forecast'};
+        const result=await api('/api/local/structured','POST',{assistantId:analyst.id,action:'query',value});
+        assert.deepEqual(result.rows.map(r=>[r.c2,r.sales_eur,r.net_eur]).sort(),[['base','4500','-300'],['stress','2875','-1275']]);
+        assert(result.evidence.length);
+        const peer=assistants.find(a=>a.id!==analyst.id);
+        assert.equal((await api('/api/local/structured?assistant='+peer.id)).datasets.length,0);
+        console.log('PASS Business Launch fixture via desktop financial analyst: base EUR -300, stress EUR -1275 with source evidence.');
+      }
+      console.log('PASS official draft template import/export, assistant isolation and inactive capabilities: '+slug);
+    }
+  }
+  console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 11 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
 } finally {
   server.kill('SIGKILL'); await new Promise(r => server.once('exit', r));
   await new Promise(resolve => ollama.close(resolve));

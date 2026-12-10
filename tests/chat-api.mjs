@@ -436,6 +436,9 @@ try {
   assert(agentModel.recent.every(r => r.inputTokens === 20 && r.outputTokens === 10));
   assert(overview.models.find(m => m.name === "embeddinggemma:latest").recent.some(r => r.kind === "embedding"));
   if (process.env.SIAAS_TEST_UI === "1") {
+    // The API scenarios share the desktop profile and its 12-message rolling limit.
+    // Start the UI scenarios after those requests leave the one-minute window.
+    await pause(60_100);
     const { chromium } = await import("playwright");
     browser = await chromium.launch({
       headless: true,
@@ -445,6 +448,7 @@ try {
         : {}),
     });
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 1050 },
       extraHTTPHeaders: { "x-siaas-desktop-key": key },
     });
@@ -471,11 +475,11 @@ try {
     await page.goto(url);
     await page
       .getByRole("status")
-      .filter({ hasText: "Agente attivo" })
+      .filter({ hasText: "Agent active" })
       .waitFor();
-    await page.getByText("Attività dell’agente", { exact: true }).click();
+    await page.getByText("Agent activity", { exact: true }).click();
     await page
-      .getByText("Report salvato e disponibile per il download.", {
+      .getByText("Report saved and ready to download.", {
         exact: true,
       })
       .waitFor();
@@ -495,9 +499,9 @@ try {
       /# Report SIAAS Personal/,
     );
     await page
-      .getByPlaceholder("Scrivi un messaggio…")
+      .getByPlaceholder("Type a message…")
       .fill("Cerca nei documenti e crea un report aggiornato.");
-    await page.getByRole("button", { name: "Invia domanda" }).click();
+    await page.getByRole("button", { name: "Your question" }).click();
     await page
       .getByRole("link", { name: "Report SIAAS Personal · Markdown" })
       .nth(1)
@@ -518,11 +522,13 @@ try {
         fullPage: true,
       });
     await page
-      .getByRole("tab", { name: "Configurazione", exact: true })
+      .getByRole("tab", { name: "Configuration", exact: true })
       .click();
+    await page.getByRole("heading", { name: "Configure assistant" }).waitFor();
+    await page.getByRole("tab", { name: "Models", exact: true }).click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Agente attivo" })
+      .filter({ hasText: "Agent active" })
       .waitFor();
     const changed = await fetch(
       `${origin}/api/assistants/${agentFixture.assistant.id}`,
@@ -539,10 +545,10 @@ try {
     await page.goto(url);
     await page
       .getByRole("status")
-      .filter({ hasText: "Chat normale" })
+      .filter({ hasText: "Standard chat" })
       .waitFor();
-    await page.getByPlaceholder("Scrivi un messaggio…").fill("Confermi?");
-    await page.getByRole("button", { name: "Invia domanda" }).click();
+    await page.getByPlaceholder("Type a message…").fill("Confermi?");
+    await page.getByRole("button", { name: "Your question" }).click();
     await page.getByText("Sì, sono operativo.", { exact: true }).waitFor();
     await page.waitForFunction(
       () =>

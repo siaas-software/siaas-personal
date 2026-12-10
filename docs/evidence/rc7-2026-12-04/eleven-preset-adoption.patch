@@ -1,0 +1,121 @@
+diff --git a/templates-source.json b/templates-source.json
+index 40a67aa..e7d2d8b 100644
+--- a/templates-source.json
++++ b/templates-source.json
+@@ -14,6 +14,9 @@
+     "technical-documentation",
+     "materials-procurement",
+     "pdf-maintenance-acceptance",
+-    "spreadsheet-purchase-reconciliation"
++    "spreadsheet-purchase-reconciliation",
++    "business-launch-plan",
++    "ai-image-studio",
++    "ai-video-studio"
+   ]
+ }
+diff --git a/tests/project-flows.mjs b/tests/project-flows.mjs
+index 6f92ebb..8300861 100644
+--- a/tests/project-flows.mjs
++++ b/tests/project-flows.mjs
+@@ -213,7 +213,7 @@ try {
+   assert.equal((await request(`/api/conversations/${conversation.id}`)).status, 404);
+   await assert.rejects(access(join(directory, 'data', 'files', doc.storage_path)));
+   const retainedTemplates = await api('/api/templates');
+-  assert.equal(retainedTemplates.filter(t => t.builtin_key).length, 8);
++  assert.equal(retainedTemplates.filter(t => t.builtin_key).length, 11);
+   assert.deepEqual(retainedTemplates.filter(t => !t.builtin_key).map(t => t.name).sort(), ['Evento riutilizzabile', 'Template importato']);
+   await page.getByRole('button', { name: 'New project', exact: true }).first().click();
+   await page.getByLabel('Project name', { exact: true }).fill('Project bianco');
+diff --git a/tests/template-palettes-ui.mjs b/tests/template-palettes-ui.mjs
+index 648b14c..e947b3f 100644
+--- a/tests/template-palettes-ui.mjs
++++ b/tests/template-palettes-ui.mjs
+@@ -175,7 +175,12 @@ try {
+       "#E1F5F4",
+     ],
+   );
+-  assert.equal(templates.length, 8);
++  expected.push(
++    ["business-launch-plan", "Business Launch & Business Plan", "rgb(249, 243, 217)", "rgb(98, 80, 22)", "#F9F3D9"],
++    ["ai-image-studio", "AI Image Studio", "rgb(251, 234, 240)", "rgb(121, 52, 78)", "#FBEAF0"],
++    ["ai-video-studio", "AI Video Studio", "rgb(233, 237, 241)", "rgb(52, 68, 83)", "#E9EDF1"],
++  );
++  assert.equal(templates.length, 11);
+   const contrast = (a, b) => {
+     const luminance = (color) => {
+       const [r, g, b] = color
+diff --git a/tests/template-presentation.test.ts b/tests/template-presentation.test.ts
+index 624af34..d67a1de 100644
+--- a/tests/template-presentation.test.ts
++++ b/tests/template-presentation.test.ts
+@@ -29,6 +29,9 @@ const assignments = {
+   "materials-procurement": "aqua",
+   "pdf-maintenance-acceptance": "lavender",
+   "spreadsheet-purchase-reconciliation": "aqua",
++  "business-launch-plan": "lemon",
++  "ai-image-studio": "rose",
++  "ai-video-studio": "slate",
+ };
+ for (const [key, paletteKey] of Object.entries(assignments)) {
+   test(`${key}: semantic palette controls card, preview, export and new project`, () => {
+@@ -159,7 +162,7 @@ test("upgrade adds construction templates once while preserving saved rows, proj
+     );
+     const savedTemplates = db.rows("project_templates");
+     const templates = await listTemplates(db, LOCAL_USER_ID);
+-    assert.equal(templates.length, 8);
++    assert.equal(templates.length, 11);
+     for (const row of savedTemplates)
+       assert.deepEqual(db.get("project_templates", row.id), row);
+     for (const template of templates) {
+diff --git a/tests/template-sources.test.ts b/tests/template-sources.test.ts
+index 58c34bf..06a7f42 100644
+--- a/tests/template-sources.test.ts
++++ b/tests/template-sources.test.ts
+@@ -197,6 +197,9 @@ test("new built-ins replace retired catalog entries without changing existing pr
+       "materials-procurement",
+       "pdf-maintenance-acceptance",
+       "spreadsheet-purchase-reconciliation",
++      "business-launch-plan",
++      "ai-image-studio",
++      "ai-video-studio",
+     ]);
+     const old = db.put("project_templates", {
+       tenant_id: LOCAL_USER_ID,
+@@ -212,7 +215,7 @@ test("new built-ins replace retired catalog entries without changing existing pr
+       old.id,
+     );
+     const rows = await listTemplates(db, LOCAL_USER_ID);
+-    assert.equal(rows.length, 8);
++    assert.equal(rows.length, 11);
+     assert.equal(db.get("projects", project.project.id)?.template_id, old.id);
+     for (const row of rows) {
+       assert(row.assistants.length > 0);
+diff --git a/tests/templates.test.ts b/tests/templates.test.ts
+index 4b701cb..f27c070 100644
+--- a/tests/templates.test.ts
++++ b/tests/templates.test.ts
+@@ -28,12 +28,12 @@ test("built-in templates are complete, persist once and respect tombstones acros
+   try {
+     const client = () => db;
+     const first = await listTemplates(client(), LOCAL_USER_ID);
+-    assert.equal(first.length, 8);
++    assert.equal(first.length, 11);
+     assert(first.every((t) => t.assistants.every((a) => a.instructions && a.description && a.model === null)));
+-    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 8);
++    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 11);
+     await db.from("project_templates").update({ deleted: true }).eq("id", first[0].id);
+     db.close(); db = new LocalDatabase(path);
+-    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 7);
++    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 10);
+   } finally { db.close(); rmSync(path, { recursive: true, force: true }); }
+ });
+
+@@ -100,7 +100,7 @@ test("RC5 pristine official seeds upgrade to v2 while edits, tombstones and proj
+     });
+     const before = db.get("projects", existingProject.id);
+     const first = await listTemplates(db, LOCAL_USER_ID);
+-    assert.equal(first.length, 7);
++    assert.equal(first.length, 10);
+     const upgraded = first.find((item) => item.builtin_key === "computer-science-study")!;
+     assert.deepEqual(upgraded.orchestration?.assistant_indices, [0,1,2]);
+     assert.equal(upgraded.orchestration?.enabled, false);

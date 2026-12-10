@@ -82,3 +82,11 @@ See [security and parser distribution](docs/security-readiness-2026-10-25.md) an
 [the coordinated release checklist](docs/release-readiness-1.1.0.md). The compiled
 parser excludes unused buffers/chainsaw streaming dependencies; the full lockfile
 still declares them. This does not grant missing upstream permissions.
+
+## RC7 MCP and procedural Skills
+
+The standalone desktop server includes the original license texts for
+@modelcontextprotocol/sdk 1.32.2, remark-parse 11.0.0 and unified 11.0.5
+under its licenses directory. All three use MIT. JSZip 3.10.2 is used under
+its MIT option. Its original dual-license text accompanies the parser under
+scripts/structured-licenses/node_modules_jszip/LICENSE.markdown.

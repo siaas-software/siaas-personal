@@ -1,0 +1,40 @@
+{
+  "platform": "linux/x64",
+  "node": "24.22.0",
+  "npm": "11.19.1",
+  "unit": {
+    "passed": 252,
+    "failed": 0,
+    "skipped": 0
+  },
+  "revocationFixture": {
+    "latencyMs": [
+      14.49,
+      20.76,
+      15.22,
+      29.85,
+      20.48
+    ],
+    "assertedBoundMs": 750,
+    "realWindowsGPU": false
+  },
+  "commands": {
+    "npm run typecheck": 0,
+    "npm run desktop:build": 0,
+    "node --import tsx tests/project-chat-api.mjs --media": 0,
+    "node tests/actions-api.mjs": 0,
+    "npm run test:distribution": 0,
+    "npm run desktop:prepare": 0,
+    "electron-builder --config electron-builder.cjs --linux --dir --publish never": 0,
+    "node tests/packaged-dependencies.mjs dist/linux-unpacked/resources": 0
+  },
+  "windowsCorrectiveRetest": "NOT RUN",
+  "gpuInference": "NOT AUTHORIZED",
+  "manualItalian": "NOT APPLICABLE",
+  "englishScreenReader": "NOT RUN",
+  "candidate": "e152763cb8389daa1170deac45f0a5d8a942984e",
+  "tree": "88bb2118371e524dc005c85edcdbb7f2fa1eaf73",
+  "sourceZipSha256": "6057d5ae6a1c350c00cf60cb4262fec14cecc90987818093d8be8aa2dc3ae343",
+  "verifiedSourceBlobs": 795,
+  "powershellProcedureBlocksParsed": 7
+}

@@ -1,0 +1,48 @@
+// Inspect the actual staged or unpacked resources; never launch the desktop.
+import assert from 'node:assert/strict';
+import asar from '@electron/asar';
+import { readFile, readdir } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { createHash } from 'node:crypto';
+const root=resolve(process.argv[2] || '.desktop/resources');
+const manifest=JSON.parse(await readFile(join(root,'helpers/dependencies.json'),'utf8'));
+assert.equal(manifest.tar.version,'8.0.5');
+assert(manifest.tar.inputs.length>0);
+const helper=await readFile(join(root,'helpers/install-ollama.cjs'));
+assert(helper.includes(Buffer.from('node_modules/tar/')));
+assert(!helper.includes(Buffer.from('node_modules/app-builder-lib/')));
+assert(!helper.includes(Buffer.from('node_modules/node-gyp/')));
+const vulnerable=[];
+async function scan(dir){
+ for(const ent of await readdir(dir,{withFileTypes:true})){
+  const path=join(dir,ent.name);
+  if(ent.isDirectory())await scan(path);
+  else if(ent.name==='package.json'){
+   const pkg=JSON.parse(await readFile(path,'utf8'));
+   if(['tar','glob','node-gyp','app-builder-lib'].includes(pkg.name))vulnerable.push([pkg.name,pkg.version??null,path.slice(root.length+1).replaceAll('\\','/')]);
+  }
+ }
+}
+await scan(root);
+let compiledTarDigest = null;
+if (process.argv.includes('--managed')) {
+ // Check the installed archive in its actual host path. Include both positive
+ // entries and the absence of tooling, node_modules and the raw helper.
+ const archive = join(root, 'app.asar');
+ const files = asar.listPackage(archive).map(path => path.replaceAll('\\','/').replace(/^\//,''))
+   .filter(path => !asar.statFile(archive, path).files).sort();
+ assert.deepEqual(files, [
+   'LICENSE','THIRD_PARTY_NOTICES.md','desktop/main.cjs','desktop/ollama-assets.json',
+   'desktop/ollama-manager.cjs','desktop/preload.cjs','desktop/safe-zip.cjs','desktop/updates.cjs',
+   'package.json','services/laya/LICENSE','services/morphic/LICENSE','services/morphic/NOTICE'
+ ], 'Unexpected selection in installed application archive');
+ assert.deepEqual(vulnerable, [], 'Managed server must exclude build tools and compiler archive parser');
+ const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');
+ assert.equal(guard,'throw new Error("Compiler archive acquisition disabled in managed installation");\n');
+} else {
+ assert.deepEqual(vulnerable,[['tar',null,'server/node_modules/next/dist/compiled/tar/package.json']],'Unexpected packaged tar/build tooling');
+ const compiledTar=await readFile(join(root,'server/node_modules/next/dist/compiled/tar/index.min.js'));
+ assert.deepEqual(compiledTar,await readFile('node_modules/next/dist/compiled/tar/index.min.js'));
+ compiledTarDigest=createHash('sha256').update(compiledTar).digest('hex');
+}
+console.log(JSON.stringify({tar:manifest.tar.version,tarInputs:manifest.tar.inputs.length,helperSha256:createHash('sha256').update(helper).digest('hex'),additionalTarInventory:vulnerable, nextCompiledTarSha256:compiledTarDigest,result:'PASS'}));

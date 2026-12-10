@@ -1,0 +1,737 @@
+{
+  "commit": "5b57af8608c62656a9f41af41842c90beeb55bc6",
+  "target": "linux-x64",
+  "installation": "prepared source installer",
+  "node": "24.22.0",
+  "electron": "44.9.3",
+  "files": {
+    "siaas": "7b7916ef94fa3380de130f8f1bff79fb339b9caafe134cd9dcb52d83b39ed299",
+    "resources/runtime/node": "67ca5783febb8bf85736c79fcdd92c8d6d465a0eb2a082672bcdfa76a506751c",
+    "resources/app.asar": "fd3205da1d40c6e705768f28c2d9a1d644b3b8312c0c4201cc47f1fc1b7fafc8",
+    "resources/helpers/install-ollama.cjs": "8f792c50e45b40ef19e972a08906e7c8f048d9f8fbb2511ebe25c8ca153ebbe5",
+    "resources/server/node_modules/next/dist/compiled/tar/index.min.js": "afc929b535e65468c4891a31b2243f3e6a24874707135b8e183ddc4e7cabba77",
+    "resources/server/scripts/structured-parser.cjs": "79bf51913aec2868354e9d82d7e69df02405f196a74213e43e8a85a9b79a977d"
+  },
+  "packageManifests": [
+    {
+      "path": "server/.next/node_modules/exceljs-9798f6f4656d3162/node_modules/readable-stream/package.json",
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "sha256": "469ea81f64037d1f179bcd46412217903a2924dd2e7d7d9b728659b6f12c3e69"
+    },
+    {
+      "path": "server/.next/node_modules/exceljs-9798f6f4656d3162/package.json",
+      "name": "exceljs",
+      "version": "4.4.0",
+      "sha256": "3f81d65b7244dbd7407c9d6d706877c123c2740f4667f09e059148c898455486"
+    },
+    {
+      "path": "server/.next/node_modules/mammoth-ea033c5d84d0b9b2/package.json",
+      "name": "mammoth",
+      "version": "1.13.0",
+      "sha256": "6f0646cf64afff35003fef06d3d45bc159f2cef8474e2093ee9d786658dbe73a"
+    },
+    {
+      "path": "server/.next/node_modules/papaparse-9d632d03e6114459/package.json",
+      "name": "papaparse",
+      "version": "5.5.3",
+      "sha256": "33ffa1b7b9c33ceda14e25fb7d7080098fd258f80b6dea4b37e3de34029b75fd"
+    },
+    {
+      "path": "server/.next/node_modules/unpdf-968ffb9b8a880814/package.json",
+      "name": "unpdf",
+      "version": "1.8.1",
+      "sha256": "33722f64b37a88a7a7eb12c631dd7f823d34a5d5aae96fd88e973016080e137e"
+    },
+    {
+      "path": "server/.next/node_modules/yauzl-9a64ff2034b26e17/package.json",
+      "name": "yauzl",
+      "version": "3.4.0",
+      "sha256": "d7d5418b74b185df4ad276b73cf1e36040dd417d22520354e609e2748a29fcbd"
+    },
+    {
+      "path": "server/.next/package.json",
+      "name": null,
+      "version": null,
+      "sha256": "091a04fa67c7907b98e106fcff8b964e13129754fce72d24f3025b97c4887fa3"
+    },
+    {
+      "path": "server/node_modules/@fast-csv/format/package.json",
+      "name": "@fast-csv/format",
+      "version": "4.3.5",
+      "sha256": "50d0c1251cbf62630e38ff4084dac4c85b3264a872336d3a642f9ec925ce7a4a"
+    },
+    {
+      "path": "server/node_modules/@fast-csv/parse/package.json",
+      "name": "@fast-csv/parse",
+      "version": "4.3.6",
+      "sha256": "c9dab53c201c80308af5d790878aca09b4a22c4c78a0f2a82d071a9905ce86e4"
+    },
+    {
+      "path": "server/node_modules/@img/colour/package.json",
+      "name": "@img/colour",
+      "version": "1.1.0",
+      "sha256": "bc38c5097693ed53b91c32f35fb0a52569736c7854ba2eb6d080f3252071f75c"
+    },
+    {
+      "path": "server/node_modules/@img/sharp-libvips-linux-x64/package.json",
+      "name": "@img/sharp-libvips-linux-x64",
+      "version": "1.3.4",
+      "sha256": "2c5f6f9abf74c1492622d5dc4e4da056ab0712fd71de61e03a687c88b8cdab4e"
+    },
+    {
+      "path": "server/node_modules/@img/sharp-libvips-linuxmusl-x64/package.json",
+      "name": "@img/sharp-libvips-linuxmusl-x64",
+      "version": "1.3.4",
+      "sha256": "9d93c5ff1a47f5c79286f6c832e0ab9001feff6db50b9085f578b20a663b580e"
+    },
+    {
+      "path": "server/node_modules/@img/sharp-linux-x64/package.json",
+      "name": "@img/sharp-linux-x64",
+      "version": "0.35.5",
+      "sha256": "181c58413d16ac3ce035f39c94c614031e03c023d88315712a81ed210c9fa04c"
+    },
+    {
+      "path": "server/node_modules/@img/sharp-linuxmusl-x64/package.json",
+      "name": "@img/sharp-linuxmusl-x64",
+      "version": "0.35.5",
+      "sha256": "1d41eb946e8c574f27606680c8a674adce6936ef3fc05b754be38a3e3fd3857e"
+    },
+    {
+      "path": "server/node_modules/@next/env/package.json",
+      "name": "@next/env",
+      "version": "16.4.6",
+      "sha256": "21b69ed9b6c706fe13652d69e366d17d1a78708678dfb8d319650513fd737c54"
+    },
+    {
+      "path": "server/node_modules/@swc/helpers/package.json",
+      "name": "@swc/helpers",
+      "version": "0.5.23",
+      "sha256": "10ee79b75759afbf8cfa2b8e5a2eff946c487143e935fc31b2433aa68be84596"
+    },
+    {
+      "path": "server/node_modules/@xmldom/xmldom/package.json",
+      "name": "@xmldom/xmldom",
+      "version": "0.8.15",
+      "sha256": "35aecb16da42bf3843ed197db638dff79d178fc23783bfae77070fcfa4d0ae94"
+    },
+    {
+      "path": "server/node_modules/base64-js/package.json",
+      "name": "base64-js",
+      "version": "1.5.1",
+      "sha256": "9758f3ab8c45e07bb9a368e32f9a8b3729623bbf47cbbb205b32d674ab2a91f0"
+    },
+    {
+      "path": "server/node_modules/client-only/package.json",
+      "name": "client-only",
+      "version": "0.0.1",
+      "sha256": "4d6342705767832f299b9a59c28e4275bcf02db19472732f93f67d979441df8f"
+    },
+    {
+      "path": "server/node_modules/core-util-is/package.json",
+      "name": "core-util-is",
+      "version": "1.0.3",
+      "sha256": "0067bcd4ef1c86da02a45ad770883b39a9d14aa0b00113071609d5fb3dce0bc0"
+    },
+    {
+      "path": "server/node_modules/dayjs/package.json",
+      "name": "dayjs",
+      "version": "1.11.23",
+      "sha256": "680d74784223a074188617adc534fa5460171176d9904501241bbea087c3963b"
+    },
+    {
+      "path": "server/node_modules/detect-libc/package.json",
+      "name": "detect-libc",
+      "version": "2.1.2",
+      "sha256": "ee88e5b954fdf3a8480b1d01ef767d68d8ca2c6da269f58c5cf1c5550e9aa2a7"
+    },
+    {
+      "path": "server/node_modules/dingbat-to-unicode/package.json",
+      "name": "dingbat-to-unicode",
+      "version": "1.0.2",
+      "sha256": "83b29019feaf00315f9c90953a2d10db9dc449a048c5a25462c9e6716d0251a2"
+    },
+    {
+      "path": "server/node_modules/exceljs/node_modules/readable-stream/package.json",
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "sha256": "469ea81f64037d1f179bcd46412217903a2924dd2e7d7d9b728659b6f12c3e69"
+    },
+    {
+      "path": "server/node_modules/exceljs/package.json",
+      "name": "exceljs",
+      "version": "4.4.0",
+      "sha256": "3f81d65b7244dbd7407c9d6d706877c123c2740f4667f09e059148c898455486"
+    },
+    {
+      "path": "server/node_modules/fast-csv/package.json",
+      "name": "fast-csv",
+      "version": "4.3.6",
+      "sha256": "26a04d84c16962e3d5236613b021feeabd1ff1d0c270fbda40588d276f885138"
+    },
+    {
+      "path": "server/node_modules/immediate/package.json",
+      "name": "immediate",
+      "version": "3.0.6",
+      "sha256": "1e40d711ce5348d237f7a2093d1707ca7c34fc56369f6be10c8e2dc9bcae0a96"
+    },
+    {
+      "path": "server/node_modules/inherits/package.json",
+      "name": "inherits",
+      "version": "2.0.4",
+      "sha256": "be645800bc94fd8de29c8ae91690549b316cc437100108aeea7b2f347693cc80"
+    },
+    {
+      "path": "server/node_modules/isarray/package.json",
+      "name": "isarray",
+      "version": "1.0.0",
+      "sha256": "93165ce56e458216c18240cd961a522af5b18e51da06f55d88ac552234455d95"
+    },
+    {
+      "path": "server/node_modules/jszip/package.json",
+      "name": "jszip",
+      "version": "3.10.2",
+      "sha256": "4138415020992b9a832333c64a13bd7e17faa462f7e0c0dd505f824d397f7281"
+    },
+    {
+      "path": "server/node_modules/lie/package.json",
+      "name": "lie",
+      "version": "3.3.0",
+      "sha256": "3faafb3b558146534b1849e6d2ed8a9c9c88eff27ef868827d8de17b979cf701"
+    },
+    {
+      "path": "server/node_modules/lodash.escaperegexp/package.json",
+      "name": "lodash.escaperegexp",
+      "version": "4.1.2",
+      "sha256": "2b5c665392bde5fbf35c5ac18e958c788131021b4725b4defa71a61d9864e879"
+    },
+    {
+      "path": "server/node_modules/lodash.groupby/package.json",
+      "name": "lodash.groupby",
+      "version": "4.6.0",
+      "sha256": "cffa7912cb540232fee636c38366030a73c52f778403c865a2c3b5155b61fd12"
+    },
+    {
+      "path": "server/node_modules/lodash.isboolean/package.json",
+      "name": "lodash.isboolean",
+      "version": "3.0.3",
+      "sha256": "2eb21a69e5934d240b5f9b731eb088646c496e0255667ab852fce32e82048d2e"
+    },
+    {
+      "path": "server/node_modules/lodash.isequal/package.json",
+      "name": "lodash.isequal",
+      "version": "4.5.0",
+      "sha256": "a4a7f6dd65e9868560283e99b63274b059c77294c118ecbf6769ee0080d3fbe4"
+    },
+    {
+      "path": "server/node_modules/lodash.isfunction/package.json",
+      "name": "lodash.isfunction",
+      "version": "3.0.9",
+      "sha256": "ae5a8951b6080449653b2b8532663b444017b1cf3130ca843a7fe6e8d4d47c5e"
+    },
+    {
+      "path": "server/node_modules/lodash.isnil/package.json",
+      "name": "lodash.isnil",
+      "version": "4.0.0",
+      "sha256": "5771288267ea4098ed1aaf4c10b10854d9efca7a082871aedadf5b5aff180e13"
+    },
+    {
+      "path": "server/node_modules/lodash.isundefined/package.json",
+      "name": "lodash.isundefined",
+      "version": "3.0.1",
+      "sha256": "17d22a1e1b6a1ca73b7332b264adb5b921e9653950f8daed85fd477d94496845"
+    },
+    {
+      "path": "server/node_modules/lodash.uniq/package.json",
+      "name": "lodash.uniq",
+      "version": "4.5.0",
+      "sha256": "a357366f21d7c69707dee62cb90abf2bf7892017e0f49d1a68e6d41f8b4ee13b"
+    },
+    {
+      "path": "server/node_modules/lop/package.json",
+      "name": "lop",
+      "version": "0.4.2",
+      "sha256": "129d48bc9b0e9553cf15c03967f4212511ee6437fad95fa2cac0e4dd13a0639a"
+    },
+    {
+      "path": "server/node_modules/mammoth/package.json",
+      "name": "mammoth",
+      "version": "1.13.0",
+      "sha256": "6f0646cf64afff35003fef06d3d45bc159f2cef8474e2093ee9d786658dbe73a"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@edge-runtime/cookies/package.json",
+      "name": "@edge-runtime/cookies",
+      "version": "6.0.0",
+      "sha256": "84dec8086a6d6a1176ff52a54dbc4542aeca7241214a0cf7d5af2870ee422db2"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@edge-runtime/ponyfill/package.json",
+      "name": "@edge-runtime/ponyfill",
+      "version": "4.0.0",
+      "sha256": "04d31884423b345e3abddc712adc85e10347ccf057630b23a930f1ba9af56708"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@edge-runtime/primitives/package.json",
+      "name": "@edge-runtime/primitives",
+      "version": "6.0.0",
+      "sha256": "ee5dfbcb78d0c753908a0643fc23d7486cf4478872789bca8722a88f71d5c213"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@hapi/accept/package.json",
+      "name": "@hapi/accept",
+      "version": null,
+      "sha256": "0e264b353f98a5047f47a4af7cd718888f33345d78a8bbea30eaaac585059abc"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@mswjs/interceptors/ClientRequest/package.json",
+      "name": "@mswjs/interceptors",
+      "version": null,
+      "sha256": "d01c0050c9f635ad97c5e49368f456db68dc474bb7f8ada9b78121c90ed9f287"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@napi-rs/triples/package.json",
+      "name": "@napi-rs/triples",
+      "version": null,
+      "sha256": "828a978674962e997f0f5d2920124bc17a4e9f1ba7a55d7f8ea72e25675bcef8"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@opentelemetry/api/package.json",
+      "name": "@opentelemetry/api",
+      "version": null,
+      "sha256": "a7352d5f47b67b86f38d634360f761fa2356a4256f42a5239a12892b6b08074a"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/@vercel/detect-agent/package.json",
+      "name": "@vercel/detect-agent",
+      "version": null,
+      "sha256": "c8ed9a25f3b85a9c400e05f23e998bdfa820e83665c71fd9164eb584f7684afd"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/async-retry/package.json",
+      "name": "async-retry",
+      "version": null,
+      "sha256": "b17113b29f3ee160e536bacf5332fb1cc91f81f5dba02db749491a469108b9e5"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/async-sema/package.json",
+      "name": "async-sema",
+      "version": null,
+      "sha256": "327a56df6511702ea28014e18425bd50300890fb433d1e8e8cf200ab33ac70c5"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/busboy/package.json",
+      "name": "busboy",
+      "version": null,
+      "sha256": "7ec808358d01f7e153eec8ace30496d69f066e589abd3b1deaaadaa24a2c9e78"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/bytes/package.json",
+      "name": "bytes",
+      "version": null,
+      "sha256": "f67cda9a406b0173dd8bce3165b246a7461f0b6aa8b1db5d773a8d858e618e0d"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/ci-info/package.json",
+      "name": "ci-info",
+      "version": null,
+      "sha256": "5f266b005be5715f7971df5255242ce2684ecb7d073ee597ad7a01c5049d9889"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/commander/package.json",
+      "name": "commander",
+      "version": null,
+      "sha256": "23bca2c540bfa9a86bfc07d3d3322a5821c11d9d1c8d592bc5bfbc8b0641745d"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/comment-json/package.json",
+      "name": "comment-json",
+      "version": null,
+      "sha256": "a3f86bf44c9a56dd6c9724a32938c8aa3876412ebb17400b613563f79017bf5d"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/compression/package.json",
+      "name": "compression",
+      "version": null,
+      "sha256": "bb26d52201279816e928ccd1a58ecdd0fab49d7feb3136b8c74e82b09a0f2bb9"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/conf/package.json",
+      "name": "conf",
+      "version": null,
+      "sha256": "0a761c63beca5354c035de3f8a0844a1a64f62e94d08ef8c57e2571701cb0d90"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/content-disposition/package.json",
+      "name": "content-disposition",
+      "version": null,
+      "sha256": "deee6f8ca16ef491cfcc902176392f0c06fb7bea87338f521c384a174553c7bb"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/cookie/package.json",
+      "name": "cookie",
+      "version": null,
+      "sha256": "202616a73f282bc2c6243db8781e044d0fa1090d15b0a35eea88431ebcb8ac84"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/cross-spawn/package.json",
+      "name": "cross-spawn",
+      "version": null,
+      "sha256": "427908598a096747431c250f457a5440b2b4828d6243db1c98d89ac8467b84a3"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/debug/package.json",
+      "name": "debug",
+      "version": null,
+      "sha256": "ead56d5fb4a68fe23ce148b366356f9a56c8f12e14891db6bd8425b339cb360a"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/edge-runtime/package.json",
+      "name": "edge-runtime",
+      "version": null,
+      "sha256": "9887ce733e2d0abdb8a5c2307e1ddd952f144bd8df2fd67d53595732a7590b1e"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/fast-jwt/package.json",
+      "name": "fast-jwt",
+      "version": null,
+      "sha256": "30a7f8475f6d0b3ae8c90ec35a9e11c28af2a9d9a6960daee3b6fe2f97e1ec72"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/find-up/package.json",
+      "name": "find-up",
+      "version": null,
+      "sha256": "7658d63408818236df3c4fd7107c5712d73106f7939649043b81d2fd1c18f705"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/fresh/package.json",
+      "name": "fresh",
+      "version": null,
+      "sha256": "0f8f39469d55646a4a359833c464529df8720059c1db552f9e94036c06ac4f47"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/hash.js/sha256/package.json",
+      "name": "hash.js",
+      "version": null,
+      "sha256": "9e3e1ca5476a97095284acfe43acdb69ac9de7a1cf2bcc70547bfe62538feb6f"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/httpxy/package.json",
+      "name": "httpxy",
+      "version": null,
+      "sha256": "1a24e02af08692a30d9a29580d267d14c70e307df1d1ba765fee94787fb95afa"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/image-size/package.json",
+      "name": "image-size",
+      "version": null,
+      "sha256": "0f08e3455955e889e24ae141610e910ff606c4ff779f1cb67407ad5036a15bb9"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/ipaddr.js/package.json",
+      "name": "ipaddr.js",
+      "version": null,
+      "sha256": "28f0b70ca1c217b65158ff0d05247025b2e8810351902946d3c5ff3dad209507"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/is-animated/package.json",
+      "name": "is-animated",
+      "version": null,
+      "sha256": "61fa46c5a1bb37239f12272b650527742595eb63a5104f7e625469370562585a"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/is-docker/package.json",
+      "name": "is-docker",
+      "version": null,
+      "sha256": "aac5594fc4ae98f4b297f52c91fede06bc9eca25915a216d192a6bd3952609bb"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/is-wsl/package.json",
+      "name": "is-wsl",
+      "version": null,
+      "sha256": "189b610be03f7aab4bf124bf31fcf75a03f6504b115648991c2c10dc8a11263e"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/nanoid/package.json",
+      "name": "nanoid",
+      "version": null,
+      "sha256": "9383f87d5189f73399e60c5b9666fe4930f35ba304355e3555c74f5d9d2ff006"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/p-limit/package.json",
+      "name": "p-limit",
+      "version": null,
+      "sha256": "40495ef05f0ea39ba8d64eb98e492f2d461985e18a937b87b523b3322dbae5ea"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/p-queue/package.json",
+      "name": "p-queue",
+      "version": null,
+      "sha256": "50f88936a3223c57edfde9e3844e932e20501f49403a761ec210b39d565bc2a6"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/path-browserify/package.json",
+      "name": "path-browserify",
+      "version": null,
+      "sha256": "6be7adc0449e83f7f2295aad331b7cde780dda2c97c54ba51f51de74114b02a1"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/path-to-regexp/package.json",
+      "name": "path-to-regexp",
+      "version": null,
+      "sha256": "5bf6a22265a08b61b2ab9e05a77cea0dd0f078dd086d17769a2c5b4f93a7426a"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/picomatch/package.json",
+      "name": "picomatch",
+      "version": null,
+      "sha256": "bcb6e75087cfe22755400218f098b6b36805627e5f54171abf58454f6484ac47"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/react-is/package.json",
+      "name": "react-is",
+      "version": "19.3.0-canary-278794d7-20261002",
+      "sha256": "69e79adbb6a1deb024d889b0ea9e25c3aa3ca339f60759c9413185bcd5b85bda"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/regenerator-runtime/package.json",
+      "name": "regenerator-runtime",
+      "version": "0.13.4",
+      "sha256": "19a1b69415c9661789cb9c87e822a6fbd976d78ac8d31d7d6ce30acc86a491cf"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/semver/package.json",
+      "name": "semver",
+      "version": null,
+      "sha256": "3b7c2da335e6f7d178a13d32917fc6ad85d62e6ca2cda2513e52815aa7ca95e9"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/send/package.json",
+      "name": "send",
+      "version": null,
+      "sha256": "9ee32160a660db32561814157aec6fa4054e79ff838c80981808d839bfec6938"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/source-map/package.json",
+      "name": "source-map",
+      "version": null,
+      "sha256": "64b17ef1036027151303e0d09a47a0507901878accd7f6d8276a71c06a2e4312"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/stacktrace-parser/package.json",
+      "name": "stacktrace-parser",
+      "version": null,
+      "sha256": "72e32b3357e6fab245dc57c202a274cdd75020cd23ce6a1a9916bfa6127d80cf"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/string-hash/package.json",
+      "name": "string-hash",
+      "version": null,
+      "sha256": "afb2563fe191f4e7eecc9e6bf1131f07da3f855e6e51b2d517206ae737b343b0"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/strip-ansi/package.json",
+      "name": "strip-ansi",
+      "version": null,
+      "sha256": "a3005e66c096be0df65ecba459ee8cd1aabb39970615eed0e73f5b7cb8ae5672"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/superstruct/package.json",
+      "name": "superstruct",
+      "version": null,
+      "sha256": "30e83d602cf8471740fa94fe38c3bedbdf400aabe94160154557f558c5ee7fd8"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/tar/package.json",
+      "name": "tar",
+      "version": null,
+      "sha256": "d118552ac665732fb7a1bb0e08dba0ab1d21a0edbc0eb3601a094ef821198f21"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/text-table/package.json",
+      "name": "text-table",
+      "version": null,
+      "sha256": "b4175217ffbbbc394e1914b32227416464e8d04ee3fff315c7dea0fc1c478961"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/watchpack/package.json",
+      "name": "watchpack",
+      "version": null,
+      "sha256": "e906fea196fd89a89690c506e75ea3daea427ca00f64daeda491f95bd829335c"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/write-file-atomic/package.json",
+      "name": "write-file-atomic",
+      "version": null,
+      "sha256": "4f98c17cb9cdd527588d48a536808594d323e4afc459c53e3eeb7961bd1eff70"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/ws/package.json",
+      "name": "ws",
+      "version": null,
+      "sha256": "40f71b1fd703434f93cf2d4f34a68ccdd884de8b70b5ab05b2ee197726e19b26"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/zod/package.json",
+      "name": "zod",
+      "version": null,
+      "sha256": "53c461e9ad93deaa50e7d07a81b6b772dfb0a99f8a5b30414deb895fa95de30c"
+    },
+    {
+      "path": "server/node_modules/next/dist/compiled/zod-validation-error/package.json",
+      "name": "zod-validation-error",
+      "version": null,
+      "sha256": "0e378c7dede8f0e0077e25bf6895728c3fb855350c7315fa5175f783fe0a8d14"
+    },
+    {
+      "path": "server/node_modules/next/package.json",
+      "name": "next",
+      "version": "16.4.6",
+      "sha256": "ed29e68845a44d4cd30518dd0df0554fcf6f6ada99b81f4e8798d26dc6964f82"
+    },
+    {
+      "path": "server/node_modules/option/package.json",
+      "name": "option",
+      "version": "0.2.4",
+      "sha256": "f0aefa0a0e9a2f74da23f9a3d71ac471a05b0c6b31c29f72b585dfbaa5bbed84"
+    },
+    {
+      "path": "server/node_modules/pako/package.json",
+      "name": "pako",
+      "version": "1.0.11",
+      "sha256": "0014f350a6834ed6a2d1211e0a2e3aa471cb426edf63379c785f9647ea2b4e01"
+    },
+    {
+      "path": "server/node_modules/papaparse/package.json",
+      "name": "papaparse",
+      "version": "5.5.3",
+      "sha256": "33ffa1b7b9c33ceda14e25fb7d7080098fd258f80b6dea4b37e3de34029b75fd"
+    },
+    {
+      "path": "server/node_modules/pend/package.json",
+      "name": "pend",
+      "version": "1.2.0",
+      "sha256": "1e4f01d39cc13c261f7ab81d0509d36bd98d8eceaf9ed75f2ab274286f3c3920"
+    },
+    {
+      "path": "server/node_modules/process-nextick-args/package.json",
+      "name": "process-nextick-args",
+      "version": "2.0.1",
+      "sha256": "6d6d93d057f39bc3173d53e694b61833fd0ce89c1d669156169136d31a968131"
+    },
+    {
+      "path": "server/node_modules/react/package.json",
+      "name": "react",
+      "version": "19.3.0",
+      "sha256": "6e003e4e9ed25afa7fdd55613f8aa877cefa9b359d9c13f81ee704030248e24e"
+    },
+    {
+      "path": "server/node_modules/react-dom/package.json",
+      "name": "react-dom",
+      "version": "19.3.0",
+      "sha256": "136d4af63de473392ea79d6a21932b0ed9eb37fe518ce70f4621250f3d79e9bb"
+    },
+    {
+      "path": "server/node_modules/readable-stream/package.json",
+      "name": "readable-stream",
+      "version": "2.3.8",
+      "sha256": "67bde829e31cba3f50c77d14a30fa0f2295223b7ffa07f3b84606a5a79bb97f8"
+    },
+    {
+      "path": "server/node_modules/safe-buffer/package.json",
+      "name": "safe-buffer",
+      "version": "5.1.2",
+      "sha256": "3d8b6d944be9e931a178914afbb3d6b79bfa199c032872b687bed41ed996c747"
+    },
+    {
+      "path": "server/node_modules/saxes/package.json",
+      "name": "saxes",
+      "version": "5.0.1",
+      "sha256": "5730864bc76e7b0e2072c87756c8e73f56e0ca840337fecdedcd3e35e1e191c2"
+    },
+    {
+      "path": "server/node_modules/semver/package.json",
+      "name": "semver",
+      "version": "7.8.5",
+      "sha256": "7c94cb7f2a53c27b20d76386ec144c062894dbcc909cfabd0f728c37874b1776"
+    },
+    {
+      "path": "server/node_modules/setimmediate/package.json",
+      "name": "setimmediate",
+      "version": "1.0.5",
+      "sha256": "56c7968c8062ad56e94b8ddb477e514098e0fa34b060aa86b67232fdb12e184d"
+    },
+    {
+      "path": "server/node_modules/sharp/package.json",
+      "name": "sharp",
+      "version": "0.35.5",
+      "sha256": "ad4a2535d72eb638053a38867b1abf43c328cd1c1dbae5cf4172d498365a8b97"
+    },
+    {
+      "path": "server/node_modules/string_decoder/package.json",
+      "name": "string_decoder",
+      "version": "1.1.1",
+      "sha256": "e278ca18803862a6d1b6bedc6a3394159ac86e5c4a162614fef006c79dcda3a2"
+    },
+    {
+      "path": "server/node_modules/styled-jsx/package.json",
+      "name": "styled-jsx",
+      "version": "5.1.6",
+      "sha256": "0a11b14d7bbeab650019db18883a14cb67daa3615f498a5a625d45828be7eef9"
+    },
+    {
+      "path": "server/node_modules/underscore/package.json",
+      "name": "underscore",
+      "version": "1.13.8",
+      "sha256": "081688728dc50bbdeca2c3929500194892fd7caaf62679e252da3687064f4522"
+    },
+    {
+      "path": "server/node_modules/unpdf/package.json",
+      "name": "unpdf",
+      "version": "1.8.1",
+      "sha256": "33722f64b37a88a7a7eb12c631dd7f823d34a5d5aae96fd88e973016080e137e"
+    },
+    {
+      "path": "server/node_modules/util-deprecate/package.json",
+      "name": "util-deprecate",
+      "version": "1.0.2",
+      "sha256": "7bba467f049074957e693fc06672848b040c38fa071b6eed8690f5fbe090a8b2"
+    },
+    {
+      "path": "server/node_modules/uuid/package.json",
+      "name": "uuid",
+      "version": "8.3.2",
+      "sha256": "56c3eae5f83172f7ab5205980ebd9a1328f6436628d893720938d5679208922c"
+    },
+    {
+      "path": "server/node_modules/xmlbuilder/package.json",
+      "name": "xmlbuilder",
+      "version": "10.1.1",
+      "sha256": "d4b3e78b4745ddaf746ded56d100c96fce674e80195bf0e943480b164583f01c"
+    },
+    {
+      "path": "server/node_modules/xmlchars/package.json",
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "sha256": "a91c0b20003ff9399dde1de8c59681f1b6901c6fb1aac71780a3a876dc548583"
+    },
+    {
+      "path": "server/node_modules/yauzl/package.json",
+      "name": "yauzl",
+      "version": "3.4.0",
+      "sha256": "d7d5418b74b185df4ad276b73cf1e36040dd417d22520354e609e2748a29fcbd"
+    },
+    {
+      "path": "server/package.json",
+      "name": "siaas-personal",
+      "version": "1.1.0-rc.7",
+      "sha256": "f44bd233c778aa0904d288bcf8905ac2f214f0966e0881ffcc6dd937da4cae06"
+    },
+    {
+      "path": "server/services/morphic/package.json",
+      "name": null,
+      "version": null,
+      "sha256": "ff39e5ea5cd2178883a84b94bf2cb61ffd004034818908820a8f61d8877a89ca"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+✔ known live owned process blocks regardless of arguments (1.297984ms)
+✔ reused PID and stale zombie never query unrelated executable (0.306051ms)
+✔ inaccessible known process fails closed; vanished process is stale (0.40478ms)
+✔ mismatched executable or invalid lease cannot authorize mutation (0.203286ms)
+✔ fresh claimed root does not enumerate any global processes; partial roots refuse (0.633424ms)
+✔ old managed generations without lease protocol fail closed (0.327634ms)
+✔ native Linux lease observes only its owned child and detects exit (305.633986ms)
+✔ managed launch refuses an existing operation lock and cleans its own lock (377.761537ms)
+✔ missing boot identity and numeric birth fields are ambiguous, not stale (1.523534ms)
+✔ cold backup preserves profile files and refuses links (3.212746ms)
+✔ legacy transcript, launch/build arguments, metadata and retained dispatchers match pinned baseline (7841.330192ms)
+✔ interrupted legacy build leaves lock/stage and refuses retry without changing metadata (2642.85093ms)
+✔ platform launcher paths and profile selection match legacy without native app execution (5936.442917ms)
+✔ default roots and status side effects remain unchanged on simulated platforms (1963.348625ms)
+✔ separate stable and candidate roots preserve both registrations and user data (4332.645212ms)
+✔ corrupt prepared inputs fail before build and preserve the active generation (2785.30137ms)
+✔ launcher registration failure restores metadata and leaves the built generation as legacy does (2889.327949ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28512.617575

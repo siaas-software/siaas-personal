@@ -406,6 +406,15 @@ try {
     "general arithmetic must bypass structured planner",
   );
   assert.equal(ollamaRequests, beforeArithmetic, "no Ollama probe with a configured model");
+  await api(`/api/projects/${projects[0].id}/permissions`, "PUT", {
+    rules: [{ capability: "reports.create", decision: "deny" }],
+  });
+  const withoutReport = await chat("Compare sales orders with inventory and show shortages.", true);
+  assert(!withoutReport.some(event => event.type === "artifacts"));
+  const deniedHistory = await api(`/api/conversations/${conversation.id}`);
+  const deniedReport = deniedHistory.messages.filter(m => m.role === "assistant").at(-1);
+  assert.equal(deniedReport.artifacts?.length ?? 0, 0);
+  await api(`/api/projects/${projects[0].id}/permissions`, "PUT", { rules: [] });
   plannerMode = "invalid";
   const invalid = await chat("Calculate again", true);
   assert(

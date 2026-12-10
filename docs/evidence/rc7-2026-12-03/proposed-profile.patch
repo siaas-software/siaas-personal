@@ -1,0 +1,14 @@
+--- a/scripts/windows-media-worker/profiles.json
++++ b/scripts/windows-media-worker/profiles.json
+@@ -4,5 +4,11 @@
+     "windowsDriver": "31.0.101.4953",
+     "api": 4206856,
+     "driver": 1659737
++  },
++  {
++    "backend": "f1a0363afae20dbf9926575b82fabbd9cbabf8f547d084002b4b832fcfaf0604",
++    "windowsDriver": "32.0.101.6737",
++    "api": 4210997,
++    "driver": 1661521
+   }
+ ]

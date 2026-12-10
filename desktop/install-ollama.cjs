@@ -78,27 +78,46 @@ async function downloadVerified(asset, destination, report = () => {}) {
       "La verifica del download non è riuscita. Nessun programma è stato installato.",
     );
 }
-async function extractArchive(archive, destination, name) {
+async function extractArchive(archive, destination, name, limits = {}) {
   if (name.endsWith(".zip")) {
     await extractZip(archive, resolve(destination));
   } else {
-    await pipeline(
-      createReadStream(archive),
-      createZstdDecompress(),
-      tar.x({
+    // tar 8 consumes an async iterable; tar 7's writable-stream x() API no
+    // longer exists. Bound the decompressed stream and entry metadata as well.
+    const budget = { bytes: 8 * 1024 ** 3, entries: 100000, path: 4096, ...limits };
+    let expanded = 0, entries = 0, declared = 0;
+    const bounded = new Transform({ transform(chunk, _encoding, done) {
+      expanded += chunk.length;
+      done(expanded > budget.bytes ? new Error("Archive expansion limit exceeded.") : null, chunk);
+    }});
+    const decoder = createZstdDecompress();
+    const input = createReadStream(archive);
+    const pumping = pipeline(input, decoder, bounded);
+    try {
+      await Promise.all([pumping, (async () => { await tar.x({
+        input: bounded.iterator({ destroyOnReturn: false }),
         cwd: destination,
         preservePaths: false,
         strict: true,
+        maxDepth: 64,
         filter(path, entry) {
-          if (
-            !safeEntry(path) ||
-            (entry.linkpath && !safeEntry(entry.linkpath))
-          )
-            throw new Error("Percorso non valido nel pacchetto.");
+          entries++;
+          declared += entry.size;
+          if (entries > budget.entries || !Number.isSafeInteger(entry.size) || entry.size < 0 || declared > budget.bytes ||
+              path.length > budget.path || (entry.linkpath?.length ?? 0) > budget.path ||
+              !safeEntry(path) || (entry.linkpath && !safeEntry(entry.linkpath)))
+            throw new Error("Unsafe archive path or extraction limit exceeded.");
           return true;
         },
-      }),
-    );
+      });
+      // tar stops at its end marker; finish the bounded decompressor without
+      // treating a normal async-iterator return as a stream cancellation.
+      for await (const _chunk of bounded) { /* enforce the remaining byte budget */ }
+      })()]);
+    } finally {
+      input.destroy(); decoder.destroy(); bounded.destroy();
+      await pumping.catch(() => {}); // Already propagated by Promise.all; settle owned pipeline.
+    }
   }
 }
 async function install(directory, report = () => {}) {
