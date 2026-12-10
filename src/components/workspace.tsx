@@ -981,22 +981,15 @@ export function Workspace() {
                         color: projectForeground(color),
                       }}
                     >
-                      <button
-                        className="project-card-open"
-                        onClick={() => openProject(project)}
-                        aria-label={`Open project ${project.name}`}
-                      >
-                        <div className="project-card-top">
-                          <small>PERSONAL PROJECT</small>
-                        </div>
-                        <h3>{project.name}</h3>
-                        <p>{project.description}</p>
-                        <div className="project-card-meta">
-                          <span>
-                            ASSISTANTS<b>{assistants.length}</b>
-                          </span>
-                        </div>
-                      </button>
+                      <div className="project-card-top"><small>{italian ? "PROGETTO PERSONALE" : "PERSONAL PROJECT"}</small></div>
+                      <h3>
+                        <button className="project-card-open" onClick={() => openProject(project)}
+                          aria-label={italian ? `Apri progetto ${project.name}` : `Open project ${project.name}`}>
+                          {project.name}
+                        </button>
+                      </h3>
+                      {project.description && <p>{project.description}</p>}
+                      <div className="project-card-meta"><span>{italian ? "ASSISTENTI" : "ASSISTANTS"}<b>{assistants.length}</b></span></div>
                       <button
                         className="button compact resource-delete"
                         disabled={busy}

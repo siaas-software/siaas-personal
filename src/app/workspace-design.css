@@ -215,3 +215,10 @@
 .ds-trace {padding:0;list-style:none;}
 .ds-trace li {border-left:3px solid var(--control);padding:var(--s2) var(--s3);margin-block:var(--s2);overflow-wrap:anywhere;}
 .ds-trace time {color:var(--muted);}
+.app-shell :is(.nav-label,.breadcrumb,.private-badge,.app-footer,.document-info > span,.overview-note,.overview-section-heading > span,.overview-summary small,.overview-resource small) {color:var(--muted);}
+.app-shell :is(.breadcrumb strong,.document-info > button) {color:var(--text);}
+.app-shell :is(.sidebar nav .active,.sidebar-settings.active,.tabs [aria-selected=true]) {color:var(--dark);}
+.app-shell .button.primary {background:var(--primary);border-color:var(--primary);color:var(--surface);}
+.app-shell .project-card {position:relative;}
+.app-shell .project-card-open::after {position:absolute;inset:0;content:"";}
+.app-shell .project-card .resource-delete {position:relative;z-index:1;}
