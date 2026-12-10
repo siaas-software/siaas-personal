@@ -1,0 +1,34 @@
+{
+  "swc-darwin-arm64": {
+    "file": "next-swc.darwin-arm64.node",
+    "sha256": "b0f699b32ecd5651ef416299ec0a57b3b7a003e7d85f3a2afb7ae078dc103ae3"
+  },
+  "swc-darwin-x64": {
+    "file": "next-swc.darwin-x64.node",
+    "sha256": "3600c87375dae74b9a6473c21e41beba372d04bf4fa40f87f31f002f6d3a5470"
+  },
+  "swc-linux-arm64-gnu": {
+    "file": "next-swc.linux-arm64-gnu.node",
+    "sha256": "6150688d2acfbe336797518835b2ea915da72f5c39e0ec737809e94802885f8a"
+  },
+  "swc-linux-arm64-musl": {
+    "file": "next-swc.linux-arm64-musl.node",
+    "sha256": "ad2517e026f0d2d194bad30a8be3a6f686732470718893abd8191e23c8b145ac"
+  },
+  "swc-linux-x64-gnu": {
+    "file": "next-swc.linux-x64-gnu.node",
+    "sha256": "7af1dc4c46f19dccf485964112ad89f20fc5573c9992d8444bf489783b2abe76"
+  },
+  "swc-linux-x64-musl": {
+    "file": "next-swc.linux-x64-musl.node",
+    "sha256": "b8ffd0e9428836dfec614e166ba30177587a8568dbbfc237e784adfa82505dcb"
+  },
+  "swc-win32-arm64-msvc": {
+    "file": "next-swc.win32-arm64-msvc.node",
+    "sha256": "dc79a6efb4c904e43ab282461540df65a68d7f858efdd4250c32b225c1a48a02"
+  },
+  "swc-win32-x64-msvc": {
+    "file": "next-swc.win32-x64-msvc.node",
+    "sha256": "d56048f1d21f0a307b93f024a5f1eaf2f7011669a12cb736714b1d2070033aca"
+  }
+}

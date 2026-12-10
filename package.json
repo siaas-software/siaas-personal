@@ -34,7 +34,7 @@
     "predesktop:build": "npm run templates:check",
     "test:knowledge": "node tests/knowledge-api.mjs",
     "release:source": "node scripts/release-source.mjs",
-    "test:distribution": "node --test tests/distribution.test.mjs tests/docker-prerequisites.test.mjs tests/source-manager.test.mjs",
+    "test:distribution": "node --test tests/distribution.test.mjs tests/docker-prerequisites.test.mjs tests/source-manager.test.mjs tests/managed-compiler.test.mjs tests/verified-ci.test.mjs tests/verified-ci-install.test.mjs",
     "test:experimental": "node --import tsx --test tests/experimental*.test.ts tests/docker-prerequisites.test.mjs",
     "test:actions": "node --import tsx --test tests/actions.test.ts",
     "test:actions:api": "node tests/actions-api.mjs",

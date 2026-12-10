@@ -81,6 +81,13 @@ function fixture(managerSource = null, platform = process.platform) {
       source = join(dir, "source");
     mkdirSync(source, { recursive: true });
     cpSync(scripts, join(source, "scripts"), { recursive: true });
+    // This black-box manager fixture records invocations with a synthetic npm.
+    // The verified-ci integration suite exercises the real pinned npm separately.
+    writeFileSync(join(source, "scripts/verified-ci.mjs"), `import {pathToFileURL} from "node:url";
+      const [, , npm, source] = process.argv;
+      process.argv=[process.execPath,npm,"--prefix",source,"--global=false","ci","--ignore-scripts","--include=dev","--include=optional","--no-audit","--no-fund"];
+      await import(pathToFileURL(npm));`);
+
     if (options.old)
       writeFileSync(join(source, "scripts/source-manager.mjs"), oldManager());
     const executable = `#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(${JSON.stringify(launches)},JSON.stringify({args:process.argv.slice(2),root:process.env.SIAAS_INSTALL_DIR,manager:process.env.SIAAS_SOURCE_MANAGER,nodeOptions:process.env.NODE_OPTIONS??null})+'\\n');`;
@@ -316,6 +323,11 @@ test(
   async () => {
     const expected = await scenario(oldManager());
     const actual = await scenario(null);
+    // Managed ci now excludes dependency lifecycle scripts on the real installer route.
+    for (const event of expected.flatMap(step => step.events || [])) {
+      const index = event.argv.indexOf("ci");
+      if (index >= 0) event.argv.splice(index + 1, 0, "--ignore-scripts", "--include=dev", "--include=optional");
+    }
     assert.deepEqual(actual, expected);
     const fresh = actual.find((x) => x.label === "fresh");
     assert.deepEqual(
@@ -339,7 +351,7 @@ test(
     assert.deepEqual(
       calls.slice(0, 3).map((x) => x.argv.slice(3)),
       [
-        ["ci", "--no-audit", "--no-fund"],
+        ["ci", "--ignore-scripts", "--include=dev", "--include=optional", "--no-audit", "--no-fund"],
         ["run", "desktop:build"],
         ["run", "desktop:prepare"],
       ],
