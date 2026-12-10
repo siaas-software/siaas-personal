@@ -42,6 +42,7 @@ export async function runResearchWorkflow(
   options: {
     settings: ResearchSettings;
     assistantId?: string;
+    websiteEnabled?: (url: string) => boolean;
     question: string;
     modelId: string;
     sources: Source[];
@@ -118,11 +119,12 @@ export async function runResearchWorkflow(
       while (queue.length && pages < settings.maxPages) {
         signal.throwIfAborted();
         const url = queue.shift()!;
-        if (visited.has(url)) continue;
+        if (visited.has(url) || options.websiteEnabled?.(new URL(url).href) === false) continue;
         visited.add(url);
         pages++;
         try {
-          const page = await dependencies.read(url, signal, settings.websites);
+          const page = await dependencies.read(url, signal, settings.websites, options.websiteEnabled);
+          if (options.websiteEnabled?.(page.url) === false) continue;
           remember(webSource(page, "website", options.question));
           if (
             settings.websites.some(

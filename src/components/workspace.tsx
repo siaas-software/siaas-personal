@@ -4,7 +4,9 @@ import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
 import { ActionsPage, ActionsModelsPage } from "./actions";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
+import { AssistantWorkbench, WorkbenchShortcuts } from "./assistant-workbench";
 import { Shortcuts } from "./shortcuts";
+import { SettingsSections } from "./settings-sections";
 import { AboutSettings } from "./about-settings";
 import { MediaSettings } from "./media-settings";
 import { AppVersion } from "./app-version";
@@ -152,7 +154,7 @@ export function Workspace() {
     [busy, setBusy] = useState(false),
     [search, setSearch] = useState(""),
     [mobileNav, setMobileNav] = useState(false);
-  const [docs, setDocs] = useState<DocumentRecord[]>([]),
+  const [allDocs, setDocs] = useState<DocumentRecord[]>([]),
     [docsLoading, setDocsLoading] = useState(false),
     [source, setSource] = useState<{
       title: string;
@@ -160,6 +162,7 @@ export function Workspace() {
       url?: string;
       fetched_at?: string;
     } | null>(null);
+  const docs = allDocs.filter(doc => doc.assistant_id === selected?.id);
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
   const [projectTemplateId, setProjectTemplateId] = useState("");
   const [knowledgeRevision, setKnowledgeRevision] = useState(0);
@@ -198,23 +201,27 @@ export function Workspace() {
       }
     });
   }, [load]);
+  const docsRequest = useRef(0);
+  const activeDocsOwner = useRef<string | undefined>(undefined);
   const loadDocs = useCallback(async () => {
-    if (!selected) return;
+    if (!selected || activeDocsOwner.current !== selected.id) return;
+    const request = ++docsRequest.current;
     setDocsLoading(true);
     try {
-      setDocs(
-        await api<DocumentRecord[]>(`/api/documents?assistant=${selected.id}`),
-      );
+      const records = await api<DocumentRecord[]>(`/api/documents?assistant=${selected.id}`);
+      if (request === docsRequest.current) setDocs(records);
     } catch (e) {
-      setError((e as Error).message);
+      if (request === docsRequest.current) setError((e as Error).message);
     } finally {
-      setDocsLoading(false);
+      if (request === docsRequest.current) setDocsLoading(false);
     }
   }, [selected]);
   useEffect(() => {
+    activeDocsOwner.current = selected?.id;
     setDocs([]);
     void loadDocs();
-  }, [loadDocs]);
+    return () => { activeDocsOwner.current = undefined; docsRequest.current++; };
+  }, [loadDocs, selected?.id]);
   const webSourcesWorking = docs.some(
     (d) =>
       d.source_url &&
@@ -1272,16 +1279,16 @@ export function Workspace() {
                       <h1>
                         Settings<span className="title-dot">.</span>
                       </h1>
-                      <p>Manage application updates and local documents.</p>
+                      <p>{italian ? "Informazioni, strumenti locali, archivio e aggiornamenti." : "About, local tools, storage and updates."}</p>
                     </div>
                   </div>
                   {desktop ? (
-                    <>
-                      <AboutSettings version={data?.version} />
-                      <MediaSettings assistants={data?.assistants ?? []} italian={italian}/>
-                      <DesktopUpdatesPanel />
-                      <LocalStoragePanel />
-                    </>
+                    <SettingsSections italian={italian} sections={[
+                      {id:"about",label:italian?"Informazioni":"About",content:<AboutSettings version={data?.version}/>},
+                      {id:"media",label:italian?"Media locali":"Local media",content:<MediaSettings assistants={data?.assistants ?? []} italian={italian}/>},
+                      {id:"storage",label:italian?"Archivio locale":"Local storage",content:<LocalStoragePanel/>},
+                      {id:"updates",label:italian?"Aggiornamenti":"Updates",content:<DesktopUpdatesPanel/>},
+                    ]}/>
                   ) : (
                     <section className="panel settings-panel">
                       <h2>Local workspace</h2>
@@ -1426,7 +1433,27 @@ export function Workspace() {
                     </div>
                   )}
                   {tab === "chat" && (
-                    <div className="assistant-workbench">
+                    <AssistantWorkbench key={selected.id} italian={italian} desktop={desktop}
+                      documents={docs}
+                      openDocument={d=>void viewDoc(d)}
+                      changeUse={async (targets, enabled) => {
+                        await api("/api/local/knowledge", {method:"PATCH",body:JSON.stringify({assistant_id:selected.id,targets,enabled})});
+                        await loadDocs();
+                        setKnowledgeRevision(n=>n+1);
+                      }}
+                      structured={<StructuredKnowledge
+                          key={selected.id + "-structured"}
+                          assistantId={selected.id}
+                          revision={
+                            knowledgeRevision +
+                            docs.reduce(
+                              (n, d) => n + (d.status === "ready" ? 1 : 0),
+                              0,
+                            )
+                          }
+                        />}
+                      knowledge={(inspect, inspectFolder) => (
+
                       <section
                         className="knowledge-panel"
                         aria-label="Knowledge"
@@ -1437,7 +1464,7 @@ export function Workspace() {
                             assistantId={selected.id}
                             docs={docs.filter((d) => d.source_url)}
                             onChanged={loadDocs}
-                            onView={(d) => void viewDoc(d)}
+                            onView={inspect}
                             onRemove={(d) => {
                               setRemovingDoc(d);
                               setDeleteCopy(false);
@@ -1490,6 +1517,7 @@ export function Workspace() {
                         </div>
                         {desktop && (
                           <LocalKnowledge
+                            onInspect={inspectFolder}
                             key={selected.id}
                             assistantId={selected.id}
                             revision={knowledgeRevision}
@@ -1514,17 +1542,6 @@ export function Workspace() {
                               : "Saving and indexing…"
                             : "PDF, DOCX, TXT, Markdown, XLSX, CSV · max 10 MB"}
                         </p>
-                        <StructuredKnowledge
-                          key={selected.id + "-structured"}
-                          assistantId={selected.id}
-                          revision={
-                            knowledgeRevision +
-                            docs.reduce(
-                              (n, d) => n + (d.status === "ready" ? 1 : 0),
-                              0,
-                            )
-                          }
-                        />
                         {docsLoading && !docs.length ? (
                           <SiaasLoader label="Loading sources…" compact />
                         ) : (
@@ -1538,7 +1555,7 @@ export function Workspace() {
                                     <small>{d.kind.toUpperCase()}</small>
                                   </div>
                                   <div className="document-info">
-                                    <button onClick={() => void viewDoc(d)}>
+                                    <button onClick={() => inspect(d)}>
                                       {d.title}
                                     </button>
                                     <span>
@@ -1634,6 +1651,7 @@ export function Workspace() {
                           </div>
                         )}
                       </section>
+                      )}>
                       <section className="workbench-chat" aria-label="Chat">
                         {desktop &&
                           (!selected.model_id ||
@@ -1693,7 +1711,7 @@ export function Workspace() {
                           onError={setError}
                         />
                       </section>
-                    </div>
+                    </AssistantWorkbench>
                   )}
                 </>
               )}
@@ -2593,11 +2611,11 @@ function Chat({
           The assistant can make mistakes. Please verify its responses.
         </p>
       </section>
-      <Shortcuts
+      <WorkbenchShortcuts><Shortcuts
         disabled={!ready || streaming || loading}
         onSend={(prompt) => void send(undefined, prompt)}
         onAction={(action) => void send(undefined, undefined, action)}
-      />
+      /></WorkbenchShortcuts>
     </div>
   );
 }

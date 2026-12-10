@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 type FolderSource = {
+  enabled?: boolean;
   id: string;
   path: string;
   recursive: boolean;
@@ -82,10 +83,12 @@ export function LocalStoragePanel() {
   );
 }
 export function LocalKnowledge({
+  onInspect,
   assistantId,
   revision,
   onChanged,
 }: {
+  onInspect: (folder: FolderSource) => void;
   assistantId: string;
   revision: number;
   onChanged: () => Promise<void>;
@@ -316,7 +319,7 @@ export function LocalKnowledge({
           <article className="folder-source" key={source.id}>
             <FolderSymlink size={24} />
             <div className="folder-source-info">
-              <code className="local-path">{source.path}</code>
+              <button type="button" className="button compact" onClick={()=>onInspect(source)}>{source.path.split(/[/\\]/).filter(Boolean).at(-1) || source.path}</button>
               <span>
                 {source.status === "connected"
                   ? "Connected"

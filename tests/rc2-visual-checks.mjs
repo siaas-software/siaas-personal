@@ -2,6 +2,11 @@
 // These assertions are not a substitute for actually running a browser.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+export async function openDataConfiguration(page) {
+  await page.getByRole("button", {name: "orders.csv", exact:true}).click();
+  await page.getByRole("button", {name: "Data configuration", exact:true}).click();
+  await page.getByRole("heading", {name: "Structured Data Analysis", exact:true}).waitFor();
+}
 export async function verifyRc2Visuals(
   page,
   api,
@@ -25,9 +30,7 @@ export async function verifyRc2Visuals(
         .href,
     );
     await page.locator(".assistant-workbench").waitFor();
-    await page
-      .getByRole("heading", { name: "Structured Data Analysis", exact: true })
-      .waitFor();
+    await openDataConfiguration(page);
     await page.waitForFunction(expected => {
       const main = document.querySelector(".project-detail");
       return main && getComputedStyle(main).backgroundColor === expected;
