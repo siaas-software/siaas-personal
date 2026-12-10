@@ -1456,7 +1456,8 @@ export function Workspace() {
                         await loadDocs();
                         setKnowledgeRevision(n=>n+1);
                       }}
-                      structured={<StructuredKnowledge
+                      structured={documentId => <StructuredKnowledge
+                          documentId={documentId}
                           key={selected.id + "-structured"}
                           assistantId={selected.id}
                           revision={

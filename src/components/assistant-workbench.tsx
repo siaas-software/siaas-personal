@@ -46,7 +46,7 @@ export function AssistantWorkbench({
     inspectFolder: (folder: Folder) => void,
   ) => ReactNode;
   children: ReactNode;
-  structured: ReactNode;
+  structured: (documentId: string) => ReactNode;
   openDocument: (doc: DocumentRecord) => void;
   changeUse: (targets: Target[], enabled: boolean) => Promise<void>;
 }) {
@@ -58,7 +58,7 @@ export function AssistantWorkbench({
   }, []);
   const [panel, setPanel] = useState<"shortcuts" | "inspector" | null>(null);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [configured, setConfigured] = useState(false);
+  const [configured, setConfigured] = useState<string | null>(null);
   const [showConfig, setShowConfig] = useState(false);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [type, setType] = useState("all");
@@ -347,7 +347,7 @@ export function AssistantWorkbench({
                     className="button"
                     aria-expanded={showConfig}
                     onClick={() => {
-                      setConfigured(true);
+                      setConfigured(doc.id);
                       setShowConfig(!showConfig);
                     }}
                   >
@@ -363,7 +363,7 @@ export function AssistantWorkbench({
                 )}
               </p>
             )}
-            <div hidden={!showConfig}>{configured && structured}</div>
+            <div hidden={!showConfig}>{configured && structured(configured)}</div>
           </div>
         </aside>
       </div>
