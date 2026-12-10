@@ -18,7 +18,6 @@ import { WebKnowledge } from "./web-knowledge";
 import { ChatMarkdown } from "./chat-markdown";
 import { StructuredKnowledge } from "./structured-knowledge";
 import { LocalKnowledge, LocalStoragePanel } from "./local-knowledge";
-import { ExperimentalFeaturesPanel } from "./experimental-features";
 import { ResearchSettingsFields } from "./research-settings";
 import {
   DEFAULT_PROJECT_COLOR,
@@ -1278,7 +1277,6 @@ export function Workspace() {
                   </div>
                   {desktop ? (
                     <>
-                      <ExperimentalFeaturesPanel />
                       <MediaSettings assistants={data?.assistants ?? []} italian={italian}/>
                       <DesktopUpdatesPanel />
                       <LocalStoragePanel />

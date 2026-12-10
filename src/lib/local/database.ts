@@ -3,7 +3,6 @@ import {cleanMediaStaging} from "./media/worker";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
 import { researchSettingsSchema } from "../research";
-import { migrateExperimentalFeatures } from "../experimental";
 import { DatabaseSync } from "node:sqlite";
 import {
   copyFileSync,
@@ -123,17 +122,6 @@ export class LocalDatabase {
             true,
           );
       }
-    }
-    const workspace = this.get("workspaces", LOCAL_USER_ID)!;
-    if (!workspace.experimental_features) {
-      this.put(
-        "workspaces",
-        {
-          ...workspace,
-          experimental_features: migrateExperimentalFeatures(undefined),
-        },
-        true,
-      );
     }
     for (const assistant of this.rows("assistants")) {
       if (assistant.research?.version === 2) continue;

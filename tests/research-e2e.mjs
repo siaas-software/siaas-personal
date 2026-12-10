@@ -1,20 +1,16 @@
-// Compiled desktop API + SQLite + local Ollama/services and Docker/website mocks.
+// Compiled desktop API + SQLite + local Ollama and configured website fixtures.
 // No browser, Docker daemon, real Internet search or model download is used.
 // Run after desktop:build: node --import tsx tests/research-e2e.mjs
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { LocalDatabase } from "../src/lib/local/database.ts";
 import { LOCAL_USER_ID } from "../src/lib/runtime.ts";
 const directory = await mkdtemp(join(tmpdir(), "siaas-unified-e2e-"));
-const token = "fixture-only-token-".repeat(4);
 let siteCalls = 0,
-  webCalls = 0,
-  reasonCalls = 0,
-  serviceOnline = true,
   app,
   db;
 let logs = "";
@@ -27,54 +23,6 @@ const site = createServer((req, res) => {
   res.end(
     "<html><title>Configured site</title><body>Public astronomy background. A partial website citation for this question.</body></html>",
   );
-});
-const services = createServer(async (req, res) => {
-  assert.equal(req.headers.authorization, `Bearer ${token}`);
-  let raw = "";
-  for await (const c of req) raw += c;
-  res.setHeader("Content-Type", "application/json");
-  if (req.url === "/health") {
-    res.statusCode = serviceOnline ? 200 : 503;
-    return res.end(JSON.stringify({ ok: serviceOnline }));
-  }
-  if (req.url === "/assess") {
-    reasonCalls++;
-    const b = JSON.parse(raw);
-    return res.end(
-      JSON.stringify({
-        coverage: b.evidence.some((s) => s.kind === "web")
-          ? "sufficient"
-          : "partial",
-        uncertain: false,
-        needsFreshness: false,
-      }),
-    );
-  }
-  if (req.url === "/research") {
-    webCalls++;
-    const b = JSON.parse(raw);
-    assert.equal(b.query, "public astronomy facts");
-    assert(!raw.includes("PRIVATE"));
-    assert(!raw.includes("scheduling"));
-    return res.end(
-      JSON.stringify({
-        version: 1,
-        status: "partial",
-        evidence: [
-          {
-            url: "https://1.1.1.1/fixture",
-            title: "Discovered source",
-            content: "Public astronomy facts from a discovered source.",
-            fetchedAt: new Date().toISOString(),
-          },
-        ],
-        missing: ["Unverified fixture detail"],
-        searches: 1,
-        pages: 1,
-      }),
-    );
-  }
-  res.writeHead(404).end("{}");
 });
 const ollama = createServer(async (req, res) => {
   let raw = "";
@@ -121,18 +69,8 @@ const ollama = createServer(async (req, res) => {
   }
   res.writeHead(404).end("{}");
 });
-for (const s of [site, services, ollama])
+for (const s of [site, ollama])
   await new Promise((r) => s.listen(0, "127.0.0.1", r));
-const bin = join(directory, "bin"),
-  state = join(directory, "docker.json");
-await mkdir(bin);
-await writeFile(state, '{"ready":true}');
-await writeFile(
-  join(bin, "docker"),
-  `#!${process.execPath}\nconst fs=require('node:fs'),a=process.argv.slice(2),s=JSON.parse(fs.readFileSync(${JSON.stringify(state)},'utf8'));
-if(a[0]==='--version') console.log('Docker 27'); else if(a[0]==='compose'&&a[1]==='version') console.log('2.30.0'); else if(a[0]==='info'&&s.ready) console.log(JSON.stringify({ServerVersion:'27.0.0',OSType:'linux',Architecture:'x86_64'})); else process.exit(99);`,
-  { mode: 0o755 },
-);
 const preload = join(directory, "public-site-fixture.mjs");
 await writeFile(
   preload,
@@ -185,7 +123,6 @@ try {
       cwd: resolve(".next/standalone"),
       env: {
         ...process.env,
-        PATH: bin,
         SIAAS_DATA_DIR: directory,
         SIAAS_RUNTIME: "desktop",
         VERCEL: "0",
@@ -194,9 +131,6 @@ try {
         PORT: String(port),
         HOSTNAME: "127.0.0.1",
         OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
-        SIAAS_LAYA_URL: `http://127.0.0.1:${services.address().port}`,
-        SIAAS_MORPHIC_URL: `http://127.0.0.1:${services.address().port}`,
-        SIAAS_RESEARCH_TOKEN: token,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -257,7 +191,6 @@ try {
     assert.equal(message.agent_mode, false);
     assert(message.sources.some((s) => s.document_id === doc.id));
     assert.equal(siteCalls > before, mode !== "documents");
-    assert.equal(webCalls, 0);
     if (mode === "documents") {
       await api(
         `/api/assistants/${a.id}`,
@@ -275,131 +208,28 @@ try {
     assistants.push({ a, c });
   }
   const { a, c } = assistants[1];
-  const knowledgeBeforeAdvanced = permanentKnowledge();
-  let rejected = await fetch(origin + `/api/assistants/${a.id}`, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify({
-      name: a.name,
-      model_id: a.model_id,
-      research: { ...a.research, advancedWebResearch: true },
-    }),
-  });
-  assert.equal(rejected.status, 409);
-  assert.equal(db.get("assistants", a.id).research.advancedWebResearch, false);
-  const workspace = db.get("workspaces", LOCAL_USER_ID);
-  db.put(
-    "workspaces",
-    {
-      ...workspace,
-      experimental_features: {
-        version: 1,
-        advancedReasoning: true,
-        advancedWebResearch: true,
-      },
-    },
-    true,
-  );
-  const reasonOnly = await chat(c.id);
-  assert(reasonOnly.sources.length >= 2);
-  assert(reasonCalls > 0);
-  assert.equal(webCalls, 0);
-  serviceOnline = false;
-  rejected = await fetch(origin + `/api/assistants/${a.id}`, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify({
-      name: a.name,
-      model_id: a.model_id,
-      research: { ...a.research, advancedWebResearch: true },
-    }),
-  });
-  assert.equal(rejected.status, 409);
-  assert.equal(db.get("assistants", a.id).research.advancedWebResearch, false);
-  serviceOnline = true;
-  await api(
-    `/api/assistants/${a.id}`,
-    {
-      name: a.name,
-      model_id: "ollama/test:8b",
-      research: { ...a.research, advancedWebResearch: true },
-    },
-    "PATCH",
-  );
-  const advanced = await chat(c.id);
-  assert(advanced.agent_mode);
-  assert(advanced.sources.some((s) => s.kind === "web"));
-  assert.equal(webCalls, 1);
-  assert(advanced.research_warnings.length);
-  assert.equal(
-    permanentKnowledge(),
-    knowledgeBeforeAdvanced,
-    "Advanced evidence belongs to the conversation only",
-  );
-  await writeFile(state, '{"ready":false}');
-  const fallback = await chat(c.id);
-  assert(fallback.sources.length >= 2);
-  assert.equal(webCalls, 1);
-  assert(fallback.research_warnings.length);
-  assert.equal(
-    permanentKnowledge(),
-    knowledgeBeforeAdvanced,
-    "Fallback must preserve permanent knowledge",
-  );
-  assert.equal(db.get("assistants", a.id).research.advancedWebResearch, true);
-  const other = assistants[0].a;
-  const otherSettings = db.get("assistants", other.id).research;
-  rejected = await fetch(origin + `/api/assistants/${other.id}`, {
-    method: "PATCH",
-    headers,
-    body: JSON.stringify({
-      name: other.name,
-      model_id: other.model_id,
-      research: { ...otherSettings, advancedWebResearch: true },
-    }),
-  });
-  assert.equal(rejected.status, 409);
-  assert.equal(
-    db.get("assistants", other.id).research.advancedWebResearch,
-    false,
-  );
-  const before = siteCalls;
-  await chat(c.id, "hello");
-  assert.equal(siteCalls, before);
-  assert.equal(webCalls, 1);
-  assert((await api(`/api/conversations/${c.id}`)).messages.length >= 10);
+  const legacy = {...a.research, advancedWebResearch: true};
+  db.put("assistants", {...db.get("assistants",a.id), research: legacy},true);
+  const oldWorkspace = db.get("workspaces",LOCAL_USER_ID);
+  db.put("workspaces",{...oldWorkspace, experimental_features: {advancedWebResearch:true, advancedReasoning:true}},true);
+  const before = permanentKnowledge();
+  const message = await chat(c.id);
+  assert(message.sources.some(s=>s.kind==="website"));
+  assert(message.sources.every(s=>s.kind!=="web"));
+  assert.equal(permanentKnowledge(),before);
   const persisted = new LocalDatabase(directory);
   try {
-    assert(
-      persisted
-        .rows("messages")
-        .some((m) =>
-          m.sources?.some(
-            (s) => s.kind === "web" && s.url === "https://1.1.1.1/fixture",
-          ),
-        ),
-      "Attributed discovery evidence must survive database reopen in conversation history",
-    );
-    assert.equal(
-      JSON.stringify(
-        ["knowledge_sources", "documents", "document_chunks"].map((table) =>
-          persisted.rows(table),
-        ),
-      ),
-      knowledgeBeforeAdvanced,
-    );
-  } finally {
-    persisted.close();
-  }
-  console.log(
-    "PASS: compiled unified workflow for all legacy configurations and small/agent models, migration confirmation, local+site citations, global/assistant/Docker/health gates, private-data boundaries, graceful failures and conversation persistence. All external dependencies mocked.",
-  );
+    assert.deepEqual(persisted.get("assistants",a.id).research,legacy);
+    assert.deepEqual(persisted.get("workspaces",LOCAL_USER_ID).experimental_features,{advancedWebResearch:true,advancedReasoning:true});
+    assert(persisted.rows("messages").some(m=>m.sources?.some(s=>s.kind==="website")));
+  } finally { persisted.close(); }
+  console.log("PASS: configured website consent, bounded source consultation, persistence and inert legacy preferences.");
 } finally {
   app?.kill();
   if (app && app.exitCode === null)
     await new Promise((r) => app.once("exit", r));
   db?.close();
-  for (const s of [site, services, ollama]) {
+  for (const s of [site, ollama]) {
     s.closeAllConnections();
     await new Promise((r) => s.close(r));
   }

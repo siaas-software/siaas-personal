@@ -1,6 +1,6 @@
-// Compiled app + real SQLite, actual missing Docker and unreachable Ollama.
+// Compiled app, real SQLite and unreachable Ollama.
 // No fake Docker executable, fetch override or model/service fixture is used.
-// Run after desktop:build on a host without Docker; never report a skipped run as PASS.
+// Run after desktop:build.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -9,15 +9,8 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, mkdir, access, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { inspectDocker } from "../scripts/docker-prerequisites.mjs";
 import { LocalDatabase } from "../src/lib/local/database.ts";
 
-const docker = await inspectDocker();
-assert.equal(
-  docker.reason,
-  "not_installed",
-  "This suite requires a host without Docker; an unavailable prerequisite is not a passing test.",
-);
 const directory = await mkdtemp(join(tmpdir(), "siaas-missing-docker-"));
 const data = join(directory, "data"),
   home = join(directory, "home");
@@ -76,9 +69,6 @@ async function start() {
       PORT: String(port),
       HOSTNAME: "127.0.0.1",
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollamaPort}`,
-      SIAAS_RESEARCH_TOKEN: "",
-      SIAAS_LAYA_URL: "http://127.0.0.1:7821",
-      SIAAS_MORPHIC_URL: "http://127.0.0.1:7822",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -141,17 +131,10 @@ try {
   const conversation = await api("/api/conversations", {
     assistant_id: assistant.id,
   });
-  const state = await api("/api/local/experimental");
-  assert.equal(state.docker.reason, "not_installed");
-  for (const feature of ["advancedReasoning", "advancedWebResearch"]) {
-    const response = await request(
-      "/api/local/experimental",
-      { feature, enabled: true },
-      "PATCH",
-    );
-    assert.equal(response.status, 409);
-    assert.equal((await response.json()).code, "not_installed");
+  for (const route of ["/api/local/experimental", "/api/local/research"]) {
+    assert.equal((await request(route)).status, 404);
   }
+  assert.equal((await request("/api/local/experimental", {feature: "advancedWebResearch", enabled: true}, "PATCH")).status, 404);
   const chat = await request("/api/chat", {
     conversation_id: conversation.id,
     question: "hello",
@@ -331,11 +314,8 @@ try {
   await assert.rejects(access(join(data, "research-services.json")), {
     code: "ENOENT",
   });
-  const recovered = await api("/api/local/experimental");
-  assert.equal(recovered.preferences.advancedReasoning, false);
-  assert.equal(recovered.preferences.advancedWebResearch, false);
   console.log(
-    "PASS: actual missing Docker, absent Ollama, first launch, rejected activation, explicit streamed chat failure, offline text/TXT preparation and retrieval, deterministic follow-up, no research installation, and exact conversation/source persistence across application restart. No containers or model inference tested.",
+    "PASS: removed Beta routes, absent Ollama, first launch, rejected activation, explicit streamed chat failure, offline text/TXT preparation and retrieval, deterministic follow-up, no research installation, and exact conversation/source persistence across application restart. No containers or model inference tested.",
   );
 } finally {
   await stop();

@@ -44,26 +44,8 @@ export function AboutSettings({ version }: { version?: string }) {
       license: "MIT",
       repository: "https://github.com/siaas-software/siaas-personal",
       description: italian
-        ? "Assistenti AI locali, gratuiti e open source."
-        : "Free, open-source local AI assistants.",
-    },
-    {
-      id: "laya",
-      name: "Laya",
-      license: "Apache-2.0",
-      repository: "https://github.com/NandhaKishorM/laya",
-      description: italian
-        ? "Advanced Reasoning e workflow decisionali: pacchetto Python Laya 0.4.6 non modificato, installato nel servizio Docker opzionale."
-        : "Supports Advanced Reasoning and decision workflows through the unmodified Laya 0.4.6 Python package installed in the optional Docker service.",
-    },
-    {
-      id: "morphic",
-      name: "Morphic",
-      license: "Apache-2.0",
-      repository: "https://github.com/miurla/morphic",
-      description: italian
-        ? "L’adattamento SIAAS del ricercatore Morphic (revisione 62e0816) supporta Advanced Web Research opzionale come servizio Node locale; SearXNG è separato."
-        : "The SIAAS adaptation supports optional Advanced Web Research as a local Node service, based on Morphic revision 62e0816; SearXNG runs separately.",
+        ? "Software locale con intelligenza artificiale opzionale."
+        : "Local-first software with optional AI.",
     },
   ];
 
