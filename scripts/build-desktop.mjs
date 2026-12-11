@@ -43,29 +43,27 @@ console.log("SIAAS Personal desktop pronto. Avvia con npm run desktop.");
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();
 
-// Next bundles these modules into the server without tracing their license files.
-for (const [name, license] of [
-  ["@modelcontextprotocol/sdk", "LICENSE"],
-  ["remark-parse", "license"],
-  ["unified", "license"],
-]) {
-  const destination = join(".next/standalone/licenses", name);
-  mkdirSync(destination, { recursive: true });
-  cpSync(join("node_modules", name, license), join(destination, license));
-}
-
-// Next traces executable files. Preserve the accompanying upstream notices for
-// each npm package actually present in this platform's standalone distribution.
+// Tracing keeps some packages as directories and inlines others into chunks.
+// Preserve upstream notices for installed production dependencies in either form.
 const standalone = ".next/standalone";
 const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8"));
-for (const path of Object.keys(packages)) {
-  if (!path.startsWith("node_modules/") || !existsSync(join(standalone, path)) || !existsSync(path)) continue;
+for (const [path, metadata] of Object.entries(packages)) {
+  if (!path.startsWith("node_modules/") || !existsSync(path)) continue;
+  const tracedPath = join(standalone, path);
+  const traced = existsSync(tracedPath);
+  if (!traced && metadata.dev) continue;
+  const destination = traced
+    ? tracedPath
+    : join(standalone, "licenses", path.slice("node_modules/".length));
   const nativeLibrary = path.startsWith("node_modules/@img/sharp-libvips-");
-  for (const entry of readdirSync(path, {withFileTypes:true})) {
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const upstreamNotice = /^(?:licen[cs]es?|notices?|copying|copyright|authors)(?:[._-]|$)/i.test(entry.name);
     const nativeInventory = nativeLibrary && ["README.md", "versions.json"].includes(entry.name);
-    if (upstreamNotice || nativeInventory) cpSync(join(path, entry.name), join(standalone, path, entry.name));
+    if (upstreamNotice || nativeInventory) {
+      mkdirSync(destination, { recursive: true });
+      cpSync(join(path, entry.name), join(destination, entry.name));
+    }
   }
 }
 cpSync("docs/licensing/notices", join(standalone, "docs/licensing/notices"), {recursive:true});

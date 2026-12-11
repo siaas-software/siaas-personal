@@ -63,6 +63,6 @@ scripts/structured-licenses/node_modules_jszip/LICENSE.markdown.
 
 ## RC7.1 distribution
 
-The desktop build retains upstream license, notice and copyright files for packages present in the standalone server. The platform-specific libvips package provides a component list and versions. See its README and versions.json under the packaged server's node_modules/@img directory. The Electron distribution includes LICENSE.electron.txt and LICENSES.chromium.html on Linux. The private Node runtime has its own LICENSE.
+The desktop build copies upstream notices beside traced packages. The server’s licenses directory also carries notices from installed production dependencies that the bundler can inline. The bundled Ollama installer helper carries its tar notice in helpers/tar-LICENSE.md. The platform-specific libvips package provides a component list and versions. See its README and versions.json under the packaged server's node_modules/@img directory. The Electron distribution includes LICENSE.electron.txt and LICENSES.chromium.html on Linux. The private Node runtime has its own LICENSE.
 
 SDXS model weights and the stable-diffusion.cpp executable are acquired separately. The application does not relicense these components. FFmpeg and ffprobe used for deterministic media operations are system executables. The license of an FFmpeg build depends on its configuration. The application team must review the specific artifact and applicable terms before redistribution. See the [RC7.1 component register](docs/rc7.1/licensing.md).

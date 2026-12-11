@@ -12,6 +12,14 @@ const helper=await readFile(join(root,'helpers/install-ollama.cjs'));
 assert(helper.includes(Buffer.from('node_modules/tar/')));
 assert(!helper.includes(Buffer.from('node_modules/app-builder-lib/')));
 assert(!helper.includes(Buffer.from('node_modules/node-gyp/')));
+for (const [packaged, upstream] of [
+  ['server/licenses/zod/LICENSE', 'node_modules/zod/LICENSE'],
+  ['server/licenses/react-markdown/license', 'node_modules/react-markdown/license'],
+  ['server/licenses/@langchain/core/LICENSE', 'node_modules/@langchain/core/LICENSE'],
+  ['helpers/tar-LICENSE.md', 'node_modules/tar/LICENSE.md'],
+]) {
+  assert.deepEqual(await readFile(join(root, packaged)), await readFile(upstream), packaged);
+}
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){
