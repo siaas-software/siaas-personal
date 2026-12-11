@@ -98,6 +98,7 @@ const helperBuild = await build({
 // Inventory the actual bundled dependency inputs, not merely production npm edges.
 const tarInputs = Object.keys(helperBuild.metafile.inputs).filter(path => path.startsWith("node_modules/tar/"));
 if (!tarInputs.length) throw new Error("Missing bundled tar dependency evidence.");
+await cp("node_modules/tar/LICENSE.md", ".desktop/resources/helpers/tar-LICENSE.md");
 const tarPackage = JSON.parse(await readFile("node_modules/tar/package.json", "utf8"));
 await writeFile(".desktop/resources/helpers/dependencies.json", JSON.stringify({
   tar: { version: tarPackage.version, inputs: tarInputs.sort() },
