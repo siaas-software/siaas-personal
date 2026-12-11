@@ -3,20 +3,17 @@ import dynamic from "next/dynamic";
 
 import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
-import { ActionsPage, ActionsModelsPage } from "./actions";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
 import { AssistantWorkbench, WorkbenchShortcuts } from "./assistant-workbench";
 import { Shortcuts } from "./shortcuts";
 import { SettingsSections } from "./settings-sections";
 import { AboutSettings } from "./about-settings";
-import { MediaSettings } from "./media-settings";
 import { AppVersion } from "./app-version";
 import { ApprovalRequests } from "./project-security";
 import { useInterfaceLanguage } from "./interface-language";
 import { shortcutDisplayPrompt } from "@/lib/shortcuts";
-import { ResearchSettingsFields } from "./research-settings";
 import { WebKnowledge } from "./web-knowledge";
-import { ChatMarkdown } from "./chat-markdown";
+import { ActionsPage, ActionsModelsPage } from "./actions";
 import { StructuredKnowledge } from "./structured-knowledge";
 import { LocalKnowledge, LocalStoragePanel } from "./local-knowledge";
 
@@ -26,9 +23,7 @@ import {
   projectForeground,
 } from "@/lib/project-colors";
 import { AssistantMascot } from "./assistant-mascot";
-import { Overview } from "./overview";
 import { ProjectActions } from "./project-actions";
-import { ProjectChat } from "./project-chat";
 import { ChatComposer } from "./chat-composer";
 import type { ProjectTemplate } from "@/lib/templates";
 import { templateCardStyle } from "@/lib/template-presentation";
@@ -36,14 +31,12 @@ import { DesktopUpdatesPanel } from "./desktop-updates";
 import { QuoteDemo } from "./quote-demo";
 import { agentToolLabel } from "@/lib/agent-steps";
 import { AgentStatus } from "./agent-status";
-import { LocalSetup } from "./local-setup";
 import type { OllamaRuntime } from "@/lib/ollama";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Zap,
   AudioLines,
   BookOpenText,
-  Check,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -66,7 +59,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  DEFAULT_MODEL,
   needsReindex,
   MAX_FILE_BYTES,
   MODELS,
@@ -77,6 +69,12 @@ import {
   type Source,
 } from "@/lib/catalog";
 
+const ChatMarkdown = dynamic(() => import("./chat-markdown").then(module => module.ChatMarkdown));
+const ProjectChat = dynamic(() => import("./project-chat").then(module => module.ProjectChat));
+const LocalSetup = dynamic(() => import("./local-setup").then(module => module.LocalSetup));
+const MediaSettings = dynamic(() => import("./media-settings").then(module => module.MediaSettings));
+const Overview = dynamic(() => import("./overview").then(module => module.Overview));
+const AssistantForm = dynamic(() => import("./assistant-form"));
 const ProjectSettingsDialog = dynamic(() => import("./project-settings-dialog"));
 
 type WorkspaceData = {
@@ -2004,97 +2002,6 @@ function AppLogo() {
     </span>
   );
 }
-function AssistantForm({
-  initial,
-  showModel = true,
-  preview = false,
-  busy,
-  onSubmit,
-}: {
-  initial?: Assistant;
-  showModel?: boolean;
-  preview?: boolean;
-  busy: boolean;
-  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
-}) {
-  return (
-    <form onSubmit={onSubmit}>
-      <label>
-        Assistant name
-        <input
-          name="name"
-          defaultValue={initial?.name ?? ""}
-          placeholder="Es. Supporto clienti"
-          required
-          maxLength={80}
-          autoFocus={!initial}
-        />
-      </label>
-      <label>
-        Description
-        <input
-          name="description"
-          defaultValue={initial?.description ?? ""}
-          placeholder="What does this assistant do?"
-          maxLength={300}
-        />
-      </label>
-      {showModel && (
-        <label>
-          Model
-          <select
-            aria-label="Model"
-            name="model_id"
-            defaultValue={
-              initial && !MODELS.some((m) => m.id === initial.model_id)
-                ? ""
-                : (initial?.model_id ?? DEFAULT_MODEL)
-            }
-            required
-          >
-            <option value="" disabled>
-              Choose an Ollama model
-            </option>
-            {MODELS.map((m) => (
-              <option value={m.id} key={m.id}>
-                {m.name} · {m.provider}
-              </option>
-            ))}
-          </select>
-          <span className="field-help">
-            {preview
-              ? "Local model preference. Models do not run in this online demo."
-              : "Change it without reimporting documents. Download the model in Ollama before using it; chat runs on this PC."}
-          </span>
-        </label>
-      )}
-      <label>
-        Instructions
-        <textarea
-          name="instructions"
-          defaultValue={initial?.instructions ?? ""}
-          rows={4}
-          maxLength={6000}
-          placeholder="Es. Rispondi in modo conciso e professionale. Spiega i termini tecnici."
-        />
-        <span className="field-help">
-          Responses use enabled sources. Instructions are limited to the
-          selected mode’s capacity.
-        </span>
-      </label>
-      {!showModel && <ResearchSettingsFields initial={initial?.research} />}
-      <button className="button primary" disabled={busy}>
-        {busy ? (
-          <LoaderCircle className="spin" size={17} />
-        ) : (
-          <Check size={17} />
-        )}{" "}
-        {initial ? "Save settings" : "Create assistant"}
-      </button>
-    </form>
-  );
-}
-
 function Chat({
   assistant,
   desktop = false,
