@@ -4,7 +4,9 @@ import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
 import { ActionsPage, ActionsModelsPage } from "./actions";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
+import { AssistantWorkbench, WorkbenchShortcuts } from "./assistant-workbench";
 import { Shortcuts } from "./shortcuts";
+import { SettingsSections } from "./settings-sections";
 import { AboutSettings } from "./about-settings";
 import { MediaSettings } from "./media-settings";
 import { AppVersion } from "./app-version";
@@ -18,7 +20,6 @@ import { WebKnowledge } from "./web-knowledge";
 import { ChatMarkdown } from "./chat-markdown";
 import { StructuredKnowledge } from "./structured-knowledge";
 import { LocalKnowledge, LocalStoragePanel } from "./local-knowledge";
-import { ExperimentalFeaturesPanel } from "./experimental-features";
 import { ResearchSettingsFields } from "./research-settings";
 import {
   DEFAULT_PROJECT_COLOR,
@@ -116,7 +117,7 @@ function Modal({
     return () => d?.close();
   }, []);
   return (
-    <dialog ref={ref} className="modal" onCancel={onClose}>
+    <dialog ref={ref} className="modal" aria-label={title} onCancel={onClose}>
       <div className="modal-heading">
         <h2>{title}</h2>
         <button className="icon-button" onClick={onClose} aria-label="Close">
@@ -153,7 +154,7 @@ export function Workspace() {
     [busy, setBusy] = useState(false),
     [search, setSearch] = useState(""),
     [mobileNav, setMobileNav] = useState(false);
-  const [docs, setDocs] = useState<DocumentRecord[]>([]),
+  const [allDocs, setDocs] = useState<DocumentRecord[]>([]),
     [docsLoading, setDocsLoading] = useState(false),
     [source, setSource] = useState<{
       title: string;
@@ -161,6 +162,7 @@ export function Workspace() {
       url?: string;
       fetched_at?: string;
     } | null>(null);
+  const docs = allDocs.filter(doc => doc.assistant_id === selected?.id);
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
   const [projectTemplateId, setProjectTemplateId] = useState("");
   const [knowledgeRevision, setKnowledgeRevision] = useState(0);
@@ -199,23 +201,27 @@ export function Workspace() {
       }
     });
   }, [load]);
+  const docsRequest = useRef(0);
+  const activeDocsOwner = useRef<string | undefined>(undefined);
   const loadDocs = useCallback(async () => {
-    if (!selected) return;
+    if (!selected || activeDocsOwner.current !== selected.id) return;
+    const request = ++docsRequest.current;
     setDocsLoading(true);
     try {
-      setDocs(
-        await api<DocumentRecord[]>(`/api/documents?assistant=${selected.id}`),
-      );
+      const records = await api<DocumentRecord[]>(`/api/documents?assistant=${selected.id}`);
+      if (request === docsRequest.current) setDocs(records);
     } catch (e) {
-      setError((e as Error).message);
+      if (request === docsRequest.current) setError((e as Error).message);
     } finally {
-      setDocsLoading(false);
+      if (request === docsRequest.current) setDocsLoading(false);
     }
   }, [selected]);
   useEffect(() => {
+    activeDocsOwner.current = selected?.id;
     setDocs([]);
     void loadDocs();
-  }, [loadDocs]);
+    return () => { activeDocsOwner.current = undefined; docsRequest.current++; };
+  }, [loadDocs, selected?.id]);
   const webSourcesWorking = docs.some(
     (d) =>
       d.source_url &&
@@ -280,6 +286,7 @@ export function Workspace() {
     );
   }
   function home() {
+    setMobileNav(false);
     setSelected(null);
     setActiveProject(null);
     setMode("assistants");
@@ -732,27 +739,35 @@ export function Workspace() {
   );
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
+      <a className="ds-skip" href="#workspace-main">{italian ? "Vai al contenuto" : "Skip to content"}</a>
+      <aside id="workspace-navigation" className={`sidebar ${mobileNav ? "open" : ""}`} onKeyDown={event => {
+        if (mobileNav && event.key === "Escape") {
+          setMobileNav(false);
+          document.querySelector<HTMLButtonElement>(".mobile-menu")?.focus();
+        }
+      }}>
         <button className="sidebar-logo" onClick={home}>
           <AppLogo />
         </button>
-        <span className="nav-label">NAVIGATION</span>
-        <nav>
+        <span className="nav-label">{italian ? "NAVIGAZIONE" : "NAVIGATION"}</span>
+        <nav aria-label={italian ? "Navigazione principale" : "Main navigation"}>
           {desktop && (
             <button
+              aria-current={mode === "overview" ? "page" : undefined}
               className={mode === "overview" ? "active" : ""}
               onClick={() => navigate("overview")}
             >
               <LayoutDashboard size={19} />
-              Overview
+              {italian ? "Panoramica" : "Overview"}
             </button>
           )}
           <button
+            aria-current={!activeProject && mode === "assistants" ? "page" : undefined}
             className={!activeProject && mode === "assistants" ? "active" : ""}
             onClick={home}
           >
             <FolderOpen size={19} />
-            Projects<span className="nav-count">{data.projects.length}</span>
+            {italian ? "Progetti" : "Projects"}<span className="nav-count">{data.projects.length}</span>
           </button>
           <div className="project-submenu">
             {data.projects.map((project) => (
@@ -763,6 +778,7 @@ export function Workspace() {
                     ? "active project-link"
                     : "project-link"
                 }
+                aria-current={activeProject?.id === project.id && mode === "assistants" ? "location" : undefined}
                 onClick={() => openProject(project)}
               >
                 <span
@@ -780,6 +796,7 @@ export function Workspace() {
             className={
               mode === "actions" || mode === "actions-models" ? "active" : ""
             }
+            aria-current={mode === "actions" || mode === "actions-models" ? "page" : undefined}
             onClick={() => navigate("actions")}
           >
             <Zap size={19} />
@@ -787,6 +804,7 @@ export function Workspace() {
           </button>
           <button
             className={mode === "templates" ? "active" : ""}
+            aria-current={mode === "templates" ? "page" : undefined}
             onClick={() => navigate("templates")}
           >
             <FileText size={19} />
@@ -800,10 +818,11 @@ export function Workspace() {
                 ? "sidebar-settings active"
                 : "sidebar-settings"
             }
+            aria-current={mode === "workspace" ? "page" : undefined}
             onClick={() => navigate("workspace")}
           >
             <Settings2 size={19} />
-            Settings
+            {italian ? "Impostazioni" : "Settings"}
           </button>
           <AppVersion version={data.version} />
         </div>
@@ -813,7 +832,9 @@ export function Workspace() {
           <button
             className="icon-button mobile-menu"
             onClick={() => setMobileNav(!mobileNav)}
-            aria-label="Open navigation"
+            aria-controls="workspace-navigation"
+            aria-expanded={mobileNav}
+            aria-label={italian ? (mobileNav ? "Chiudi navigazione" : "Apri navigazione") : (mobileNav ? "Close navigation" : "Open navigation")}
           >
             <MoreHorizontal />
           </button>
@@ -846,7 +867,7 @@ export function Workspace() {
             {desktop ? "Data on your PC" : "Private access"}
           </span>
         </header>
-        <main
+        <main id="workspace-main" tabIndex={-1}
           className={`main-content ${activeProject && mode === "assistants" ? "project-detail" : ""}`}
           style={
             activeProject && mode === "assistants"
@@ -960,22 +981,15 @@ export function Workspace() {
                         color: projectForeground(color),
                       }}
                     >
-                      <button
-                        className="project-card-open"
-                        onClick={() => openProject(project)}
-                        aria-label={`Open project ${project.name}`}
-                      >
-                        <div className="project-card-top">
-                          <small>PERSONAL PROJECT</small>
-                        </div>
-                        <h3>{project.name}</h3>
-                        <p>{project.description}</p>
-                        <div className="project-card-meta">
-                          <span>
-                            ASSISTANTS<b>{assistants.length}</b>
-                          </span>
-                        </div>
-                      </button>
+                      <div className="project-card-top"><small>{italian ? "PROGETTO PERSONALE" : "PERSONAL PROJECT"}</small></div>
+                      <h3>
+                        <button className="project-card-open" onClick={() => openProject(project)}
+                          aria-label={italian ? `Apri progetto ${project.name}` : `Open project ${project.name}`}>
+                          {project.name}
+                        </button>
+                      </h3>
+                      {project.description && <p>{project.description}</p>}
+                      <div className="project-card-meta"><span>{italian ? "ASSISTENTI" : "ASSISTANTS"}<b>{assistants.length}</b></span></div>
                       <button
                         className="button compact resource-delete"
                         disabled={busy}
@@ -1273,17 +1287,16 @@ export function Workspace() {
                       <h1>
                         Settings<span className="title-dot">.</span>
                       </h1>
-                      <p>Manage application updates and local documents.</p>
+                      <p>{italian ? "Informazioni, strumenti locali, archivio e aggiornamenti." : "About, local tools, storage and updates."}</p>
                     </div>
                   </div>
                   {desktop ? (
-                    <>
-                      <ExperimentalFeaturesPanel />
-                      <MediaSettings assistants={data?.assistants ?? []} italian={italian}/>
-                      <DesktopUpdatesPanel />
-                      <LocalStoragePanel />
-                      <AboutSettings version={data?.version} />
-                    </>
+                    <SettingsSections italian={italian} sections={[
+                      {id:"about",label:italian?"Informazioni":"About",content:<AboutSettings version={data?.version}/>},
+                      {id:"media",label:italian?"Media locali":"Local media",content:<MediaSettings assistants={data?.assistants ?? []} italian={italian}/>},
+                      {id:"storage",label:italian?"Archivio locale":"Local storage",content:<LocalStoragePanel/>},
+                      {id:"updates",label:italian?"Aggiornamenti":"Updates",content:<DesktopUpdatesPanel/>},
+                    ]}/>
                   ) : (
                     <section className="panel settings-panel">
                       <h2>Local workspace</h2>
@@ -1428,7 +1441,28 @@ export function Workspace() {
                     </div>
                   )}
                   {tab === "chat" && (
-                    <div className="assistant-workbench">
+                    <AssistantWorkbench key={selected.id} italian={italian} desktop={desktop}
+                      documents={docs}
+                      openDocument={d=>void viewDoc(d)}
+                      changeUse={async (targets, enabled) => {
+                        await api("/api/local/knowledge", {method:"PATCH",body:JSON.stringify({assistant_id:selected.id,targets,enabled})});
+                        await loadDocs();
+                        setKnowledgeRevision(n=>n+1);
+                      }}
+                      structured={documentId => <StructuredKnowledge
+                          documentId={documentId}
+                          key={selected.id + "-structured"}
+                          assistantId={selected.id}
+                          revision={
+                            knowledgeRevision +
+                            docs.reduce(
+                              (n, d) => n + (d.status === "ready" ? 1 : 0),
+                              0,
+                            )
+                          }
+                        />}
+                      knowledge={(inspect, inspectFolder) => (
+
                       <section
                         className="knowledge-panel"
                         aria-label="Knowledge"
@@ -1439,7 +1473,7 @@ export function Workspace() {
                             assistantId={selected.id}
                             docs={docs.filter((d) => d.source_url)}
                             onChanged={loadDocs}
-                            onView={(d) => void viewDoc(d)}
+                            onView={inspect}
                             onRemove={(d) => {
                               setRemovingDoc(d);
                               setDeleteCopy(false);
@@ -1492,6 +1526,7 @@ export function Workspace() {
                         </div>
                         {desktop && (
                           <LocalKnowledge
+                            onInspect={inspectFolder}
                             key={selected.id}
                             assistantId={selected.id}
                             revision={knowledgeRevision}
@@ -1516,17 +1551,6 @@ export function Workspace() {
                               : "Saving and indexing…"
                             : "PDF, DOCX, TXT, Markdown, XLSX, CSV · max 10 MB"}
                         </p>
-                        <StructuredKnowledge
-                          key={selected.id + "-structured"}
-                          assistantId={selected.id}
-                          revision={
-                            knowledgeRevision +
-                            docs.reduce(
-                              (n, d) => n + (d.status === "ready" ? 1 : 0),
-                              0,
-                            )
-                          }
-                        />
                         {docsLoading && !docs.length ? (
                           <SiaasLoader label="Loading sources…" compact />
                         ) : (
@@ -1540,7 +1564,7 @@ export function Workspace() {
                                     <small>{d.kind.toUpperCase()}</small>
                                   </div>
                                   <div className="document-info">
-                                    <button onClick={() => void viewDoc(d)}>
+                                    <button onClick={() => inspect(d)}>
                                       {d.title}
                                     </button>
                                     <span>
@@ -1636,6 +1660,7 @@ export function Workspace() {
                           </div>
                         )}
                       </section>
+                      )}>
                       <section className="workbench-chat" aria-label="Chat">
                         {desktop &&
                           (!selected.model_id ||
@@ -1695,7 +1720,7 @@ export function Workspace() {
                           onError={setError}
                         />
                       </section>
-                    </div>
+                    </AssistantWorkbench>
                   )}
                 </>
               )}
@@ -2595,11 +2620,11 @@ function Chat({
           The assistant can make mistakes. Please verify its responses.
         </p>
       </section>
-      <Shortcuts
+      <WorkbenchShortcuts><Shortcuts
         disabled={!ready || streaming || loading}
         onSend={(prompt) => void send(undefined, prompt)}
         onAction={(action) => void send(undefined, undefined, action)}
-      />
+      /></WorkbenchShortcuts>
     </div>
   );
 }

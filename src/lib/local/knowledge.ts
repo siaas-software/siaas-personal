@@ -223,6 +223,8 @@ export function refreshSource(db: LocalDatabase, id: string) {
           tenant_id: LOCAL_USER_ID,
           assistant_id: source.assistant_id,
           source_id: id,
+          enabled: source.enabled !== false,
+          chat_preference: true,
           title: basename(file.relative_path),
           kind: file.kind,
           relative_path: file.relative_path,
@@ -241,7 +243,10 @@ export function refreshSource(db: LocalDatabase, id: string) {
           kind: file.kind,
         });
       }
-      if (doc.status === "queued" || doc.status === "error")
+      if (
+        doc.enabled !== false &&
+        (doc.status === "queued" || doc.status === "error")
+      )
         queued.push(doc.id);
     }
     db.put(
@@ -421,4 +426,58 @@ export function saveImportedFile(
   db.put("documents", { ...doc, content_hash: hash }, true);
   db.syncKnowledgeFiles(doc.assistant_id);
   return { id, duplicate: false };
+}
+
+export function setKnowledgeUse(
+  db: LocalDatabase,
+  assistantId: string,
+  targets: { kind: "folder" | "document"; id: string }[],
+  enabled: boolean,
+) {
+  db.assistantDirectory(assistantId);
+  db.transaction(() => {
+    for (const { kind, id } of targets) {
+      const table = kind === "folder" ? "knowledge_sources" : "documents";
+      const source = db.get(table, id);
+      if (!source || source.assistant_id !== assistantId)
+        throw new KnowledgeError("Resource outside this assistant.");
+      if (kind === "folder") {
+        db.put(table, { ...source, enabled }, true);
+        for (const doc of db
+          .rows("documents")
+          .filter(
+            (d) => d.source_id === id && d.assistant_id === assistantId,
+          )) {
+          const preference = doc.chat_preference ?? doc.enabled !== false;
+          db.put(
+            "documents",
+            {
+              ...doc,
+              chat_preference: preference,
+              enabled: enabled && preference,
+            },
+            true,
+          );
+        }
+      } else {
+        const parent = source.source_id
+          ? db.get("knowledge_sources", source.source_id)
+          : null;
+        db.put(
+          table,
+          {
+            ...source,
+            chat_preference: enabled,
+            enabled:
+              enabled &&
+              (!source.source_id ||
+                (parent?.assistant_id === assistantId &&
+                  parent.enabled !== false)),
+          },
+          true,
+        );
+      }
+    }
+  });
+  db.syncKnowledgeFiles(assistantId);
 }

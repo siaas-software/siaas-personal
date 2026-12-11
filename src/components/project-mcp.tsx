@@ -75,7 +75,7 @@ export function ProjectMcp({
     }
   }
   return (
-    <fieldset disabled={busy}>
+    <fieldset className="ds-project-settings" disabled={busy}>
       <legend>{t("MCP connections", "Connessioni MCP")}</legend>
       <form
         onSubmit={(e) => {
@@ -180,7 +180,7 @@ export function ProjectMcp({
         </section>
       )}
       {servers.map((s) => (
-        <section key={s.id}>
+        <section className="ds-entry" key={s.id}>
           <h4>{s.name}</h4>
           <p>
             {s.config.endpoint ?? s.config.executable} · {s.status}

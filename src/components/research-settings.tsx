@@ -1,5 +1,4 @@
 "use client";
-import { useExperimentalStatus } from "./experimental-features";
 import { useState } from "react";
 import { useInterfaceLanguage } from "./interface-language";
 import { researchSettingsSchema, type ResearchSettings } from "@/lib/research";
@@ -13,8 +12,6 @@ export function ResearchSettingsFields({
   const [value, setValue] = useState<ResearchSettings>(() =>
     researchSettingsSchema.parse(initial ?? {}),
   );
-  const { status, refresh } = useExperimentalStatus();
-  const advancedAvailable = !!status?.services.advancedWebResearch.available;
   return (
     <fieldset className="research-settings">
       <legend>{t("Assistant research", "Ricerca dell’assistente")}</legend>
@@ -36,14 +33,6 @@ export function ResearchSettingsFields({
           )}
         </p>
       </details>
-      {value.migrationNotice === "legacy_web" && (
-        <p className="notice" role="status">
-          {t(
-            "Your previous Advanced mode was migrated with this assistant’s Beta OFF. Websites and limits were preserved. Enable the Beta explicitly when the global service is ready.",
-            "La precedente modalità avanzata è stata migrata con la Beta di questo assistente DISATTIVATA. Siti e limiti sono conservati. Attiva la Beta esplicitamente quando il servizio globale è pronto.",
-          )}
-        </p>
-      )}
       {!value.websitesConfirmed && value.websites.length > 0 && (
         <div className="notice">
           <p>
@@ -73,42 +62,6 @@ export function ResearchSettingsFields({
           </button>
         </div>
       )}
-      <label className="research-beta-toggle">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={value.advancedWebResearch}
-          disabled={!advancedAvailable && !value.advancedWebResearch}
-          onChange={(e) =>
-            setValue({
-              ...value,
-              advancedWebResearch: e.target.checked,
-              migrationNotice: undefined,
-            })
-          }
-        />
-        {t("Advanced Web Research (Beta)", "Ricerca web avanzata (Beta)")}
-      </label>
-      <p className="field-help" role="status">
-        {advancedAvailable
-          ? t(
-              "Available as an optional fallback after local sources and configured websites. Enable for this assistant only if you want generic Internet discovery.",
-              "Disponibile come ripiego opzionale dopo fonti locali e siti configurati. Attivala per questo assistente solo se vuoi la scoperta Internet generica.",
-            )
-          : t(
-              "Unavailable: enable the global Beta in Settings > Experimental Features and check Docker and service readiness. Saved consent is preserved; sources still work normally.",
-              "Non disponibile: attiva la Beta globale in Impostazioni > Funzionalità sperimentali e verifica Docker e servizio. Il consenso salvato è conservato; le fonti standard continuano a funzionare.",
-            )}
-      </p>
-      <button type="button" className="button" onClick={() => void refresh()}>
-        {t("Refresh Beta status", "Aggiorna stato Beta")}
-      </button>
-      <p className="field-help">
-        {t(
-          "Advanced Reasoning (Beta) is a separate global option that evaluates evidence. It is independent of this assistant’s web fallback. Both Beta services require Docker.",
-          "Ragionamento avanzato (Beta) è un’opzione globale separata che valuta le fonti. È indipendente dal ripiego web di questo assistente. Entrambi i servizi Beta richiedono Docker.",
-        )}
-      </p>
       <p className="field-help">
         {t(
           "Knowledge Sources are imported and stored as persistent assistant knowledge. Selected Websites are consulted on demand and are not automatically imported into Knowledge Sources.",
@@ -116,12 +69,6 @@ export function ResearchSettingsFields({
         )}
       </p>
       <>
-        <p className="field-help">
-          {t(
-            "Documents and configured websites work with standard chat models too. Optional advanced Internet discovery uses the local model and may be limited by its tool capabilities.",
-            "Documenti e siti configurati funzionano anche con modelli per chat standard. La scoperta Internet opzionale usa il modello locale e può essere limitata dalle sue capacità con gli strumenti.",
-          )}
-        </p>
         {value.websites.map((site, index) => (
           <div className="research-website" key={index}>
             <label>
@@ -233,30 +180,7 @@ export function ResearchSettingsFields({
               }
             />
           </label>
-          {value.advancedWebResearch && (
-            <label>
-              {t("Maximum web searches", "Numero massimo di ricerche web")}
-              <input
-                type="number"
-                min={1}
-                max={4}
-                required
-                value={value.maxSearches}
-                onChange={(e) =>
-                  setValue({ ...value, maxSearches: Number(e.target.value) })
-                }
-              />
-            </label>
-          )}
         </div>
-        {value.advancedWebResearch && (
-          <p className="notice">
-            {t(
-              "Advanced Web Research requires Docker. Only public search terms from your current question may be sent to search engines. No query is generated from documents or history. Searches with detected private context are skipped; detection is conservative and cannot guarantee anonymisation. Avoid confidential questions.",
-              "La Ricerca web avanzata richiede Docker. Solo termini pubblici della domanda attuale possono essere inviati ai motori. Non vengono generate query da documenti o cronologia. Ricerche con contesto privato rilevato vengono saltate; il controllo è prudente e non garantisce anonimizzazione. Evita domande riservate.",
-            )}
-          </p>
-        )}
       </>
     </fieldset>
   );

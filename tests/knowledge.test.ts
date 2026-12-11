@@ -21,6 +21,7 @@ import {
   readLinkedDocument,
   refreshSource,
   removeLocalDocument,
+  setKnowledgeUse,
   saveImportedFile,
   scanFolder,
 } from "../src/lib/local/knowledge";
@@ -278,4 +279,29 @@ test("folder boundaries reject overlap, managed data, traversal and symbolic lin
   } finally {
     f.close();
   }
+});
+
+test("folder toggles preserve child choices, new files and transaction ownership", () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "first.txt"), "Keep this file");
+    const folder = connectFolder(f.db, f.assistant.id, f.folder, false).source!;
+    const child = f.db.rows("documents")[0];
+    const toggle = (kind:"document"|"folder",id:string,enabled:boolean) =>
+      setKnowledgeUse(f.db,f.assistant.id,[{kind,id}],enabled);
+    toggle("document", child.id, false);
+    toggle("folder", folder.id, false);
+    writeFileSync(join(f.folder,"second.txt"), "Keep this too");
+    refreshSource(f.db,folder.id);
+    const second = f.db.rows("documents").find(doc=>doc.title === "second.txt")!;
+    assert.equal(second.enabled,false);
+    toggle("folder", folder.id, true);
+    assert.equal(f.db.get("documents",child.id)?.enabled,false);
+    assert.equal(f.db.get("documents",second.id)?.enabled,true);
+    const other = f.db.put("assistants",{tenant_id:LOCAL_USER_ID,project_id:f.project.id,name:"Other"});
+    const foreign = f.db.put("documents",{tenant_id:LOCAL_USER_ID,assistant_id:other.id,title:"Private"});
+    assert.throws(()=>setKnowledgeUse(f.db,f.assistant.id,[{kind:"document",id:second.id},{kind:"document",id:foreign.id}],false),/outside/);
+    assert.equal(f.db.get("documents",second.id)?.enabled,true);
+    assert.equal(readLinkedDocument(f.db,child).toString(),"Keep this file");
+  } finally {f.close();}
 });

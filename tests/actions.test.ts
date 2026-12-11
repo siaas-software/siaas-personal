@@ -333,12 +333,10 @@ test("navigation and chat structure retain Data Cell modal and shared Zap icon",
   assert.match(ui, /shortcutPrompt\("table", details\)/);
   const workspace = readFileSync("src/components/workspace.tsx", "utf8");
   const nav = workspace.slice(
-    workspace.indexOf("<nav>"),
+    workspace.search(/<nav(?:\s|>)/),
     workspace.indexOf("</nav>"),
   );
-  assert(
-    nav.indexOf('navigate("actions")') < nav.indexOf('navigate("templates")'),
-  );
+  assert.match(nav, /navigate\("actions"\)[\s\S]*navigate\("templates"\)/);
   assert.match(workspace, /action_id: action.id/);
 });
 

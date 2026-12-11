@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-if ($env:SIAAS_RELEASE_TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)$') { throw 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N tag.' }
+if ($env:SIAAS_RELEASE_TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(\.(0|[1-9]\d*))?$') { throw 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N or vX.Y.Z-rc.N.M tag.' }
 $stage = $null
 $oldOptions = $env:NODE_OPTIONS
 $oldNodePath = $env:NODE_PATH

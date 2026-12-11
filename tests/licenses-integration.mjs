@@ -11,9 +11,6 @@ import packaging from "../electron-builder.cjs";
 const files = [
   "THIRD_PARTY_NOTICES.md",
   "LICENSE",
-  "services/laya/LICENSE",
-  "services/morphic/LICENSE",
-  "services/morphic/NOTICE",
 ];
 for (const file of files) {
   assert.equal(
@@ -149,9 +146,15 @@ try {
     const page = await context.newPage(),
       errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    if (process.argv.includes("--workbench")) {
+      const { verifyWorkbench } = await import("./workbench-browser.mjs");
+      await verifyWorkbench({page,origin,headers});
+      await page.setViewportSize({width:1440,height:1000});
+    }
     await page.goto(origin);
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("heading", { name: "About", exact: true }).waitFor();
+    if (process.env.SIAAS_SCREENSHOT_DIR) await page.screenshot({path:join(process.env.SIAAS_SCREENSHOT_DIR,"settings-about.png")});
     const open = page.getByRole("button", {
       name: "View Third-Party Notices",
       exact: true,
@@ -163,7 +166,7 @@ try {
       .locator("pre")
       .filter({ hasText: "# Third-party notices" })
       .waitFor();
-    const ids = ["notices", "siaas", "laya", "morphic", "morphic-notice"];
+    const ids = ["notices", "siaas"];
     for (const [index, id] of ids.entries()) {
       await reader.getByRole("combobox", { name: /^Document/ }).selectOption(id);
       assert.equal(
@@ -199,8 +202,8 @@ try {
     );
     await page.keyboard.press("Escape");
     await page.goto(`${origin}/?lang=it`);
-    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Apri navigazione", exact: true }).click();
+    await page.getByRole("button", { name: "Impostazioni", exact: true }).click();
     await page
       .getByRole("heading", { name: "Informazioni", exact: true })
       .waitFor();
@@ -217,7 +220,7 @@ try {
       .waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: Settings navigation, offline viewer, five documents, Escape/focus, mobile layout and Italian UI.",
+      "PASS: Settings navigation, offline viewer, two documents, Escape/focus, mobile layout and Italian UI.",
     );
   }
   console.log(
@@ -228,4 +231,8 @@ try {
   server.kill();
   await new Promise((r) => server.once("exit", r));
   await rm(dir, { recursive: true, force: true });
+}
+
+for (const file of ["docs/licensing/notices/dm-sans-OFL.txt","docs/licensing/notices/manrope-OFL.txt","docs/licensing/notices/lucide-feather-LICENSE.txt"]) {
+  assert.deepEqual(await readFile(join(".next/standalone",file)), await readFile(file));
 }

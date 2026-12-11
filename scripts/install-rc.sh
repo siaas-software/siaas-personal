@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "${SIAAS_RELEASE_TAG:-}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$ ]] || { echo 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N tag.' >&2; exit 1; }
+[[ "${SIAAS_RELEASE_TAG:-}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$ ]] || { echo 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N or vX.Y.Z-rc.N.M tag.' >&2; exit 1; }
 fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
 if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f1; }; elif command -v shasum >/dev/null; then hash() { shasum -a 256 "$1" | cut -d ' ' -f1; }; else fail 'SHA-256 verification requires sha256sum or shasum.'; fi

@@ -6,7 +6,7 @@ SIAAS Personal runs locally with Electron and Ollama. No account, paid AI API, g
 
 Use a 64-bit Windows, macOS or Linux desktop (x64 or arm64), an Internet connection for installation/model downloads, and adequate disk and memory. Allow at least 10 GB of free space as a starting point. Linux needs the system libraries required by Electron and a graphical session; native dependency builds may require the OS compiler toolchain. macOS security restrictions remain active. The scripts do not bypass TLS verification, Gatekeeper or PowerShell execution policy.
 
-The bootstrap requires no existing Node.js. Windows uses PowerShell 5.1+ and Windows archive tools. macOS/Linux require Bash, curl, tar, unzip, and sha256sum or shasum. Normal usage requires no Docker. Advanced Reasoning (Beta) and Advanced Web Research (Beta) are optional, independent features, both off by default; enabling either requires Docker Engine 20.10+ (Linux containers, x64/arm64), Compose v2 and explicit opt-in in Settings → Experimental Features. Advanced Web Research also requires the assistant-level toggle; documents and configured websites share a standard workflow without Docker. See the research guide.
+The bootstrap requires no existing Node.js. Windows uses PowerShell 5.1+ and Windows archive tools. macOS/Linux require Bash, curl, tar, unzip, and sha256sum or shasum. Normal usage requires no Docker.
 
 
 ## Existing installations

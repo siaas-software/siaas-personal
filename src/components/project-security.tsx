@@ -219,7 +219,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
     ? { ask: "Chiedi", allow: "Consenti", deny: "Nega" }
     : { ask: "Ask", allow: "Allow", deny: "Deny" };
   return (
-    <section>
+    <section className="ds-project-policy">
       <h3>{italian ? "Permessi degli strumenti" : "Tool permissions"}</h3>
       <details>
         <summary>{italian ? "Regole predefinite" : "Default rules"}</summary>
@@ -255,25 +255,16 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
                 )
               }
             />
-            <select
-              aria-label={italian ? "Decisione" : "Decision"}
-              value={r.decision}
-              onChange={(e) =>
-                setRules(
-                  rules.map((v, j) =>
-                    j === i
-                      ? { ...v, decision: e.target.value as ToolDecision }
-                      : v,
-                  ),
-                )
-              }
-            >
-              {Object.entries(decisions).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
+            <fieldset className="ds-rule-options">
+              <legend>{italian ? "Decisione" : "Decision"}</legend>
+              {Object.entries(decisions).map(([key, label]) => (
+                <label key={key}>
+                  <input type="radio" name={`decision-${projectId}-${i}`} checked={r.decision === key}
+                    onChange={() => setRules(rules.map((v, j) => i === j ? {...v, decision:key as ToolDecision} : v))} />
+                  {label}
+                </label>
               ))}
-            </select>
+            </fieldset>
             <button
               type="button"
               onClick={() => setRules(rules.filter((_, j) => j !== i))}
@@ -316,10 +307,10 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
           </option>
         ))}
       </select>
-      <ul>
+      <ul className="ds-trace">
         {events.map((e) => (
           <li key={e.id}>
-            {new Date(e.created_at).toLocaleString()} · {e.kind}{" "}
+            <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString()}</time> · <strong>{e.kind}</strong>{" "}
             {e.details.tool_key} {e.details.permission} {e.details.reason_code} {e.details.worker_exit != null && ('exit ' + e.details.worker_exit)} {e.details.backend_exit != null && ('sd-cli ' + e.details.backend_exit)}
           </li>
         ))}

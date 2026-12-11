@@ -9,7 +9,6 @@ test-results/
 
 .desktop/
 dist/
-services/morphic/dist/
 **/__pycache__/
 
 dist-source/

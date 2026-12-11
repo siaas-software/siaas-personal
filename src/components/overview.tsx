@@ -632,16 +632,16 @@ export function Overview({ onAssistant, onProject }: Props) {
           </p>
         )}
       <div className="overview-table-scroll">
-        <table className="overview-table">
+        <table className="overview-table" hidden={!filtered.length}>
           <thead>
             <tr>
-              <th>Model</th>
-              <th>Size</th>
-              <th>Status</th>
-              <th>SIAAS Personal activity</th>
-              <th>Assistants</th>
-              <th>Projects</th>
-              <th>Recent usage</th>
+              <th scope="col">Model</th>
+              <th scope="col">Size</th>
+              <th scope="col">Status</th>
+              <th scope="col">SIAAS Personal activity</th>
+              <th scope="col">Assistants</th>
+              <th scope="col">Projects</th>
+              <th scope="col">Recent usage</th>
             </tr>
           </thead>
           <tbody>

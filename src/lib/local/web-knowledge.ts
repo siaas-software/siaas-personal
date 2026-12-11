@@ -134,7 +134,7 @@ export function setWebSourceEnabled(
   const doc = db.get("documents", id);
   if (!doc?.source_url || doc.assistant_id !== assistantId)
     throw new WebKnowledgeError("Web source not found for this assistant.");
-  const updated = db.put("documents", { ...doc, enabled }, true);
+  const updated = db.put("documents", { ...doc, enabled, chat_preference: enabled }, true);
   db.syncKnowledgeFiles(assistantId);
   return updated;
 }

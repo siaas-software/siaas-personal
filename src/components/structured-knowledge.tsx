@@ -384,10 +384,12 @@ function DatasetCard({
   );
 }
 export function StructuredKnowledge({
+  documentId,
   assistantId,
   revision,
 }: {
   assistantId: string;
+  documentId: string;
   revision: number;
 }) {
   const [data, setData] = useState<{
@@ -429,6 +431,7 @@ export function StructuredKnowledge({
     }
   }
   if (!data.datasets.length && !error) return null;
+  const selectedDatasets = data.datasets.filter(dataset => dataset.documentId === documentId);
   const l = data.datasets.find((d) => d.id === left),
     r = data.datasets.find((d) => d.id === right);
   return (
@@ -448,7 +451,7 @@ export function StructuredKnowledge({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      {data.datasets.map((d) => (
+      {selectedDatasets.map((d) => (
         <ImportSummary
           key={`${d.id}-${d.revision}`}
           dataset={d}
@@ -489,7 +492,7 @@ export function StructuredKnowledge({
       )}
       <details className="structured-advanced">
         <summary>Advanced Settings</summary>
-        {data.datasets.map((d) => (
+        {selectedDatasets.map((d) => (
           <DatasetCard
             key={d.id}
             dataset={d}

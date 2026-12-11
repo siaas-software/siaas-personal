@@ -234,6 +234,7 @@ try {
       page.url(),
     ).href,
   );
+  await page.getByRole("button", {name:"Shortcuts",exact:true}).click();
   const shortcuts = page.locator(".shortcut-sidebar");
   await shortcuts
     .getByRole("button", { name: "UI summary", exact: true })

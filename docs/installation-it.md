@@ -6,7 +6,7 @@ SIAAS Personal funziona localmente con Electron e Ollama. L’installer distribu
 
 Serve un desktop Windows, macOS o Linux a 64 bit (x64 o arm64), connessione Internet per l’installazione e i modelli, memoria e spazio adeguati; considera almeno 10 GB liberi come punto di partenza. Linux richiede le librerie di Electron e una sessione grafica; le dipendenze native possono richiedere gli strumenti di compilazione del sistema. Le protezioni macOS restano attive. Gli script non aggirano TLS, Gatekeeper o le policy di PowerShell.
 
-Il bootstrap non richiede Node.js preinstallato. Windows usa PowerShell 5.1+ e gli strumenti archivio di Windows. macOS/Linux richiedono Bash, curl, tar, unzip e sha256sum o shasum. L’uso normale non richiede Docker. Ragionamento avanzato (Beta) e Ricerca web avanzata (Beta) sono opzionali e indipendenti, entrambi disattivati per impostazione predefinita; attivarli richiede Docker Engine 20.10+ (container Linux, x64/arm64), Compose v2 e consenso esplicito in Impostazioni → Funzionalità sperimentali. Ricerca web avanzata richiede anche il consenso per assistente; documenti e siti configurati condividono il percorso standard senza Docker. Vedi la guida alla ricerca.
+Il bootstrap non richiede Node.js preinstallato. Windows usa PowerShell 5.1+ e gli strumenti archivio di Windows. macOS/Linux richiedono Bash, curl, tar, unzip e sha256sum o shasum. L’uso normale non richiede Docker.
 
 
 ## Installazioni esistenti

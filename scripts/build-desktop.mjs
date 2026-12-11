@@ -1,7 +1,7 @@
 import { disableCompilerDownloads, verifyCompiler } from "./check-rc7-compiler.mjs";
 import { buildStructuredParser } from "./build-structured-parser.mjs";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, rmSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, rmSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 const env = {
   ...process.env,
@@ -40,18 +40,6 @@ if (existsSync("public"))
   cpSync("public", ".next/standalone/public", { recursive: true });
 console.log("SIAAS Personal desktop pronto. Avvia con npm run desktop.");
 
-// Optional research lifecycle assets must also exist beside the standalone server.
-cpSync("services", ".next/standalone/services", {
-  recursive: true,
-  filter: (path) => !/(?:^|[/\\])(node_modules|dist)(?:[/\\]|$)/.test(path),
-});
-mkdirSync(".next/standalone/scripts", { recursive: true });
-for (const file of ["research-services.mjs", "docker-prerequisites.mjs", "verified-ci.mjs"]) {
-  cpSync(join("scripts", file), join(".next/standalone/scripts", file), {
-    recursive: true,
-  });
-}
-
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();
 
@@ -65,3 +53,19 @@ for (const [name, license] of [
   mkdirSync(destination, { recursive: true });
   cpSync(join("node_modules", name, license), join(destination, license));
 }
+
+// Next traces executable files. Preserve the accompanying upstream notices for
+// each npm package actually present in this platform's standalone distribution.
+const standalone = ".next/standalone";
+const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8"));
+for (const path of Object.keys(packages)) {
+  if (!path.startsWith("node_modules/") || !existsSync(join(standalone, path)) || !existsSync(path)) continue;
+  const nativeLibrary = path.startsWith("node_modules/@img/sharp-libvips-");
+  for (const entry of readdirSync(path, {withFileTypes:true})) {
+    if (!entry.isFile()) continue;
+    const upstreamNotice = /^(?:licen[cs]es?|notices?|copying|copyright|authors)(?:[._-]|$)/i.test(entry.name);
+    const nativeInventory = nativeLibrary && ["README.md", "versions.json"].includes(entry.name);
+    if (upstreamNotice || nativeInventory) cpSync(join(path, entry.name), join(standalone, path, entry.name));
+  }
+}
+cpSync("docs/licensing/notices", join(standalone, "docs/licensing/notices"), {recursive:true});
