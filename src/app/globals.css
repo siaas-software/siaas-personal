@@ -579,7 +579,7 @@ form .button {
 }
 .stats-row small {
   font-size: 0.9375rem;
-  color: #82948e;
+  color: var(--muted);
   letter-spacing: 0;
 }
 .stats-row svg {
@@ -709,7 +709,7 @@ form .button {
 }
 .card-bottom > span:last-child {
   font-size: 0.6875rem;
-  color: #829894;
+  color: var(--muted);
 }
 .model-tag {
   display: inline-flex;
