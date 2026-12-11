@@ -26,9 +26,10 @@ export default function ProjectSettingsDialog({
   onSave,
   onClose,
   onRemove,
+  onAfterClose,
 }: {
   open: boolean;
-  project: Project;
+  project: Project | null;
   assistants: Assistant[];
   italian: boolean;
   busy: boolean;
@@ -36,10 +37,16 @@ export default function ProjectSettingsDialog({
   onSave: (event: React.FormEvent<HTMLFormElement>) => void;
   onClose: () => void;
   onRemove: () => void;
+  onAfterClose: () => void;
 }) {
   return (
     <Dialog
-      open={open}
+      open={open && !!project}
+      surfaceMotion={{
+        onMotionFinish: () => {
+          if (!open) onAfterClose();
+        },
+      }}
       onOpenChange={(_, data) => {
         if (!data.open && !busy) onClose();
       }}
@@ -64,115 +71,119 @@ export default function ProjectSettingsDialog({
             {italian ? "Impostazioni progetto" : "Project settings"}
           </DialogTitle>
           <DialogContent>
-            <div className="project-settings">
-              <form key={project.id} onSubmit={onSave}>
-                <label>
-                  Name
-                  <input
-                    name="name"
-                    defaultValue={project.name}
-                    required
-                    maxLength={100}
-                  />
-                </label>
-                <label>
-                  Project description
-                  <textarea
-                    name="description"
-                    defaultValue={project.description}
-                    maxLength={500}
-                    rows={2}
-                  />
-                </label>
-                <fieldset className="project-palette-fieldset">
-                  <legend>Project palette</legend>
-                  <p className="field-help">
-                    Choose one of eight accessible project palettes.
-                  </p>
-                  <div className="project-palette-grid">
-                    {PROJECT_PALETTES.map((palette) => (
-                      <label
-                        className="project-palette-option"
-                        key={palette.id}
-                        style={{
-                          backgroundColor: palette.background,
-                          color: palette.foreground,
-                        }}
+            {project && (
+              <>
+                <div className="project-settings">
+                  <form key={project.id} onSubmit={onSave}>
+                    <label>
+                      Name
+                      <input
+                        name="name"
+                        defaultValue={project.name}
+                        required
+                        maxLength={100}
+                      />
+                    </label>
+                    <label>
+                      Project description
+                      <textarea
+                        name="description"
+                        defaultValue={project.description}
+                        maxLength={500}
+                        rows={2}
+                      />
+                    </label>
+                    <fieldset className="project-palette-fieldset">
+                      <legend>Project palette</legend>
+                      <p className="field-help">
+                        Choose one of eight accessible project palettes.
+                      </p>
+                      <div className="project-palette-grid">
+                        {PROJECT_PALETTES.map((palette) => (
+                          <label
+                            className="project-palette-option"
+                            key={palette.id}
+                            style={{
+                              backgroundColor: palette.background,
+                              color: palette.foreground,
+                            }}
+                          >
+                            <input
+                              type="radio"
+                              name="color"
+                              value={palette.background}
+                              defaultChecked={
+                                resolveProjectPalette(project.color).id ===
+                                palette.id
+                              }
+                              aria-label={palette.name}
+                              required
+                            />
+                            <span
+                              className="project-palette-swatch"
+                              style={{ backgroundColor: palette.accent }}
+                              aria-hidden="true"
+                            />
+                            <span>{palette.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    {error && (
+                      <p className="notice error" role="alert">
+                        {error}
+                      </p>
+                    )}
+                    <div className="modal-actions">
+                      <button
+                        type="button"
+                        className="button"
+                        disabled={busy}
+                        onClick={() => onClose()}
                       >
-                        <input
-                          type="radio"
-                          name="color"
-                          value={palette.background}
-                          defaultChecked={
-                            resolveProjectPalette(project.color).id ===
-                            palette.id
-                          }
-                          aria-label={palette.name}
-                          required
-                        />
-                        <span
-                          className="project-palette-swatch"
-                          style={{ backgroundColor: palette.accent }}
-                          aria-hidden="true"
-                        />
-                        <span>{palette.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                {error && (
-                  <p className="notice error" role="alert">
-                    {error}
-                  </p>
-                )}
-                <div className="modal-actions">
+                        Cancel
+                      </button>
+                      <button className="button primary" disabled={busy}>
+                        Save project
+                      </button>
+                    </div>
+                  </form>
+                </div>
+                <ProjectMcp
+                  key={"mcp-" + project.id}
+                  projectId={project.id}
+                  assistants={assistants}
+                  italian={italian}
+                />
+                <ProjectSkills
+                  key={"skills-" + project.id}
+                  projectId={project.id}
+                  assistants={assistants}
+                  italian={italian}
+                />
+                <ProjectGuidance
+                  key={"guidance-" + project.id}
+                  projectId={project.id}
+                  italian={italian}
+                />
+                <ProjectSecurity
+                  key={project.id}
+                  projectId={project.id}
+                  assistants={assistants}
+                  italian={italian}
+                />
+                <div className="project-settings-danger">
                   <button
-                    type="button"
-                    className="button"
+                    className="button resource-delete"
                     disabled={busy}
-                    onClick={() => onClose()}
+                    onClick={() => void onRemove()}
                   >
-                    Cancel
-                  </button>
-                  <button className="button primary" disabled={busy}>
-                    Save project
+                    <Trash2 size={16} />
+                    Delete project
                   </button>
                 </div>
-              </form>
-            </div>
-            <ProjectMcp
-              key={"mcp-" + project.id}
-              projectId={project.id}
-              assistants={assistants}
-              italian={italian}
-            />
-            <ProjectSkills
-              key={"skills-" + project.id}
-              projectId={project.id}
-              assistants={assistants}
-              italian={italian}
-            />
-            <ProjectGuidance
-              key={"guidance-" + project.id}
-              projectId={project.id}
-              italian={italian}
-            />
-            <ProjectSecurity
-              key={project.id}
-              projectId={project.id}
-              assistants={assistants}
-              italian={italian}
-            />
-            <div className="project-settings-danger">
-              <button
-                className="button resource-delete"
-                disabled={busy}
-                onClick={() => void onRemove()}
-              >
-                <Trash2 size={16} />
-                Delete project
-              </button>
-            </div>
+              </>
+            )}
           </DialogContent>
         </DialogBody>
       </DialogSurface>

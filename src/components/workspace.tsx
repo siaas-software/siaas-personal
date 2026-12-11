@@ -136,6 +136,7 @@ const dates = new Intl.DateTimeFormat("en-US", {
 
 export function Workspace() {
   const italian = useInterfaceLanguage();
+  const projectsHeading = useRef<HTMLHeadingElement>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [data, setData] = useState<WorkspaceData | null>(null),
     [error, setError] = useState(""),
@@ -947,7 +948,7 @@ export function Workspace() {
               <div className="page-heading">
                 <div>
                   <span className="eyebrow">YOUR WORKSPACES</span>
-                  <h1>
+                  <h1 ref={projectsHeading} tabIndex={-1}>
                     Your projects<span className="title-dot">.</span>
                   </h1>
                   <p>
@@ -1856,10 +1857,11 @@ export function Workspace() {
           </div>
         </Modal>
       )}
-      {settingsLoaded && activeProject && (
+      {settingsLoaded && (
         <ProjectSettingsDialog open={modal === "project-settings"} project={activeProject} assistants={activeAssistants}
           italian={italian} busy={busy} error={error} onSave={saveProjectSettings}
-          onClose={() => setModal(null)} onRemove={() => void removeProject(activeProject)} />
+          onClose={() => setModal(null)} onRemove={() => { if (activeProject) void removeProject(activeProject); }}
+          onAfterClose={() => { if (!activeProject) projectsHeading.current?.focus(); }} />
       )}
       {modal === "template" && activeProject && (
         <Modal
