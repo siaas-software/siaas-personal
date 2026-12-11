@@ -1,4 +1,5 @@
 "use client";
+import { useRestoreFocusTarget } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Download, Upload, Settings2 } from "lucide-react";
 
@@ -15,6 +16,7 @@ export function ProjectActions({
   onImport: () => void;
   onConfigure: () => void;
 }) {
+  const focusTarget = useRestoreFocusTarget();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -46,6 +48,7 @@ export function ProjectActions({
       }}
     >
       <button
+        {...focusTarget}
         ref={trigger}
         className="icon-button project-actions-trigger"
         aria-label="Project actions"

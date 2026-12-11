@@ -1,4 +1,5 @@
 "use client";
+import { Dropdown, Field, Option } from "@fluentui/react-components";
 import { useState } from "react";
 import { useInterfaceLanguage } from "./interface-language";
 import { researchSettingsSchema, type ResearchSettings } from "@/lib/research";
@@ -89,33 +90,18 @@ export function ResearchSettingsFields({
                 }
               />
             </label>
-            <label>
-              {t("Scope", "Ambito")}
-              <select
-                value={site.scope}
-                onChange={(e) =>
-                  setValue({
-                    ...value,
-                    websites: value.websites.map((s, i) =>
-                      i === index
-                        ? {
-                            ...s,
-                            scope: e.target.value as "page" | "section",
-                          }
-                        : s,
-                    ),
-                  })
-                }
-              >
-                <option value="page">{t("Page", "Pagina")}</option>
-                <option value="section">
-                  {t(
-                    "Section and direct links",
-                    "Sezione e collegamenti diretti",
-                  )}
-                </option>
-              </select>
-            </label>
+            <Field label={t("Scope", "Ambito")}>
+              <Dropdown inlinePopup selectedOptions={[site.scope]}
+                value={site.scope === "page" ? t("Page", "Pagina") : t("Section and direct links", "Sezione e collegamenti diretti")}
+                onOptionSelect={(_, { optionValue }) => {
+                  if (optionValue !== "page" && optionValue !== "section") return;
+                  setValue(current => ({ ...current, websites: current.websites.map((entry, i) =>
+                    i === index ? { ...entry, scope: optionValue } : entry) }));
+                }}>
+                <Option value="page">{t("Page", "Pagina")}</Option>
+                <Option value="section">{t("Section and direct links", "Sezione e collegamenti diretti")}</Option>
+              </Dropdown>
+            </Field>
             <button
               type="button"
               className="button"

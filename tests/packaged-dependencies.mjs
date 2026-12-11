@@ -16,6 +16,11 @@ for (const [packaged, upstream] of [
   ['server/licenses/zod/LICENSE', 'node_modules/zod/LICENSE'],
   ['server/licenses/react-markdown/license', 'node_modules/react-markdown/license'],
   ['server/licenses/@langchain/core/LICENSE', 'node_modules/@langchain/core/LICENSE'],
+  ['server/licenses/@fluentui/react-components/LICENSE', 'node_modules/@fluentui/react-components/LICENSE'],
+  ['server/licenses/@griffel/react/LICENSE.md', 'node_modules/@griffel/react/LICENSE.md'],
+  ...['fluent-system-icons-2.0.348-LICENSE', 'embla-carousel-8.6.0-LICENSE'].map(file => [
+    'server/docs/licensing/notices/' + file, 'docs/licensing/notices/' + file,
+  ]),
   ['helpers/tar-LICENSE.md', 'node_modules/tar/LICENSE.md'],
 ]) {
   assert.deepEqual(await readFile(join(root, packaged)), await readFile(upstream), packaged);

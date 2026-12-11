@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 
 import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
@@ -10,20 +11,17 @@ import { SettingsSections } from "./settings-sections";
 import { AboutSettings } from "./about-settings";
 import { MediaSettings } from "./media-settings";
 import { AppVersion } from "./app-version";
-import { ProjectSkills } from "./project-skills";
-import { ProjectMcp } from "./project-mcp";
-import { ProjectGuidance } from "./project-guidance";
-import { ApprovalRequests, ProjectSecurity } from "./project-security";
+import { ApprovalRequests } from "./project-security";
 import { useInterfaceLanguage } from "./interface-language";
 import { shortcutDisplayPrompt } from "@/lib/shortcuts";
+import { ResearchSettingsFields } from "./research-settings";
 import { WebKnowledge } from "./web-knowledge";
 import { ChatMarkdown } from "./chat-markdown";
 import { StructuredKnowledge } from "./structured-knowledge";
 import { LocalKnowledge, LocalStoragePanel } from "./local-knowledge";
-import { ResearchSettingsFields } from "./research-settings";
+
 import {
   DEFAULT_PROJECT_COLOR,
-  PROJECT_PALETTES,
   resolveProjectPalette,
   projectForeground,
 } from "@/lib/project-colors";
@@ -78,6 +76,8 @@ import {
   type Message,
   type Source,
 } from "@/lib/catalog";
+
+const ProjectSettingsDialog = dynamic(() => import("./project-settings-dialog"));
 
 type WorkspaceData = {
   desktop?: boolean;
@@ -136,6 +136,7 @@ const dates = new Intl.DateTimeFormat("en-US", {
 
 export function Workspace() {
   const italian = useInterfaceLanguage();
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [data, setData] = useState<WorkspaceData | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -1039,6 +1040,7 @@ export function Workspace() {
                           onImport={() => projectImportRef.current?.click()}
                           onConfigure={() => {
                             setError("");
+                            setSettingsLoaded(true);
                             setModal("project-settings");
                           }}
                         />
@@ -1854,99 +1856,10 @@ export function Workspace() {
           </div>
         </Modal>
       )}
-      {modal === "project-settings" && activeProject && (
-        <Modal title="Project settings" onClose={() => !busy && setModal(null)}>
-          <div className="project-settings">
-            <form key={activeProject.id} onSubmit={saveProjectSettings}>
-              <label>
-                Name
-                <input
-                  name="name"
-                  defaultValue={activeProject.name}
-                  required
-                  maxLength={100}
-                />
-              </label>
-              <label>
-                Project description
-                <textarea
-                  name="description"
-                  defaultValue={activeProject.description}
-                  maxLength={500}
-                  rows={2}
-                />
-              </label>
-              <fieldset className="project-palette-fieldset">
-                <legend>Project palette</legend>
-                <p className="field-help">
-                  Choose one of eight accessible project palettes.
-                </p>
-                <div className="project-palette-grid">
-                  {PROJECT_PALETTES.map((palette) => (
-                    <label
-                      className="project-palette-option"
-                      key={palette.id}
-                      style={{
-                        backgroundColor: palette.background,
-                        color: palette.foreground,
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="color"
-                        value={palette.background}
-                        defaultChecked={
-                          resolveProjectPalette(activeProject.color).id ===
-                          palette.id
-                        }
-                        aria-label={palette.name}
-                        required
-                      />
-                      <span
-                        className="project-palette-swatch"
-                        style={{ backgroundColor: palette.accent }}
-                        aria-hidden="true"
-                      />
-                      <span>{palette.name}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              {error && (
-                <p className="notice error" role="alert">
-                  {error}
-                </p>
-              )}
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="button"
-                  disabled={busy}
-                  onClick={() => setModal(null)}
-                >
-                  Cancel
-                </button>
-                <button className="button primary" disabled={busy}>
-                  Save project
-                </button>
-              </div>
-            </form>
-          </div>
-          <ProjectMcp key={"mcp-"+activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>
-          <ProjectSkills key={"skills-" + activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>
-          <ProjectGuidance key={"guidance-" + activeProject.id} projectId={activeProject.id} italian={italian}/>
-          <ProjectSecurity key={activeProject.id} projectId={activeProject.id} assistants={activeAssistants} italian={italian}/>
-          <div className="project-settings-danger">
-            <button
-              className="button resource-delete"
-              disabled={busy}
-              onClick={() => void removeProject(activeProject)}
-            >
-              <Trash2 size={16} />
-              Delete project
-            </button>
-          </div>
-        </Modal>
+      {settingsLoaded && activeProject && (
+        <ProjectSettingsDialog open={modal === "project-settings"} project={activeProject} assistants={activeAssistants}
+          italian={italian} busy={busy} error={error} onSave={saveProjectSettings}
+          onClose={() => setModal(null)} onRemove={() => void removeProject(activeProject)} />
       )}
       {modal === "template" && activeProject && (
         <Modal

@@ -1,4 +1,5 @@
 "use client";
+import { Switch } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import type { Assistant } from "@/lib/catalog";
 
@@ -237,27 +238,24 @@ export function ProjectMcp({
                 {t("Chat command", "Comando chat")}{" "}
                 <code>{`/mcp ${s.id} ${tool.name} {}`}</code>
               </p>
-              <label>
-                <input
-                  type="checkbox"
+              <Switch
+                  label={t(
+                  "Available to selected assistant",
+                  "Disponibile per l’assistente selezionato",
+                )}
                   disabled={!assistant}
                   checked={assigned[tool.capability] === tool.digest}
-                  onChange={(e) =>
+                  onChange={(_, data) =>
                     void apply({
                       op: "assign",
                       id: s.id,
                       assistant,
                       name: tool.name,
                       digest: tool.digest,
-                      enabled: e.target.checked,
+                      enabled: data.checked,
                     })
                   }
                 />
-                {t(
-                  "Available to selected assistant",
-                  "Disponibile per l’assistente selezionato",
-                )}
-              </label>
             </details>
           ))}
         </section>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Button, Field, Radio, RadioGroup } from "@fluentui/react-components";
 import type { Assistant } from "@/lib/catalog";
 import type {
   ToolPermissionRule,
@@ -221,8 +222,9 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
   return (
     <section className="ds-project-policy">
       <h3>{italian ? "Permessi degli strumenti" : "Tool permissions"}</h3>
-      <details>
-        <summary>{italian ? "Regole predefinite" : "Default rules"}</summary>
+      <Accordion collapsible><AccordionItem value="defaults">
+        <AccordionHeader>{italian ? "Regole predefinite" : "Default rules"}</AccordionHeader>
+        <AccordionPanel>
         <ul>
           {defaults.map((r) => (
             <li key={r.capability}>
@@ -230,7 +232,8 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
             </li>
           ))}
         </ul>
-      </details>
+      </AccordionPanel>
+      </AccordionItem></Accordion>
       {suggested.length>0 && <details><summary>{italian?"Regole proposte dal template":"Template permission requests"}</summary>
         {suggested.map(r=><p key={r.capability}>{r.capability} · {decisions[r.decision]} <button type="button" onClick={()=>
           setRules(current=>[...current.filter(v=>v.capability!==r.capability),r])}>{italian?"Aggiungi alla bozza":"Add to draft"}</button></p>)}
@@ -255,16 +258,16 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
                 )
               }
             />
-            <fieldset className="ds-rule-options">
-              <legend>{italian ? "Decisione" : "Decision"}</legend>
-              {Object.entries(decisions).map(([key, label]) => (
-                <label key={key}>
-                  <input type="radio" name={`decision-${projectId}-${i}`} checked={r.decision === key}
-                    onChange={() => setRules(rules.map((v, j) => i === j ? {...v, decision:key as ToolDecision} : v))} />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
+            <Field label={italian ? "Decisione" : "Decision"}>
+              <RadioGroup layout="horizontal" value={r.decision}
+                name={`decision-${projectId}-${i}`}
+                onChange={(_, { value }) => setRules(rules.map((v, j) =>
+                  i === j ? { ...v, decision: value as ToolDecision } : v))}>
+                {Object.entries(decisions).map(([key, label]) => (
+                  <Radio key={key} value={key} label={label} />
+                ))}
+              </RadioGroup>
+            </Field>
             <button
               type="button"
               onClick={() => setRules(rules.filter((_, j) => j !== i))}
@@ -282,9 +285,9 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
         >
           {italian ? "Aggiungi regola" : "Add rule"}
         </button>
-        <button disabled={!loaded}>
+        <Button type="submit" appearance="primary" disabled={!loaded}>
           {italian ? "Salva regole" : "Save rules"}
-        </button>
+        </Button>
       </form>
       <p role="status">{message}</p>
       <h3>{italian ? "Registro esecuzioni" : "Execution trace"}</h3>
