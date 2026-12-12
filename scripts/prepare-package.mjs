@@ -64,6 +64,16 @@ await cp(".next/standalone", ".desktop/resources/server", {
   recursive: true,
   dereference: true,
 });
+// Only one server entry may ship. Do not ship the standalone wrapper separately.
+const service = ".desktop/resources/server";
+const compiled = join(service, "server-bound.js");
+await cp("scripts/lib/rc71-packaged.cjs", join(service, "rc71-packaged.cjs"));
+await writeFile(
+  join(service, "server.js"),
+  'import rc71Guard from "./rc71-packaged.cjs";\nrc71Guard.start(import.meta.url);\n' +
+    (await readFile(compiled, "utf8")),
+);
+await rm(compiled);
 const runtime = join(
   ".desktop/resources/runtime",
   process.platform === "win32" ? "node.exe" : "node",
