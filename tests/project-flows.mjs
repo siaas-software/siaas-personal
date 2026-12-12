@@ -141,6 +141,7 @@ try {
   const updated = (await api('/api/workspace')).assistants.find(x => x.id === a.id);
   assert.equal(updated.instructions, a.instructions);
   await page.getByRole('tab', { name: 'Configuration', exact: true }).click();
+  await page.getByRole('button',{name:'Profile and instructions'}).click();
   await page.getByLabel(/^Instructions/).fill('Updated instructions');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await until(async () => (await api('/api/workspace')).assistants.find(x => x.id === a.id)?.instructions === 'Updated instructions');

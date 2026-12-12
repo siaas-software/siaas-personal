@@ -3,11 +3,13 @@ import { Button } from "@fluentui/react-components";
 import { SettingsPage } from "./settings-controls";
 import { useState, type ReactNode } from "react";
 
-export function SettingsSections({
+export function SettingsLayout({
   italian,
   sections,
+  footer,
 }: {
   italian: boolean;
+  footer?: ReactNode;
   sections: { id: string; label: string; content: ReactNode }[];
 }) {
   const [active, setActive] = useState(sections[0].id);
@@ -33,10 +35,23 @@ export function SettingsSections({
       </nav>
       <SettingsPage>
         {sections.map((s) => (
-          <div id={"settings-" + s.id} key={s.id} hidden={active !== s.id}>
+          <div
+            id={"settings-" + s.id}
+            key={s.id}
+            onInvalidCapture={(event) => {
+              if (active !== s.id) {
+                event.preventDefault();
+                const field = event.target as HTMLInputElement;
+                setActive(s.id);
+                requestAnimationFrame(() => field.reportValidity());
+              }
+            }}
+            hidden={active !== s.id}
+          >
             {s.content}
           </div>
         ))}
+        {footer}
       </SettingsPage>
     </div>
   );

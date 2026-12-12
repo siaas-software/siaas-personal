@@ -1,5 +1,6 @@
 "use client";
-import { CapabilitySwitch } from "./settings-controls";
+import { Button, Checkbox } from "@fluentui/react-components";
+import { AdvancedDisclosure, CapabilitySwitch } from "./settings-controls";
 import { useEffect, useState } from "react";
 import type { Assistant } from "@/lib/catalog";
 
@@ -87,72 +88,79 @@ export function ProjectMcp({
   return (
     <fieldset className="ds-project-settings" disabled={busy}>
       <legend>{t("MCP connections", "Connessioni MCP")}</legend>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          void apply({
-            op: "save",
-            name: data.get("name"),
-            config:
-              mode === "http"
-                ? {
-                    transport: mode,
-                    endpoint: data.get("endpoint"),
-                    allowLoopback: data.has("loopback"),
-                  }
-                : {
-                    transport: mode,
-                    executable: data.get("executable"),
-                    sha256: data.get("sha256"),
-                  },
-          });
-        }}
-      >
-        <label>
-          {t("Connection name", "Nome connessione")}
-          <input
-            name="name"
-            required
-            pattern="[A-Za-z][A-Za-z0-9 _\-]{0,79}"
-            maxLength={80}
-          />
-        </label>
-        <label>
-          {t("Transport", "Trasporto")}
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="http">Streamable HTTP</option>
-            <option value="stdio">stdio</option>
-          </select>
-        </label>
-        {mode === "http" ? (
-          <>
-            <label>
-              Endpoint
-              <input name="endpoint" type="url" required />
-            </label>
-            <label>
-              <input type="checkbox" name="loopback" />
-              {t(
-                "Allow this local 127.0.0.1 endpoint",
-                "Autorizza questo endpoint locale 127.0.0.1",
-              )}
-            </label>
-          </>
-        ) : (
-          <>
-            <label>
-              {t("Standalone executable path", "Percorso eseguibile autonomo")}
-              <input name="executable" required />
-            </label>
-            <label>
-              SHA-256
-              <input name="sha256" pattern="[0-9a-f]{64}" required />
-            </label>
-          </>
-        )}
-        <button>{t("Save connection", "Salva connessione")}</button>
-      </form>
+      <AdvancedDisclosure title={t("Add connection", "Aggiungi connessione")}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            void apply({
+              op: "save",
+              name: data.get("name"),
+              config:
+                mode === "http"
+                  ? {
+                      transport: mode,
+                      endpoint: data.get("endpoint"),
+                      allowLoopback: data.has("loopback"),
+                    }
+                  : {
+                      transport: mode,
+                      executable: data.get("executable"),
+                      sha256: data.get("sha256"),
+                    },
+            });
+          }}
+        >
+          <label>
+            {t("Connection name", "Nome connessione")}
+            <input
+              name="name"
+              required
+              pattern="[A-Za-z][A-Za-z0-9 _\-]{0,79}"
+              maxLength={80}
+            />
+          </label>
+          <label>
+            {t("Transport", "Trasporto")}
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="http">Streamable HTTP</option>
+              <option value="stdio">stdio</option>
+            </select>
+          </label>
+          {mode === "http" ? (
+            <>
+              <label>
+                Endpoint
+                <input name="endpoint" type="url" required />
+              </label>
+              <Checkbox
+                name="loopback"
+                label={t(
+                  "Allow this local 127.0.0.1 endpoint",
+                  "Autorizza questo endpoint locale 127.0.0.1",
+                )}
+              />
+            </>
+          ) : (
+            <>
+              <label>
+                {t(
+                  "Standalone executable path",
+                  "Percorso eseguibile autonomo",
+                )}
+                <input name="executable" required />
+              </label>
+              <label>
+                SHA-256
+                <input name="sha256" pattern="[0-9a-f]{64}" required />
+              </label>
+            </>
+          )}
+          <Button appearance="primary" type="submit">
+            {t("Save connection", "Salva connessione")}
+          </Button>
+        </form>
+      </AdvancedDisclosure>
       <label>
         {t("Assign tools to assistant", "Assegna strumenti all’assistente")}
         <select

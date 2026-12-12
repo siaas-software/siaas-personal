@@ -109,6 +109,20 @@ export function ProjectGuidance({
         />
         <button
           type="button"
+          disabled={
+            !ready ||
+            (ids.length === original.length &&
+              ids.every((id) => original.includes(id)))
+          }
+          onClick={() => {
+            setIds(original);
+            setMessage("");
+          }}
+        >
+          {italian ? "Annulla" : "Cancel"}
+        </button>
+        <button
+          type="button"
           disabled={!ready}
           onClick={() => {
             setSaving(true);

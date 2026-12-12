@@ -159,21 +159,20 @@ export async function reviewSurfaces({
           (el) => el.clientWidth,
         );
       const overflow = visible(
-        "html, .settings-page, .project-body, .ds-context, .ds-knowledge, .chat-panel, .assistant-editor, .knowledge-panel, .ds-project-policy",
+        "html, .settings-page, .ds-settings, .project-config, .settings-panel, .ds-context, .ds-knowledge, .chat-panel, .assistant-editor, .knowledge-panel, .ds-project-policy",
       )
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .map((el) => [el.className, el.clientWidth, el.scrollWidth]);
-      const surface = document.querySelector(".project-dialog");
-      if (surface) {
-        const body = surface.querySelector(".project-body");
-        if (
-          body.getBoundingClientRect().bottom >
-          surface.getBoundingClientRect().bottom + 1
-        )
-          overflow.push(["dialog bottom"]);
-      }
+      const bounds = (selector) => {
+        const node = document.querySelector(selector);
+        return node && node.clientWidth
+          ? [node.clientWidth, node.clientHeight]
+          : null;
+      };
       return {
         viewport: [innerWidth, innerHeight],
+        chat: bounds(".workbench-chat"),
+        banner: bounds(".assistant-chat-setup"),
         scale: devicePixelRatio,
         lang: document.documentElement.lang,
         overflow,
@@ -205,24 +204,25 @@ export async function reviewSurfaces({
   await page.goto(projectsURL);
   await button("Project actions").click();
   await role("menuitem", "Configuration").click();
-  const dialog = role("dialog", "Project settings");
+  const dialog = role(baseline ? "dialog" : "region", "Project settings");
   await dialog.getByLabel("Name", { exact: true }).waitFor();
-  await dialog.getByText("Workshop service", { exact: true }).waitFor();
-  await button("Add rule", dialog).click();
-  await dialog
-    .getByLabel("Capability", { exact: true })
-    .last()
-    .fill("documents.read");
-  await role("radio", "Ask", dialog).last().check();
-  await dialog.getByLabel("Name", { exact: true }).focus();
-  await dialog.evaluate((el) =>
-    el.getAnimations({ subtree: true }).forEach((a) => a.finish()),
-  );
-  await shot("project", true);
   if (!baseline) {
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    await shot("project", true);
     await button("Permissions", dialog).click();
+  }
+  await button("Add rule", dialog).click();
+  const capability = dialog.getByLabel("Capability", { exact: true }).last();
+  if (baseline) await capability.fill("documents.read");
+  else await capability.selectOption("documents.read");
+  await role("radio", "Ask", dialog).last().check();
+  if (baseline) {
+    await dialog.getByLabel("Name", { exact: true }).focus();
+    await shot("project");
+  } else {
     await shot("permissions");
     await button("MCP", dialog).click();
+    await dialog.getByText("Workshop service", { exact: true }).waitFor();
     await dialog
       .locator("summary")
       .filter({ hasText: "inspection_schedule" })
@@ -257,6 +257,8 @@ export async function reviewSurfaces({
     await button("Actions", dialog).click();
     await shot("project-actions", true);
     await button("Permissions", dialog).click();
+    assert.equal(await capability.inputValue(), "documents.read");
+    assert(await role("radio", "Ask", dialog).last().isChecked());
     await size(1280, 720);
     await shot("project-1280");
     await size(390, 844);
@@ -271,6 +273,10 @@ export async function reviewSurfaces({
   assert((await saved).ok());
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
+  if (!baseline)
+    await page.waitForFunction(() =>
+      document.activeElement?.classList.contains("project-actions-trigger"),
+    );
   await page.goto(assistantURL);
   const title = button("Inspection schedule");
   await title.waitFor();
@@ -292,6 +298,13 @@ export async function reviewSurfaces({
     await size(1440, 900);
     await page.keyboard.press("Escape");
     assert(await title.evaluate((el) => document.activeElement === el));
+    const knowledge = button("Knowledge Base");
+    await knowledge.click();
+    await button("Shortcuts").click();
+    await shot("shortcuts-compact", true);
+    await page.keyboard.press("Escape");
+    assert.equal(await knowledge.getAttribute("aria-expanded"), "false");
+    await knowledge.click();
     await size(1280, 720);
     await shot("chat-1280");
     await size(1440, 900);
@@ -320,6 +333,10 @@ export async function reviewSurfaces({
     assert(!(await consent.isChecked()));
     await shot("assistant-draft");
     assert((await savedAssistant()).research.websitesConfirmed);
+    await button("Profile and instructions").click();
+    await shot("assistant-profile", true);
+    await button("Sources").click();
+    assert(!(await consent.isChecked()));
     await button("Cancel").click();
     assert(await consent.isChecked());
     await consent.click();
@@ -378,6 +395,13 @@ export async function reviewSurfaces({
   release();
   await page.locator(".license-text").waitFor();
   await page.keyboard.press("Escape");
+  await button("Local media").click();
+  await page
+    .getByRole("switch", {
+      name: /Enable local CPU processing|Enable the local Media Engine/,
+    })
+    .waitFor();
+  await shot("global-media", true);
   await size(1280, 720, 1.25);
   await page.goto(assistantURL + "&lang=it");
   await title.waitFor();
@@ -393,8 +417,8 @@ export async function reviewSurfaces({
   await page.goto(projectsURL + "&lang=it");
   await button("Azioni progetto").click();
   await role("menuitem", "Configurazione").click();
-  const progetto = role("dialog", "Impostazioni progetto");
-  await progetto.locator('input[list="project-capabilities"]').waitFor();
+  const progetto = role("region", "Impostazioni progetto");
+  await progetto.getByLabel("Nome", { exact: true }).waitFor();
   await shot("project-it-1280", true);
   await page.keyboard.press("Escape");
   await progetto.waitFor({ state: "hidden" });

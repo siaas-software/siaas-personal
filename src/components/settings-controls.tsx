@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   Accordion,
   AccordionHeader,
@@ -71,16 +71,18 @@ export function CapabilitySwitch({
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const hintId = useId();
   return (
     <div className="capability">
       <Switch
         label={label}
+        input={{ "aria-describedby": hintId }}
         labelPosition="before"
         disabled={disabled}
         checked={checked}
         onChange={(_, data) => onChange(data.checked)}
       />
-      <p>{hint}</p>
+      <p id={hintId}>{hint}</p>
     </div>
   );
 }

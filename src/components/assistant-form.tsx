@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { Button, Input, Textarea } from "@fluentui/react-components";
-import { SettingsPage, SettingsRow, SaveStatus } from "./settings-controls";
+import { SettingsRow, SaveStatus } from "./settings-controls";
+import { SettingsLayout } from "./settings-sections";
 import { useInterfaceLanguage } from "./interface-language";
 import { Check, LoaderCircle } from "lucide-react";
 import { DEFAULT_MODEL, MODELS, type Assistant } from "@/lib/catalog";
@@ -36,80 +37,110 @@ export default function AssistantForm({
   }
   if (initial && !showModel) {
     return (
-      <SettingsPage>
-        <form
-          className="assistant-editor"
-          key={reset}
-          onSubmit={onSubmit}
-          onChange={edit}
-        >
-          <fieldset disabled={busy}>
-            <SettingsRow
-              label={t("Assistant name", "Nome assistente")}
-              htmlFor="assistant-name"
-            >
-              <Input
-                id="assistant-name"
-                name="name"
-                defaultValue={initial.name}
-                required
-                maxLength={80}
-              />
-            </SettingsRow>
-            <SettingsRow
-              label={t("Description", "Descrizione")}
-              htmlFor="assistant-description"
-            >
-              <Input
-                id="assistant-description"
-                name="description"
-                defaultValue={initial.description}
-                maxLength={300}
-              />
-            </SettingsRow>
-            <SettingsRow
-              label={t("Instructions", "Istruzioni")}
-              htmlFor="assistant-instructions"
-              hint={t(
-                "Responses use enabled sources.",
-                "Le risposte usano le fonti attive.",
-              )}
-            >
-              <Textarea
-                id="assistant-instructions"
-                name="instructions"
-                defaultValue={initial.instructions}
-                rows={3}
-                resize="vertical"
-                maxLength={6000}
-              />
-            </SettingsRow>
-            <ResearchSettingsFields initial={initial.research} onEdit={edit} />
-          </fieldset>
-          <div className="settings-actions">
-            <SaveStatus busy={busy} dirty={dirty} italian={italian} />
-            <Button
-              type="button"
-              disabled={!dirty || busy}
-              onClick={() => {
-                setReset(reset + 1);
-                setDirty(false);
-                onEdit?.();
-              }}
-            >
-              {t("Cancel", "Annulla")}
-            </Button>
-            <Button
-              type="submit"
-              appearance="primary"
-              icon={<Check size={16} />}
-              disabled={busy}
-            >
-              {t("Save settings", "Salva impostazioni")}
-            </Button>
-          </div>
-        </form>
-      </SettingsPage>
+      <form
+        className="assistant-editor"
+        key={reset}
+        onSubmit={onSubmit}
+        onChange={edit}
+      >
+        <SettingsLayout
+          italian={italian}
+          sections={[
+            {
+              id: "research",
+              label: t("Sources", "Fonti"),
+              content: (
+                <section className="panel settings-panel">
+                  <h2>{t("Configure assistant", "Configura assistente")}</h2>
+                  <fieldset disabled={busy}>
+                    <ResearchSettingsFields
+                      initial={initial.research}
+                      onEdit={edit}
+                    />
+                  </fieldset>
+                </section>
+              ),
+            },
+            {
+              id: "profile",
+              label: t("Profile and instructions", "Profilo e istruzioni"),
+              content: (
+                <section className="panel settings-panel">
+                  <h2>
+                    {t("Profile and instructions", "Profilo e istruzioni")}
+                  </h2>
+                  <fieldset disabled={busy}>
+                    <SettingsRow
+                      label={t("Assistant name", "Nome assistente")}
+                      htmlFor="assistant-name"
+                    >
+                      <Input
+                        id="assistant-name"
+                        name="name"
+                        defaultValue={initial.name}
+                        required
+                        maxLength={80}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      label={t("Description", "Descrizione")}
+                      htmlFor="assistant-description"
+                    >
+                      <Input
+                        id="assistant-description"
+                        name="description"
+                        defaultValue={initial.description}
+                        maxLength={300}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      label={t("Instructions", "Istruzioni")}
+                      htmlFor="assistant-instructions"
+                      hint={t(
+                        "Responses use enabled sources.",
+                        "Le risposte usano le fonti attive.",
+                      )}
+                    >
+                      <Textarea
+                        id="assistant-instructions"
+                        name="instructions"
+                        defaultValue={initial.instructions}
+                        rows={3}
+                        resize="vertical"
+                        maxLength={6000}
+                      />
+                    </SettingsRow>
+                  </fieldset>
+                </section>
+              ),
+            },
+          ]}
+          footer={
+            <div className="settings-actions">
+              <SaveStatus busy={busy} dirty={dirty} italian={italian} />
+              <Button
+                type="button"
+                disabled={!dirty || busy}
+                onClick={() => {
+                  setReset(reset + 1);
+                  setDirty(false);
+                  onEdit?.();
+                }}
+              >
+                {t("Cancel", "Annulla")}
+              </Button>
+              <Button
+                type="submit"
+                appearance="primary"
+                icon={<Check size={16} />}
+                disabled={busy}
+              >
+                {t("Save settings", "Salva impostazioni")}
+              </Button>
+            </div>
+          }
+        />
+      </form>
     );
   }
   return (

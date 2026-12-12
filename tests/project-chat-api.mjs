@@ -322,6 +322,8 @@ try {
       if (process.argv.includes("--mcp")) {
         await page.getByRole("button", { name: "Project actions", exact:true }).click();
         await page.getByRole("menuitem", { name: "Configuration", exact:true }).click();
+        await page.getByRole("button",{name:"MCP",exact:true}).click();
+        await page.getByRole("button",{name:"Add connection",exact:true}).click();
         const mcp = page.getByRole("group", {name:"MCP connections",exact:true});
         await mcp.getByLabel("Connection name").fill("Desktop fixture");
         await mcp.getByLabel("Endpoint", {exact:true}).fill("https://fixture.example/mcp");
@@ -351,8 +353,9 @@ try {
         const mediaPanel = page.locator(".media-settings");
         await mediaPanel.locator("input[name=path]").first().fill("C:/".padEnd(300, "a"));
         assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
-        const box = await toggle.boundingBox();
-        assert(box && box.width <= 24 && box.height <= 24, "Settings checkbox stretches to input width");
+        assert.equal(await toggle.getAttribute("role"), "switch");
+        const box = await mediaPanel.locator(".fui-Switch__indicator").first().boundingBox();
+        assert(box && box.width <= 44 && box.height <= 26, "Media switch indicator must stay compact");
         await page.screenshot({path:"test-results/rc7-ui/media-narrow.png",fullPage:true});
         assert.equal(Boolean((await api("/api/local/media")).generation), false);
         await page.setViewportSize({width:1280,height:720});

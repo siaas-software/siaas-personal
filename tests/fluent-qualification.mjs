@@ -166,13 +166,19 @@ const take = async () => {
     await page
       .getByRole("menuitem", { name: "Configuration", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Project settings" });
+    const dialog = page.getByRole("region", { name: "Project settings" });
     await dialog.getByLabel("Name", { exact: true }).waitFor();
     await shot("project-settings");
+    await dialog
+      .getByRole("button", { name: "Permissions", exact: true })
+      .click();
     await dialog.getByRole("button", { name: "Add rule" }).click();
     await dialog
       .getByLabel("Capability", { exact: true })
       .last()
+      .selectOption({ label: "Other capability…" });
+    await dialog
+      .getByLabel("Custom capability", { exact: true })
       .fill("read_document");
     await dialog.getByRole("radio", { name: "Deny" }).last().check();
     await shot("permission-draft");

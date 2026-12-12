@@ -125,6 +125,7 @@ export function AssistantWorkbench({
           <Button
             appearance="subtle"
             className="ds-rail-button"
+            title={t("Knowledge Base","Base di conoscenza")}
             aria-expanded={knowledgeOpen}
             aria-controls="assistant-knowledge"
             onClick={() => setKnowledgeOpen(!knowledgeOpen)}
@@ -196,6 +197,7 @@ export function AssistantWorkbench({
           <Button
             appearance="subtle"
             className="ds-rail-button"
+            title={shortcuts}
             aria-controls="assistant-context"
             aria-expanded={panel === "shortcuts"}
             onClick={() =>
@@ -259,6 +261,10 @@ export function AssistantWorkbench({
                         }[doc.status]
                       : folder?.status}
                   </dd>
+                  {doc && (doc.relative_path || doc.storage_path) && <>
+                    <dt>{t("Location","Percorso")}</dt>
+                    <dd>{doc.relative_path || doc.storage_path}</dd>
+                  </>}
                   {doc?.source_url && (
                     <>
                       <dt>URL</dt>

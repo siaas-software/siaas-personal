@@ -91,6 +91,7 @@ try {
   await page
     .getByRole("menuitem", { name: "Configuration", exact: true })
     .click();
+  await page.getByRole("button", { name: "Skills", exact:true }).click();
   const group = page.getByRole("group", { name: "Procedural Skills" });
   const boxes = group.getByRole("checkbox");
   await boxes.nth(count - 1).waitFor({ state: "attached" });

@@ -4,7 +4,7 @@ import {
   CapabilitySwitch,
   SettingsSection,
 } from "./settings-controls";
-import { Button, Dropdown, Field, Option } from "@fluentui/react-components";
+import { Button, Select, Field, SpinButton } from "@fluentui/react-components";
 import { useState } from "react";
 import { useInterfaceLanguage } from "./interface-language";
 import { researchSettingsSchema, type ResearchSettings } from "@/lib/research";
@@ -82,18 +82,9 @@ export function ResearchSettingsFields({
             />
           </label>
           <Field label={t("Scope", "Ambito")}>
-            <Dropdown
-              inlinePopup
-              selectedOptions={[site.scope]}
-              value={
-                site.scope === "page"
-                  ? t("Page", "Pagina")
-                  : t(
-                      "Section and direct links",
-                      "Sezione e collegamenti diretti",
-                    )
-              }
-              onOptionSelect={(_, { optionValue }) => {
+            <Select
+              value={site.scope}
+              onChange={(_, { value: optionValue }) => {
                 if (optionValue !== "page" && optionValue !== "section") return;
                 setValue((current) => ({
                   ...current,
@@ -103,14 +94,14 @@ export function ResearchSettingsFields({
                 }));
               }}
             >
-              <Option value="page">{t("Page", "Pagina")}</Option>
-              <Option value="section">
+              <option value="page">{t("Page", "Pagina")}</option>
+              <option value="section">
                 {t(
                   "Section and direct links",
                   "Sezione e collegamenti diretti",
                 )}
-              </Option>
-            </Dropdown>
+              </option>
+            </Select>
           </Field>
           <button
             type="button"
@@ -152,35 +143,35 @@ export function ResearchSettingsFields({
           )}
         </p>
         <div className="research-limits">
-          <label>
-            {t("Maximum pages", "Numero massimo di pagine")}
-            <input
-              type="number"
+          <Field label={t("Maximum pages", "Numero massimo di pagine")}>
+            <SpinButton
               min={1}
               max={12}
-              required
               value={value.maxPages}
-              onChange={(e) =>
-                setValue({ ...value, maxPages: Number(e.target.value) })
-              }
+              onChange={(_, data) => {
+                const n = Number(data.value ?? data.displayValue);
+                if (Number.isInteger(n) && n >= 1 && n <= 12)
+                  setValue({ ...value, maxPages: n });
+              }}
             />
-          </label>
-          <label>
-            {t(
+          </Field>
+          <Field
+            label={t(
               "Research timeout (seconds)",
               "Tempo massimo di ricerca (secondi)",
             )}
-            <input
-              type="number"
+          >
+            <SpinButton
               min={20}
               max={120}
-              required
               value={value.timeoutSeconds}
-              onChange={(e) =>
-                setValue({ ...value, timeoutSeconds: Number(e.target.value) })
-              }
+              onChange={(_, data) => {
+                const n = Number(data.value ?? data.displayValue);
+                if (Number.isInteger(n) && n >= 20 && n <= 120)
+                  setValue({ ...value, timeoutSeconds: n });
+              }}
             />
-          </label>
+          </Field>
         </div>
       </AdvancedDisclosure>
     </SettingsSection>

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AdvancedDisclosure, PermissionSelector, SaveStatus } from "./settings-controls";
-import { Button } from "@fluentui/react-components";
+import { Button, Select, Input } from "@fluentui/react-components";
 import type { Assistant } from "@/lib/catalog";
 import type {
   ToolPermissionRule,
@@ -244,9 +244,6 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
           ))}
         </ul>
       </AdvancedDisclosure>
-      <datalist id="project-capabilities">
-        {defaults.map(rule=><option key={rule.capability} value={rule.capability}/>)}
-      </datalist>
       {suggested.length>0 && <details><summary>{italian?"Regole proposte dal template":"Template permission requests"}</summary>
         {suggested.map(r=><p key={r.capability}>{r.capability} · {decisions[r.decision]} <button type="button" disabled={saving} onClick={()=>
           edit([...rules.filter(v=>v.capability!==r.capability),r])}>{italian?"Aggiungi alla bozza":"Add to draft"}</button></p>)}
@@ -259,20 +256,9 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
       >
         {rules.map((r, i) => (
           <div key={i} className="permission-row">
-            <label>{italian ? "Capacità" : "Capability"}
-            <input list="project-capabilities" disabled={saving}
-              required
-              aria-label={italian ? "Capacità" : "Capability"}
-              value={r.capability}
-              onChange={(e) =>
-                edit(
-                  rules.map((v, j) =>
-                    j === i ? { ...v, capability: e.target.value } : v,
-                  ),
-                )
-              }
-            />
-            </label>
+            <CapabilityChoice italian={italian} disabled={saving} value={r.capability}
+              choices={Array.from(new Set([...defaults,...suggested].map(rule=>rule.capability)))}
+              onChange={capability=>edit(rules.map((v,j)=>i===j?{...v,capability}:v))}/>
             <PermissionSelector disabled={saving} italian={italian} name={`decision-${projectId}-${i}`} value={r.decision}
               onChange={decision=>edit(rules.map((v,j)=>i===j?{...v,decision}:v))}/>
             <Button type="button" disabled={saving} onClick={()=>edit(rules.filter((_,j)=>j!==i))}>
@@ -282,6 +268,9 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
         ))}
         <div className="settings-actions">
           <SaveStatus busy={saving} dirty={JSON.stringify(original)!==JSON.stringify(rules)} italian={italian}/>
+          <Button type="button" disabled={!loaded || saving || JSON.stringify(original)===JSON.stringify(rules)} onClick={()=>edit(original)}>
+            {italian?"Annulla":"Cancel"}
+          </Button>
           <Button type="button" disabled={!loaded || saving || rules.length>=100}
             onClick={()=>edit([...rules,{capability:"",decision:"ask"}])}>
             {italian?"Aggiungi regola":"Add rule"}
@@ -292,7 +281,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
         </div>
       </form>
       <p role="status">{message}</p>
-      <h3 className="trace-title">{italian ? "Registro esecuzioni" : "Execution trace"}</h3>
+      <AdvancedDisclosure title={italian ? "Registro esecuzioni" : "Execution trace"}>
       <select
         aria-label={italian ? "Filtra per assistente" : "Filter by assistant"}
         value={filter}
@@ -330,6 +319,25 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
           {italian ? "Torna ai più recenti" : "Newest events"}
         </button>
       )}
+      </AdvancedDisclosure>
     </section>
   );
+}
+
+function CapabilityChoice({italian,disabled,value,choices,onChange}:{
+  italian:boolean; disabled:boolean; value:string; choices:string[]; onChange:(value:string)=>void;
+}){
+ const [manual,setManual]=useState(false);
+ const custom=value ? !choices.includes(value) : manual;
+ const label=italian?"Capacità":"Capability";
+ return <div className="capability-choice">
+ <label>{label}
+ <Select aria-label={label} required disabled={disabled} value={custom?"__custom__":value}
+ onChange={(_,data)=>{const next=data.value==="__custom__";setManual(next);onChange(next?"":data.value)}}>
+ <option value="" disabled>{italian?"Seleziona capacità":"Select capability"}</option>
+ {choices.map(c=><option key={c} value={c}>{c}</option>)}
+ <option value="__custom__">{italian?"Altra capacità…":"Other capability…"}</option>
+ </Select></label>
+ {custom && <Input required disabled={disabled} aria-label={italian?"Capacità personalizzata":"Custom capability"} value={value} onChange={(_,data)=>onChange(data.value)}/>}
+ </div>
 }

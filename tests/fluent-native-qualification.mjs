@@ -88,7 +88,9 @@ async function measure(label, checkDialog) {
       await page
         .getByRole("menuitem", { name: "Configuration", exact: true })
         .click();
-      const settings = page.getByRole("dialog", { name: "Project settings" });
+      const settings = page
+        .getByRole("dialog", { name: "Project settings" })
+        .or(page.getByRole("region", { name: "Project settings" }));
       await settings.getByLabel("Name", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await settings.waitFor({ state: "hidden" });

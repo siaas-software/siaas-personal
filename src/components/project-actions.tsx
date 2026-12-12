@@ -1,6 +1,5 @@
 "use client";
 import { useInterfaceLanguage } from "./interface-language";
-import { useRestoreFocusTarget } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Download, Upload, Settings2 } from "lucide-react";
 
@@ -18,7 +17,6 @@ export function ProjectActions({
   onConfigure: () => void;
 }) {
   const italian = useInterfaceLanguage();
-  const focusTarget = useRestoreFocusTarget();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -50,7 +48,6 @@ export function ProjectActions({
       }}
     >
       <button
-        {...focusTarget}
         ref={trigger}
         className="icon-button project-actions-trigger"
         aria-label={italian?"Azioni progetto":"Project actions"}

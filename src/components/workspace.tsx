@@ -7,7 +7,7 @@ import { SiaasLoader } from "./siaas-loader";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
 import { AssistantWorkbench, WorkbenchShortcuts } from "./assistant-workbench";
 import { Shortcuts } from "./shortcuts";
-import { SettingsSections } from "./settings-sections";
+import { SettingsLayout } from "./settings-sections";
 import { AboutSettings } from "./about-settings";
 import { AppVersion } from "./app-version";
 import { ApprovalRequests } from "./project-security";
@@ -76,7 +76,7 @@ const LocalSetup = dynamic(() => import("./local-setup").then(module => module.L
 const MediaSettings = dynamic(() => import("./media-settings").then(module => module.MediaSettings));
 const Overview = dynamic(() => import("./overview").then(module => module.Overview));
 const AssistantForm = dynamic(() => import("./assistant-form"));
-const ProjectSettingsDialog = dynamic(() => import("./project-settings-dialog"));
+const ProjectSettingsPage = dynamic(() => import("./project-settings-page"));
 
 type WorkspaceData = {
   desktop?: boolean;
@@ -90,7 +90,7 @@ type WorkspaceData = {
   runtime: OllamaRuntime;
 };
 type ModalKind =
-  "project" | "assistant" | "text" | "template" | "project-settings" | null;
+  "project" | "assistant" | "text" | "template" | null;
 async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -136,13 +136,14 @@ const dates = new Intl.DateTimeFormat("en-US", {
 export function Workspace() {
   const italian = useInterfaceLanguage();
   const projectsHeading = useRef<HTMLHeadingElement>(null);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
+
   const [data, setData] = useState<WorkspaceData | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [mode, setMode] = useState<
       | "assistants"
       | "templates"
+      | "project-settings"
       | "workspace"
       | "overview"
       | "actions"
@@ -320,6 +321,7 @@ export function Workspace() {
       if (activeProject?.id === project.id) {
         setModal(null);
         home();
+        requestAnimationFrame(() => projectsHeading.current?.focus());
       }
       await load();
       setNotice("Project deleted.");
@@ -492,6 +494,11 @@ export function Workspace() {
       setBusy(false);
     }
   }
+  function closeProjectSettings() {
+    setMode("assistants");
+    setError("");
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".project-actions-trigger")?.focus());
+  }
   async function saveProjectSettings(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!activeProject) return;
@@ -508,7 +515,7 @@ export function Workspace() {
       });
       setActiveProject(project);
       await load();
-      setModal(null);
+      closeProjectSettings();
       setNotice(italian?"Progetto salvato.":"Project saved.");
     } catch (e) {
       setError((e as Error).message);
@@ -855,7 +862,7 @@ export function Workspace() {
                       ? "Templates"
                       : mode === "workspace"
                         ? (italian ? "Impostazioni" : "Settings")
-                        : (selected?.name ??
+                        : mode === "project-settings" ? (italian ? "Impostazioni progetto" : "Project settings") : (selected?.name ??
                           (activeProject ? "Assistants" : "All projects"))}
             </strong>
           </span>
@@ -865,7 +872,7 @@ export function Workspace() {
           </span>
         </header>
         <main id="workspace-main" tabIndex={-1}
-          className={`main-content ${activeProject && mode === "assistants" ? (selected ? "assistant-page" : "project-detail") : mode === "workspace" ? "global-page" : ""}`}
+          className={`main-content ${activeProject && mode === "assistants" ? (selected ? "assistant-page" : "project-detail") : mode === "workspace" || mode === "project-settings" ? "global-page" : ""}`}
           style={
             activeProject && mode === "assistants" && !selected
               ? ({
@@ -921,7 +928,11 @@ export function Workspace() {
                 )}
               </div>
             )}
-          {mode === "actions-models" ? (
+          {mode === "project-settings" && activeProject ? (
+            <ProjectSettingsPage key={activeProject.id} project={activeProject} assistants={activeAssistants}
+              italian={italian} busy={busy} onSave={saveProjectSettings}
+              onClose={closeProjectSettings} onRemove={() => void removeProject(activeProject)} />
+          ) : mode === "actions-models" ? (
             <ActionsModelsPage onBack={() => navigate("actions")} />
           ) : mode === "actions" ? (
             <ActionsPage onModels={() => navigate("actions-models")} />
@@ -1036,8 +1047,8 @@ export function Workspace() {
                           onImport={() => projectImportRef.current?.click()}
                           onConfigure={() => {
                             setError("");
-                            setSettingsLoaded(true);
-                            setModal("project-settings");
+                            setNotice("");
+                            setMode("project-settings");
                           }}
                         />
                       </div>
@@ -1281,7 +1292,7 @@ export function Workspace() {
                 <>
                   <PageHeader title={italian?"Impostazioni":"Settings"}/>
                   {desktop ? (
-                    <SettingsSections italian={italian} sections={[
+                    <SettingsLayout italian={italian} sections={[
                       {id:"about",label:italian?"Informazioni":"About",content:<AboutSettings version={data?.version}/>},
                       {id:"media",label:italian?"Media locali":"Local media",content:<MediaSettings assistants={data?.assistants ?? []} italian={italian}/>},
                       {id:"storage",label:italian?"Archivio locale":"Local storage",content:<LocalStoragePanel/>},
@@ -1364,12 +1375,6 @@ export function Workspace() {
                     <QuoteDemo key={selected.id} />
                   )}
                   {tab === "settings" && (
-                    <section className="panel settings-panel assistant-settings">
-                      <h2>
-                        {italian
-                          ? "Configura assistente"
-                          : "Configure assistant"}
-                      </h2>
                       <AssistantForm
                         key={selected.id}
                         showModel={false}
@@ -1379,7 +1384,6 @@ export function Workspace() {
                         busy={busy}
                         onSubmit={(e) => void saveAssistant(e, true)}
                       />
-                    </section>
                   )}
                   {tab === "models" && (
                     <div
@@ -1540,15 +1544,6 @@ export function Workspace() {
                                         ? `${d.chunk_count} chunks`
                                         : `${Math.max(1, Math.round(d.byte_size / 1024))} KB`}
                                     </span>
-                                    {desktop && (
-                                      <small className="source-location">
-                                        {d.source_id
-                                          ? `Linked folder · ${d.relative_path}`
-                                          : d.storage_path
-                                            ? `Local copy · ${d.storage_path}`
-                                            : (italian?"Testo locale":"Local text")}
-                                      </small>
-                                    )}
                                     {d.error && (
                                       <small className="error">{d.error}</small>
                                     )}
@@ -1648,18 +1643,9 @@ export function Workspace() {
                               (m) => m.id === selected.model_id && m.available,
                             )) && (
                             <div className="notice assistant-chat-setup">
-                              <div>
-                                <strong>
-                                  {italian
-                                    ? "Chat locale disponibile"
-                                    : "Local chat available"}
-                                </strong>
-                                <p className="muted small">
-                                  {italian
-                                    ? "Puoi calcolare e cercare nelle fonti preparate. Per generare testo, configura un modello."
-                                    : "Calculate and search prepared sources here. Configure a model for text generation."}
-                                </p>
-                              </div>
+                              <span title={italian ? "Configura un modello per generare testo." : "Configure a model for text generation."}>
+                                {italian ? "Chat locale · calcoli e ricerca" : "Local chat · calculations and search"}
+                              </span>
                               <div className="button-row">
                                 {!data.runtime.connected && !preview && (
                                   <button className="button compact" title={data.runtime.message} disabled={busy}
@@ -1839,12 +1825,6 @@ export function Workspace() {
             </button>
           </div>
         </Modal>
-      )}
-      {settingsLoaded && (
-        <ProjectSettingsDialog open={modal === "project-settings"} project={activeProject} assistants={activeAssistants}
-          italian={italian} busy={busy} error={error} onSave={saveProjectSettings}
-          onClose={() => setModal(null)} onRemove={() => { if (activeProject) void removeProject(activeProject); }}
-          onAfterClose={() => { if (!activeProject) projectsHeading.current?.focus(); }} />
       )}
       {modal === "template" && activeProject && (
         <Modal
