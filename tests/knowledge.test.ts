@@ -519,3 +519,84 @@ test("a lease expires without reclaim and cannot survive an ownership round trip
     } finally { f.close(); }
   }
 });
+
+test("late failure, lease substitution, profile mismatch and pre-claim revocation", async () => {
+  const f = fixture();
+  const {db,assistant,folder} = f;
+  const peer = new LocalDatabase(db.directory);
+  try {
+    writeFileSync(join(folder,"data.txt"),"Original");
+    const {source} = connectFolder(db,assistant.id,folder,false);
+    const [doc] = db.rows("documents");
+    const args = {target_document:doc.id,target_profile:profile};
+    const revision = db.documentRevision(doc);
+    for(const enabled of [false,true]) setKnowledgeUse(peer,assistant.id,[{kind:"folder",id:source!.id}],enabled);
+    assert.equal((await db.rpc("claim_document_local",{...args,expected_revision:revision})).data,null);
+    const token = (await db.rpc("claim_document_local",args)).data;
+    assert(token);
+    const fail = (target_profile = profile) => db.rpc("fail_document_local",{...args,target_profile,token,error:"late"});
+    assert((await fail(profile.replace("a".repeat(64),"b".repeat(64)))).error);
+    peer.put("documents",{...peer.get("documents",doc.id),lease_until:new Date(0).toISOString()},true);
+    assert((await fail()).error);
+    assert.equal(peer.get("documents",doc.id)?.status,"processing");
+    const next = (await peer.rpc("claim_document_local",args)).data;
+    assert(next && next !== token);
+    assert((await fail()).error);
+    assert.equal((await peer.rpc("complete_document_local",{...args,token:next,chunks:[{content:"new",embedding:Array(768).fill(1)}]})).error,null);
+    assert((await fail()).error);
+    assert.equal(db.get("documents",doc.id)?.status,"ready");
+    assert.equal(db.rows("document_chunks")[0].content,"new");
+  } finally {peer.close();f.close()}
+});
+
+test("legacy records, recreated IDs, aborted imports and two simultaneous parser failures",async()=>{
+  const {importStructured,datasets}=await import("../src/lib/structured/store");
+  const f=fixture(), {db,folder,assistant}=f;
+  const peer=new LocalDatabase(db.directory);
+  try {
+    writeFileSync(join(folder,"broken.xlsx"),"not a workbook");
+    writeFileSync(join(folder,"data.csv"),"Key,Name\n1,Alpha\n2,Beta\n");
+    connectFolder(db,assistant.id,folder,false);
+    for (const [table,field] of [["documents","input_revision"],["assistants","project_revision"],["knowledge_sources","link_revision"]])
+      db.sql.exec("UPDATE "+table+" SET body=json_remove(body,'$."+field+"')");
+    const [bad,doc]=db.rows("documents").sort((a,b)=>a.title.localeCompare(b.title));
+    for(let i=0;i<2;i++){
+      const before=db.sql.prepare("SELECT revision FROM approval_revisions WHERE project_id=?").get(f.project.id)!;
+      const results=await Promise.allSettled([importStructured(db,bad.id),importStructured(peer,bad.id)]);
+      assert(results.every(r=>r.status==="rejected"));
+      const after=db.sql.prepare("SELECT revision FROM approval_revisions WHERE project_id=?").get(f.project.id)!;
+      assert.equal(Number(after.revision)-Number(before.revision),1);
+      assert.equal(db.get("documents",bad.id)?.status,"error");
+    }
+    const pending=importStructured(db,doc.id);
+    peer.sql.prepare("DELETE FROM documents WHERE id=?").run(doc.id);
+    peer.put("documents",doc);
+    await assert.rejects(pending);
+    const abort = new AbortController();
+    const cancelled=importStructured(db,doc.id,abort.signal);
+    abort.abort();
+    await assert.rejects(cancelled);
+    assert.equal(db.get("documents",doc.id)?.status,"queued");
+    assert((await importStructured(peer,doc.id)).ok);
+    assert.equal(datasets(db,assistant.id).length,1);
+  } finally {peer.close();f.close()}
+});
+
+test("revoked web refresh and upload never modify the new generation", async()=>{
+  const {registerWebSource,setWebSourceEnabled,saveWebKnowledge}=await import("../src/lib/local/web-knowledge");
+  const f=fixture(),{db,assistant}=f;
+  try{
+    const web=registerWebSource(db,assistant.id,"https://example.com/data");
+    const pending=saveWebKnowledge(db,assistant.id,{documentId:web.id},async()=>({
+      url:web.source_url,links:[],title:"late",content:"late",fetchedAt:new Date().toISOString()
+    }));
+    for(const enabled of [false,true]) setWebSourceEnabled(db,assistant.id,web.id,enabled);
+    await assert.rejects(pending);
+    assert.equal(db.get("documents",web.id)?.raw_text,null);
+    const file=draft(f,"draft.txt","fresh");
+    const revision=db.documentRevision(file);
+    for(const enabled of [false,true]) setKnowledgeUse(db,assistant.id,[{kind:"document",id:file.id}],enabled);
+    assert.throws(()=>saveImportedFile(db,file.id,Buffer.from("stale"),revision));
+    assert(!existsSync(db.filePath(file.storage_path)));
+  }finally{f.close()}
+});

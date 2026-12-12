@@ -159,6 +159,13 @@ export function refreshSource(db: LocalDatabase, id: string) {
   const source = db.get("knowledge_sources", id);
   if (!source) throw new KnowledgeError("Fonte non trovata.");
   const existing = db.rows("documents").filter((d) => d.source_id === id);
+  const commitScan = (apply: () => void) => db.transaction(() => {
+    const latest = db.rows("documents").filter((d) => d.source_id === id);
+    if (JSON.stringify(db.get("knowledge_sources", id)) !== JSON.stringify(source) ||
+        JSON.stringify(latest) !== JSON.stringify(existing))
+      throw new KnowledgeError("Folder changed during refresh. Retry.");
+    apply();
+  });
   if (existing.some((d) => d.assistant_id !== source.assistant_id))
     throw new KnowledgeError("Resource outside this assistant.");
   let scan: ReturnType<typeof scanFolder>;
@@ -166,7 +173,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
     scan = scanFolder(db, source.path, source.recursive);
   } catch (e) {
     const error = (e as Error).message;
-    db.transaction(() => {
+    commitScan(() => {
       db.put(
         "knowledge_sources",
         {
@@ -194,7 +201,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
   if (others.length + files.length > 100) {
     const error =
       "Limite di 100 documenti per assistente raggiunto. Riduci i documenti o scegli una sottocartella.";
-    db.transaction(() => {
+    commitScan(() => {
       db.put(
         "knowledge_sources",
         {
@@ -212,7 +219,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
   }
   const queued: string[] = [];
   let removed = 0;
-  db.transaction(() => {
+  commitScan(() => {
     for (const old of existing) {
       if (!files.some((f) => f.relative_path === old.relative_path)) {
         db.sql.prepare("DELETE FROM documents WHERE id=?").run(old.id);
@@ -241,6 +248,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
       ) {
         doc = invalidate(db, {
           ...doc,
+          enabled: source.enabled !== false && (doc.chat_preference ?? doc.enabled !== false),
           content_hash: file.hash,
           byte_size: file.byte_size,
           kind: file.kind,
@@ -303,7 +311,10 @@ export function connectFolder(
     throw new KnowledgeError(
       "Limite di 100 documenti per assistente raggiunto.",
     );
-  const source = db.put(
+  const source = db.transaction(() => {
+    if (sourceId && JSON.stringify(db.get("knowledge_sources", sourceId)) !== JSON.stringify(previous))
+      throw new KnowledgeError("Folder changed during connection. Retry.");
+    return db.put(
     "knowledge_sources",
     {
       ...previous,
@@ -318,6 +329,7 @@ export function connectFolder(
     },
     !!previous,
   );
+  });
   return refreshSource(db, source.id);
 }
 export function readLinkedDocument(db: LocalDatabase, doc: Row) {
@@ -412,8 +424,12 @@ export function saveImportedFile(
   db: LocalDatabase,
   id: string,
   bytes: Uint8Array,
+  expectedRevision?: string,
 ) {
+  const result = db.transaction(() => {
   const doc = db.get("documents", id);
+  if (!doc || doc.enabled === false || (expectedRevision && db.documentRevision(doc) !== expectedRevision))
+    throw new KnowledgeError("Document changed during upload.");
   if (!doc?.storage_path || doc.source_id)
     throw new KnowledgeError("File non trovato.");
   const hash = fingerprint(bytes);
@@ -428,13 +444,14 @@ export function saveImportedFile(
   });
   if (duplicate) {
     db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
-    db.syncKnowledgeFiles(doc.assistant_id);
-    return { id: duplicate.id, duplicate: true };
+    return { id: duplicate.id, duplicate: true, owner: doc.assistant_id };
   }
   db.saveFile(doc.storage_path, bytes);
   db.put("documents", { ...doc, content_hash: hash }, true);
-  db.syncKnowledgeFiles(doc.assistant_id);
-  return { id, duplicate: false };
+  return { id, duplicate: false, owner: doc.assistant_id };
+  });
+  db.syncKnowledgeFiles(result.owner);
+  return { id: result.id, duplicate: result.duplicate };
 }
 
 // Re-enabling a resource must not revive work admitted before revocation.

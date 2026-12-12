@@ -11,7 +11,7 @@ export async function PUT(
     await localWorkspace(req);
     const { localDatabase } = await import("@/lib/local/database");
     const db = localDatabase(),
-      doc = db.get("documents", uuid.parse((await params).id));
+      { doc, revision } = db.documentSnapshot(uuid.parse((await params).id));
     if (!doc?.storage_path) throw new HttpError(404, "File non trovato.");
     const reader = req.body?.getReader();
     if (!reader) throw new HttpError(400, "File vuoto.");
@@ -30,7 +30,9 @@ export async function PUT(
     if (size !== doc.byte_size || !size)
       throw new HttpError(400, "File incompleto.");
     const { saveImportedFile } = await import("@/lib/local/knowledge");
-    return Response.json(saveImportedFile(db, doc.id, Buffer.concat(parts)));
+    return Response.json(
+      saveImportedFile(db, doc.id, Buffer.concat(parts), revision!),
+    );
   } catch (error) {
     return fail(error);
   }
@@ -43,13 +45,17 @@ export async function GET(
     if (!isDesktop()) throw new HttpError(404, "Solo desktop.");
     const { localDatabase } = await import("@/lib/local/database");
     const db = localDatabase(),
-      doc = db.get("documents", uuid.parse((await params).id));
+      { doc, revision } = db.documentSnapshot(uuid.parse((await params).id));
     if (!doc || (!doc.storage_path && !doc.source_id))
       throw new HttpError(404, "File non trovato.");
     const { readLinkedDocument } = await import("@/lib/local/knowledge");
-    const bytes = doc.source_id
-      ? readLinkedDocument(db, doc)
-      : readFileSync(db.filePath(doc.storage_path));
+    const bytes = db.transaction(() => {
+      if (db.documentSnapshot(doc.id).revision !== revision)
+        throw new HttpError(409, "Document changed during read.");
+      return doc.source_id
+        ? readLinkedDocument(db, doc)
+        : readFileSync(db.filePath(doc.storage_path));
+    });
     return new Response(bytes, {
       headers: {
         "Content-Type": "application/octet-stream",

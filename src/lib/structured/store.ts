@@ -46,24 +46,37 @@ export function relations(
     .all(assistantId)
     .map((r) => JSON.parse(r.body as string));
 }
-export async function importStructured(db: LocalDatabase, documentId: string) {
+export async function importStructured(
+  db: LocalDatabase,
+  documentId: string,
+  signal?: AbortSignal,
+  expected?: string,
+) {
   initStructured(db);
-  const doc = db.get("documents", documentId);
+  const { doc, revision: admitted } = db.documentSnapshot(documentId);
   if (!doc || !["xlsx", "csv"].includes(doc.kind))
     throw new AnalysisError("Structured document not found.");
   db.assistantDirectory(doc.assistant_id);
   if (doc.enabled === false) throw new AnalysisError("Document disabled.");
-  const admitted = db.documentRevision(doc);
+  if (expected && expected !== admitted)
+    throw new AnalysisError("Document changed.");
+  signal?.throwIfAborted();
   const stillCurrent = () => {
     const row = db.get("documents", documentId);
-    return row && row.enabled !== false && db.documentRevision(row) === admitted
-      ? row : null;
+    return !signal?.aborted &&
+      row &&
+      row.enabled !== false &&
+      db.documentRevision(row) === admitted
+      ? row
+      : null;
   };
   try {
     const bytes = doc.source_id
       ? readLinkedDocument(db, doc)
       : readFileSync(db.filePath(doc.storage_path));
     const revision = fingerprint(bytes);
+    if (doc.content_hash && doc.content_hash !== revision)
+      throw new AnalysisError("Document changed.");
     const existing = db.sql
       .prepare("SELECT body FROM structured_datasets WHERE document_id=?")
       .all(documentId)
@@ -73,61 +86,69 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
       existing.every((d) => d.revision === revision) &&
       doc.status === "ready"
     )
-      return { ok: true };
+      return db.transaction(() => {
+        if (!stillCurrent()) throw new AnalysisError("Document changed.");
+        return { ok: true };
+      });
     const sheets = await parseStructured(bytes, doc.kind);
-    const current = db.get("documents", documentId);
-    if (!current) throw new AnalysisError("Document removed during import.");
-    if (!stillCurrent())
-      throw new AnalysisError(
-        "Document refreshed during import. Retry using the new source.",
-      );
-    if (doc.source_id) readLinkedDocument(db, current);
-    const other = datasets(db, doc.assistant_id).filter(
-      (d) => d.documentId !== documentId,
-    );
-    const cells = (d: { rows: { length: number }[] }) =>
-      d.rows.reduce((n, r) => n + r.length, 0);
-    if (
-      other.reduce((n, d) => n + cells(d.sheet), 0) +
-        sheets.reduce((n, s) => n + cells(s), 0) >
-      1000000
-    )
-      throw new AnalysisError(
-        "Assistant limit of one million structured cells reached. Remove unused datasets.",
-      );
-    const prepared = sheets.map((sheet) => {
-      const dataset: Dataset = {
-        id:
-          existing.find((d) => d.worksheet === sheet.name)?.id ?? randomUUID(),
-        assistantId: doc.assistant_id,
-        documentId,
-        filename: doc.title,
-        worksheet: sheet.name,
-        revision,
-        sheet,
-        mapping: automaticMapping(
-          sheet,
-          doc.kind === "csv" ? doc.title.replace(/\.csv$/i, "") : sheet.name,
-        ),
-      };
-      return { dataset, body: JSON.stringify(dataset) };
-    });
-    const stored = db.sql
-      .prepare(
-        "SELECT coalesce(sum(length(CAST(body AS BLOB))),0) bytes FROM structured_datasets WHERE assistant_id=? AND document_id!=?",
+    return db.transaction(() => {
+      const current = db.get("documents", documentId);
+      if (!current) throw new AnalysisError("Document removed during import.");
+      if (!stillCurrent())
+        throw new AnalysisError(
+          "Document refreshed during import. Retry using the new source.",
+        );
+      if (doc.source_id) readLinkedDocument(db, current);
+      else if (
+        fingerprint(readFileSync(db.filePath(current.storage_path))) !==
+        revision
       )
-      .get(doc.assistant_id, documentId) as { bytes: number };
-    if (
-      stored.bytes +
-        prepared.reduce((n, d) => n + Buffer.byteLength(d.body), 0) >
-      32 * 1024 * 1024
-    )
-      throw new AnalysisError(
-        "Assistant limit of 32 MB derived structured data reached. Remove unused datasets.",
+        throw new AnalysisError("Spreadsheet changed during import.");
+      const other = datasets(db, doc.assistant_id).filter(
+        (d) => d.documentId !== documentId,
       );
-    db.transaction(() => {
-      const current = stillCurrent();
-      if (!current) throw new AnalysisError("Document changed during import.");
+      const cells = (d: { rows: { length: number }[] }) =>
+        d.rows.reduce((n, r) => n + r.length, 0);
+      if (
+        other.reduce((n, d) => n + cells(d.sheet), 0) +
+          sheets.reduce((n, s) => n + cells(s), 0) >
+        1000000
+      )
+        throw new AnalysisError(
+          "Assistant limit of one million structured cells reached. Remove unused datasets.",
+        );
+      const prepared = sheets.map((sheet) => {
+        const dataset: Dataset = {
+          id:
+            existing.find((d) => d.worksheet === sheet.name)?.id ??
+            randomUUID(),
+          assistantId: doc.assistant_id,
+          documentId,
+          filename: doc.title,
+          worksheet: sheet.name,
+          revision,
+          sheet,
+          mapping: automaticMapping(
+            sheet,
+            doc.kind === "csv" ? doc.title.replace(/\.csv$/i, "") : sheet.name,
+          ),
+        };
+        return { dataset, body: JSON.stringify(dataset) };
+      });
+      const stored = db.sql
+        .prepare(
+          "SELECT coalesce(sum(length(CAST(body AS BLOB))),0) bytes FROM structured_datasets WHERE assistant_id=? AND document_id!=?",
+        )
+        .get(doc.assistant_id, documentId) as { bytes: number };
+      if (
+        stored.bytes +
+          prepared.reduce((n, d) => n + Buffer.byteLength(d.body), 0) >
+        32 * 1024 * 1024
+      )
+        throw new AnalysisError(
+          "Assistant limit of 32 MB derived structured data reached. Remove unused datasets.",
+        );
+      // Serialize the quota, dataset replacement and terminal generation together.
       db.sql
         .prepare("DELETE FROM structured_datasets WHERE document_id=?")
         .run(documentId);
@@ -144,6 +165,7 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
         "documents",
         {
           ...current,
+          import_revision: randomUUID(),
           status: "ready",
           error: null,
           embedding_model: "structured-v1",
@@ -151,20 +173,22 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
         },
         true,
       );
+      return { ok: true, datasets: sheets.length };
     });
-    return { ok: true, datasets: sheets.length };
   } catch (error) {
     db.transaction(() => {
       const latest = stillCurrent();
-      if (latest) {
+      if (latest && latest.status !== "ready") {
         db.put(
           "documents",
           {
             ...latest,
+            import_revision: randomUUID(),
             status: "error",
-            error: error instanceof AnalysisError
-              ? error.message
-              : "Unable to parse this spreadsheet.",
+            error:
+              error instanceof AnalysisError
+                ? error.message
+                : "Unable to parse this spreadsheet.",
           },
           true,
         );
@@ -180,7 +204,9 @@ export function updateMapping(
   assistantId: string,
   id: string,
   input: unknown,
-) {
+): void {
+  if (!db.sql.isTransaction)
+    return db.transaction(() => updateMapping(db, assistantId, id, input));
   const d = datasets(db, assistantId).find((d) => d.id === id);
   if (!d) throw new AnalysisError("Dataset not found in this assistant.");
   const mapping = mappingSchema.parse(input);
@@ -192,18 +218,18 @@ export function updateMapping(
       throw new AnalysisError(
         `Keep ${c.name} as a partition column to avoid combining incompatible units.`,
       );
-  db.transaction(() => {
-    db.sql
-      .prepare(
-        "UPDATE structured_datasets SET body=? WHERE id=? AND assistant_id=?",
-      )
-      .run(JSON.stringify({ ...d, mapping }), id, assistantId);
-    db.sql
-      .prepare(
-        "DELETE FROM structured_relationships WHERE left_id=? OR right_id=?",
-      )
-      .run(id, id);
-  });
+  const current = db.get("documents", d.documentId)!;
+  db.put("documents", { ...current, import_revision: randomUUID() }, true);
+  db.sql
+    .prepare(
+      "UPDATE structured_datasets SET body=? WHERE id=? AND assistant_id=?",
+    )
+    .run(JSON.stringify({ ...d, mapping }), id, assistantId);
+  db.sql
+    .prepare(
+      "DELETE FROM structured_relationships WHERE left_id=? OR right_id=?",
+    )
+    .run(id, id);
 }
 export const relationshipSchema = z
   .object({
@@ -224,55 +250,67 @@ export function saveRelationship(
   assistantId: string,
   input: unknown,
 ) {
-  const r = relationshipSchema.parse(input),
-    all = datasets(db, assistantId);
-  const left = all.find((d) => d.id === r.leftDataset),
-    right = all.find((d) => d.id === r.rightDataset);
-  if (!left || !right || !left.mapping.confirmed || !right.mapping.confirmed)
-    throw new AnalysisError("Confirm both dataset mappings first.");
-  const lp = profile(left),
-    rp = profile(right),
-    lc = lp.columns.find((c) => c.id === r.leftColumn),
-    rc = rp.columns.find((c) => c.id === r.rightColumn);
-  if (!lc || !rc || lc.type !== rc.type || lc.invalid || rc.invalid)
-    throw new AnalysisError("Join columns must have matching, valid types.");
-  const canonical = (value: unknown, type: string) =>
-    type === "number" ? new Decimal(String(value)).toString() : String(value);
-  const unique = (p: ReturnType<typeof profile>, c: string) => {
-    const values = p.rows.map((r) => r.values[c]).filter((v) => v !== null);
-    return (
-      new Set(
-        values.map((v) =>
-          canonical(v, p.columns.find((col) => col.id === c)!.type),
-        ),
-      ).size === values.length
+  return db.transaction(() => {
+    const r = relationshipSchema.parse(input),
+      all = datasets(db, assistantId);
+    const left = all.find((d) => d.id === r.leftDataset),
+      right = all.find((d) => d.id === r.rightDataset);
+    if (!left || !right || !left.mapping.confirmed || !right.mapping.confirmed)
+      throw new AnalysisError("Confirm both dataset mappings first.");
+    const lp = profile(left),
+      rp = profile(right),
+      lc = lp.columns.find((c) => c.id === r.leftColumn),
+      rc = rp.columns.find((c) => c.id === r.rightColumn);
+    if (!lc || !rc || lc.type !== rc.type || lc.invalid || rc.invalid)
+      throw new AnalysisError("Join columns must have matching, valid types.");
+    const canonical = (value: unknown, type: string) =>
+      type === "number" ? new Decimal(String(value)).toString() : String(value);
+    const unique = (p: ReturnType<typeof profile>, c: string) => {
+      const values = p.rows.map((r) => r.values[c]).filter((v) => v !== null);
+      return (
+        new Set(
+          values.map((v) =>
+            canonical(v, p.columns.find((col) => col.id === c)!.type),
+          ),
+        ).size === values.length
+      );
+    };
+    if (
+      (r.cardinality === "one-to-one" || r.cardinality === "one-to-many") &&
+      !unique(lp, r.leftColumn)
+    )
+      throw new AnalysisError("Left join key is not unique.");
+    if (
+      (r.cardinality === "one-to-one" || r.cardinality === "many-to-one") &&
+      !unique(rp, r.rightColumn)
+    )
+      throw new AnalysisError("Right join key is not unique.");
+    const rightKeys = new Set(
+      rp.rows
+        .filter((row) => row.values[r.rightColumn] !== null)
+        .map((row) => canonical(row.values[r.rightColumn], rc.type)),
     );
-  };
-  if (
-    (r.cardinality === "one-to-one" || r.cardinality === "one-to-many") &&
-    !unique(lp, r.leftColumn)
-  )
-    throw new AnalysisError("Left join key is not unique.");
-  if (
-    (r.cardinality === "one-to-one" || r.cardinality === "many-to-one") &&
-    !unique(rp, r.rightColumn)
-  )
-    throw new AnalysisError("Right join key is not unique.");
-  const rightKeys = new Set(
-    rp.rows
-      .filter((row) => row.values[r.rightColumn] !== null)
-      .map((row) => canonical(row.values[r.rightColumn], rc.type)),
-  );
-  const missing = lp.rows.filter(
-    (row) =>
-      row.values[r.leftColumn] === null ||
-      !rightKeys.has(canonical(row.values[r.leftColumn], lc.type)),
-  ).length;
-  const relation = { id: randomUUID(), ...r };
-  db.sql
-    .prepare("INSERT INTO structured_relationships VALUES(?,?,?,?,?)")
-    .run(relation.id, assistantId, left.id, right.id, JSON.stringify(relation));
-  return { ...relation, unmatchedLeftRows: missing };
+    const missing = lp.rows.filter(
+      (row) =>
+        row.values[r.leftColumn] === null ||
+        !rightKeys.has(canonical(row.values[r.leftColumn], lc.type)),
+    ).length;
+    for (const id of new Set([left.documentId, right.documentId])) {
+      const doc = db.get("documents", id)!;
+      db.put("documents", { ...doc, import_revision: randomUUID() }, true);
+    }
+    const relation = { id: randomUUID(), ...r };
+    db.sql
+      .prepare("INSERT INTO structured_relationships VALUES(?,?,?,?,?)")
+      .run(
+        relation.id,
+        assistantId,
+        left.id,
+        right.id,
+        JSON.stringify(relation),
+      );
+    return { ...relation, unmatchedLeftRows: missing };
+  });
 }
 export function inspectDatasets(db: LocalDatabase, assistantId: string) {
   return datasets(db, assistantId).map((d) => {
@@ -297,7 +335,9 @@ export function clarifyImport(
   assistantId: string,
   id: string,
   input: unknown,
-) {
+): void {
+  if (!db.sql.isTransaction)
+    return db.transaction(() => clarifyImport(db, assistantId, id, input));
   const answer = z
     .object({
       kind: z.enum(["header", "date", "mixed", "formula"]),

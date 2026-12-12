@@ -13,16 +13,18 @@ export async function POST(
   try {
     const { db } = await localWorkspace(req);
     const id = uuid.parse((await params).id);
-    const { data: doc, error } = await db
-      .from("documents")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-    if (error) throw error;
+    const { doc, revision } = db.documentSnapshot(id);
     if (!doc) throw new HttpError(404, "Documento non trovato.");
+    if (doc.enabled === false) throw new HttpError(409, "Document disabled.");
+    const check = () => {
+      req.signal.throwIfAborted();
+      if (db.documentSnapshot(id).revision !== revision)
+        throw new HttpError(409, "Document changed.");
+    };
     if (isDesktop() && doc.source_url) {
       const { localDatabase } = await import("@/lib/local/database");
       const { processWebSource } = await import("@/lib/local/web-ingestion");
+      check();
       const result = await processWebSource(localDatabase(), id);
       return Response.json(result, {
         status: result.status === "ready" ? 200 : 202,
@@ -30,7 +32,10 @@ export async function POST(
     }
     if (["xlsx", "csv"].includes(doc.kind)) {
       const { importStructured } = await import("@/lib/structured/store");
-      return Response.json(await importStructured(db, id));
+      check();
+      return Response.json(
+        await importStructured(db, id, req.signal, revision!),
+      );
     }
     const embeddingProfile = await requireOllama()
       .then((r) => r.embeddingProfile)
@@ -38,6 +43,7 @@ export async function POST(
         if (error instanceof OllamaError && error.status === 503) return null;
         throw error;
       });
+    check();
     const profile = embeddingProfile ?? LEXICAL_PROFILE;
     if (
       doc.status === "ready" &&
@@ -47,6 +53,7 @@ export async function POST(
     const { data: token, error: claimError } = await db.rpc(
       "claim_document_local",
       {
+        expected_revision: revision,
         target_profile: profile,
         target_document: id,
       },
@@ -76,12 +83,14 @@ export async function POST(
           );
         text = await extractDocument(file, doc.kind);
       }
+      check();
       const chunks = chunkText(text);
       const embeddings = embeddingProfile
         ? await embedLocal(chunks, "document", profile, fetch, {
             assistantId: doc.assistant_id,
           })
         : [];
+      check();
       const { error: e } = await db.rpc("complete_document_local", {
         target_profile: profile,
         target_document: id,
@@ -100,16 +109,12 @@ export async function POST(
           /documento|file|OCR|caratteri|PDF|DOCX/i.test(error.message))
           ? error.message
           : "Elaborazione non riuscita. Verifica il servizio AI e riprova.";
-      await db
-        .from("documents")
-        .update({
-          status: "error",
-          error: safe,
-          lease_token: null,
-          lease_until: null,
-        })
-        .eq("id", id)
-        .eq("lease_token", token);
+      await db.rpc("fail_document_local", {
+        target_document: id,
+        target_profile: profile,
+        token,
+        error: safe,
+      });
       throw new HttpError(422, safe);
     }
   } catch (error) {

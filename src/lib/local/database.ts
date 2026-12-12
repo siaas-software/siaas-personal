@@ -254,6 +254,7 @@ export class LocalDatabase {
       SELECT 1 FROM knowledge_sources f
       WHERE f.id = json_extract(d.body, '$.source_id')
         AND f.assistant_id = d.assistant_id
+        AND json_extract(f.body, '$.status') = 'connected'
         AND coalesce(json_extract(f.body, '$.enabled'), 1) != 0
     )
   )`;
@@ -283,12 +284,22 @@ export class LocalDatabase {
     const source = doc.source_id && this.get("knowledge_sources", doc.source_id);
     const assistant = this.get("assistants", doc.assistant_id);
     return createHash("sha256").update(JSON.stringify([
-      doc.assistant_id, assistant?.project_id, assistant?.project_revision,
+      doc.id, doc.import_revision, doc.assistant_id, assistant?.project_id, assistant?.project_revision,
       doc.source_id, source?.link_revision, doc.relative_path, doc.storage_path,
       doc.kind, doc.content_hash, doc.input_revision, doc.binding_revision,
     ])).digest("hex");
   }
+  // Capture the row and its parent generations under the same SQLite snapshot.
+  documentSnapshot(id: string) {
+    const read = () => {
+      const doc = this.get("documents", id);
+      return { doc, revision: doc && this.documentRevision(doc) };
+    };
+    return this.sql.isTransaction ? read() : this.transaction(read);
+  }
   put(table: Table, input: Row, replace = false): Row {
+    if (replace && !this.sql.isTransaction)
+      return this.transaction(() => this.put(table, input, true));
     const defaults: Partial<Record<Table, Row>> = {
       projects: { description: "", template_id: null, color: "#FFFFFF" },
       project_runs: { status: "running", steps: [], result: null },
@@ -350,17 +361,21 @@ export class LocalDatabase {
         else row[key] = prior[key];
       };
       if (table === "knowledge_sources")
-        rotate("link_revision", ["path", "assistant_id", "enabled", "status"]);
-      if (table === "assistants" && prior)
+        rotate("link_revision", ["path", "assistant_id", "enabled", "status", "recursive"]);
+      if (table === "assistants")
         rotate("project_revision", ["project_id"]);
       if (table === "documents") {
         rotate("input_revision", [
           "enabled", "source_id", "assistant_id", "relative_path",
-          "storage_path", "content_hash", "kind",
+          "storage_path", "content_hash", "kind", "raw_text", "source_url",
+          "resolved_url", "fetched_at", "binding_revision",
           // A concurrent parser that finishes second must not reset mappings.
           ...(["csv", "xlsx"].includes(row.kind) ? ["status"] : []),
         ]);
-        if (!row.lease_token) delete row.lease_revision;
+        if (!row.lease_token) {
+          delete row.lease_revision;
+          delete row.lease_profile;
+        }
       }
     }
     const keys = ["id", "body", ...Object.keys(relations[table])];
@@ -393,7 +408,7 @@ export class LocalDatabase {
   async rpc(name: string, args: Row): Promise<Result> {
     try {
       const data = this.transaction(() => this.call(name, args));
-      if (name === "complete_document_local") {
+      if (name === "complete_document_local" || name === "fail_document_local") {
         const doc = this.get("documents", args.target_document);
         if (doc) this.syncKnowledgeFiles(doc.assistant_id);
       }
@@ -473,6 +488,8 @@ export class LocalDatabase {
       if (
         !d ||
         d.enabled === false ||
+        ["csv","xlsx"].includes(d.kind) ||
+        (a.expected_revision !== undefined && this.documentRevision(d) !== a.expected_revision) ||
         (d.status === "ready" && d.embedding_model === a.target_profile) ||
         (d.status === "processing" && d.lease_until > new Date().toISOString())
       )
@@ -486,6 +503,7 @@ export class LocalDatabase {
           error: null,
           attempts: d.attempts + 1,
           lease_revision: this.documentRevision(d),
+          lease_profile: a.target_profile,
           lease_token: token,
           lease_until: new Date(Date.now() + 300_000).toISOString(),
         },
@@ -493,12 +511,17 @@ export class LocalDatabase {
       );
       return token;
     }
-    if (name === "complete_document_local") {
+    if (name === "complete_document_local" || name === "fail_document_local") {
       const d = this.get("documents", a.target_document);
       if (!d || d.enabled === false || d.status !== "processing" || !a.token ||
-          d.lease_token !== a.token || !(Date.parse(d.lease_until) > Date.now()) ||
+          d.lease_token !== a.token || d.lease_profile !== a.target_profile || !(Date.parse(d.lease_until) > Date.now()) ||
           d.lease_revision !== this.documentRevision(d))
         throw new Error("Elaborazione scaduta.");
+      if (name === "fail_document_local") {
+        this.put("documents", { ...d, status: "error", error: a.error,
+          lease_token: null, lease_until: null }, true);
+        return null;
+      }
       if (!Array.isArray(a.chunks) || !a.chunks.length || a.chunks.length > 150)
         throw new Error("Frammenti non validi.");
       for (const c of a.chunks) {
@@ -538,6 +561,7 @@ export class LocalDatabase {
         },
         true,
       );
+      if (!(Date.parse(d.lease_until) > Date.now())) throw new Error("Elaborazione scaduta.");
       return null;
     }
     if (name === "match_documents_local") {
