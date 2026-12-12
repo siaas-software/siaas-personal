@@ -146,28 +146,28 @@ export default function AssistantForm({
   return (
     <form onSubmit={onSubmit}>
       <label>
-        Assistant name
-        <input
+        {t("Assistant name","Nome assistente")}
+        <Input
           name="name"
           defaultValue={initial?.name ?? ""}
-          placeholder="Es. Supporto clienti"
+          placeholder={t("e.g. Customer support","Es. Supporto clienti")}
           required
           maxLength={80}
           autoFocus={!initial}
         />
       </label>
       <label>
-        Description
-        <input
+        {t("Description","Descrizione")}
+        <Input
           name="description"
           defaultValue={initial?.description ?? ""}
-          placeholder="What does this assistant do?"
+          placeholder={t("What does this assistant do?","Cosa fa questo assistente?")}
           maxLength={300}
         />
       </label>
       {showModel && (
         <label>
-          Model
+          {t("Model","Modello")}
           <select
             aria-label="Model"
             name="model_id"
@@ -179,7 +179,7 @@ export default function AssistantForm({
             required
           >
             <option value="" disabled>
-              Choose an Ollama model
+              {t("Choose an Ollama model","Scegli un modello Ollama")}
             </option>
             {MODELS.map((m) => (
               <option value={m.id} key={m.id}>
@@ -195,28 +195,27 @@ export default function AssistantForm({
         </label>
       )}
       <label>
-        Instructions
-        <textarea
+        {t("Instructions","Istruzioni")}
+        <Textarea
           name="instructions"
           defaultValue={initial?.instructions ?? ""}
           rows={4}
           maxLength={6000}
-          placeholder="Es. Rispondi in modo conciso e professionale. Spiega i termini tecnici."
+          placeholder={t("Answer concisely and explain technical terms.","Rispondi brevemente e spiega i termini tecnici.")}
         />
         <span className="field-help">
-          Responses use enabled sources. Instructions are limited to the
-          selected mode’s capacity.
+          {t("Responses use enabled sources. Instructions are limited to the selected mode’s capacity.","Le risposte usano le fonti abilitate. La lunghezza delle istruzioni dipende dalla modalità selezionata.")}
         </span>
       </label>
       {!showModel && <ResearchSettingsFields initial={initial?.research} />}
-      <button className="button primary" disabled={busy}>
+      <Button type="submit" appearance="primary" className="button primary" disabled={busy}>
         {busy ? (
           <LoaderCircle className="spin" size={17} />
         ) : (
           <Check size={17} />
         )}{" "}
-        {initial ? "Save settings" : "Create assistant"}
-      </button>
+        {initial ? t("Save settings","Salva impostazioni") : t("Create assistant","Crea assistente")}
+      </Button>
     </form>
   );
 }

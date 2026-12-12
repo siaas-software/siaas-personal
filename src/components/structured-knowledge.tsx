@@ -228,8 +228,8 @@ export function StructuredKnowledge({
       aria-label={t("Structured Data Analysis", "Analisi dati strutturati")}
     >
       <h3>{t("Structured Data Analysis", "Analisi dati strutturati")}</h3>
-      <p>
-        {current.filename} · {current.rowCount} {t("rows", "righe")} ·{" "}
+      <p className="sheet-identity">
+        <strong>{current.filename} · {current.worksheet}</strong> · {current.rowCount} {t("rows", "righe")} ·{" "}
         {current.columnCount} {t("columns", "colonne")}
       </p>
       {error && (

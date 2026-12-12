@@ -67,11 +67,12 @@ The desktop build copies upstream notices beside traced packages. The server’s
 
 SDXS model weights and the stable-diffusion.cpp executable are acquired separately. The application does not relicense these components. FFmpeg and ffprobe used for deterministic media operations are system executables. The license of an FFmpeg build depends on its configuration. The application team must review the specific artifact and applicable terms before redistribution. See the [RC7.1 component register](docs/rc7.1/licensing.md).
 
-## Fluent UI React v9 qualification
+## Fluent UI React v9 and styling dependencies
 
 The desktop UI uses Microsoft Fluent UI React Components 9.75.3 and Griffel
 React 1.7.8 (MIT). Installed upstream license texts accompany the desktop
 server, including notices for JavaScript incorporated into Next.js chunks.
+The application keeps its existing local fonts and Lucide icons. The Fluent UI dependency graph also includes Fluent System Icons.
 Tabster 8.9.0 uses tslib 2.9.1 (0BSD).
 
 Four installed MIT packages omit the license file from their npm archives.

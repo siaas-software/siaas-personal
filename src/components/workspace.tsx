@@ -1,4 +1,5 @@
 "use client";
+import {Button,Input,Select} from "@fluentui/react-components";
 import dynamic from "next/dynamic";
 import { AppShell, PageHeader, Sidebar } from "./workspace-layout";
 
@@ -109,6 +110,7 @@ function Modal({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const italian = useInterfaceLanguage();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -119,9 +121,7 @@ function Modal({
     <dialog ref={ref} className="modal" aria-label={title} onCancel={onClose}>
       <div className="modal-heading">
         <h2>{title}</h2>
-        <button className="icon-button" onClick={onClose} aria-label="Close">
-          <X size={20} />
-        </button>
+        <Button appearance="subtle" icon={<X size={20}/>} onClick={onClose} aria-label={italian?"Chiudi":"Close"}/>
       </div>
       {children}
     </dialog>
@@ -749,18 +749,18 @@ export function Workspace() {
   );
   return (
     <AppShell italian={italian}>
-      <Sidebar open={mobileNav} close={() => setMobileNav(false)}>
-        <button className="sidebar-logo" onClick={home}>
+      <Sidebar italian={italian} open={mobileNav} close={() => setMobileNav(false)}>
+        <button aria-label="SIAAS Personal" title="SIAAS Personal" className="sidebar-logo" onClick={home}>
           <AppLogo />
         </button>
         <span className="nav-label">
           {italian ? "NAVIGAZIONE" : "NAVIGATION"}
         </span>
-        <nav
+        <nav id="primary-links"
           aria-label={italian ? "Navigazione principale" : "Main navigation"}
         >
           {desktop && (
-            <button
+            <button title={italian ? "Panoramica" : "Overview"} aria-label={italian ? "Panoramica" : "Overview"}
               aria-current={mode === "overview" ? "page" : undefined}
               className={mode === "overview" ? "active" : ""}
               onClick={() => navigate("overview")}
@@ -769,11 +769,11 @@ export function Workspace() {
               {italian ? "Panoramica" : "Overview"}
             </button>
           )}
-          <button
+          <button title={italian ? "Progetti" : "Projects"} aria-label={italian ? "Progetti" : "Projects"}
             aria-current={
               !activeProject && mode === "assistants" ? "page" : undefined
             }
-            className={!activeProject && mode === "assistants" ? "active" : ""}
+            className={mode === "assistants" || mode === "project-settings" ? "active" : ""}
             onClick={home}
           >
             <FolderOpen size={19} />
@@ -807,7 +807,7 @@ export function Workspace() {
               </button>
             ))}
           </div>
-          <button
+          <button title={italian ? "Azioni" : "Actions"} aria-label={italian ? "Azioni" : "Actions"}
             className={
               mode === "actions" || mode === "actions-models" ? "active" : ""
             }
@@ -821,7 +821,7 @@ export function Workspace() {
             <Zap size={19} />
             {italian ? "Azioni" : "Actions"}
           </button>
-          <button
+          <button title={italian ? "Modelli di progetto" : "Templates"} aria-label={italian ? "Modelli di progetto" : "Templates"}
             className={mode === "templates" ? "active" : ""}
             aria-current={mode === "templates" ? "page" : undefined}
             onClick={() => navigate("templates")}
@@ -831,7 +831,7 @@ export function Workspace() {
           </button>
         </nav>
         <div className="sidebar-bottom">
-          <button
+          <button title={italian ? "Impostazioni" : "Settings"} aria-label={italian ? "Impostazioni" : "Settings"}
             className={
               mode === "workspace"
                 ? "sidebar-settings active"
@@ -995,13 +995,12 @@ export function Workspace() {
             <section>
               <div className="page-heading">
                 <div>
-                  <span className="eyebrow">YOUR WORKSPACES</span>
+                  <span className="eyebrow">{italian?"I TUOI SPAZI DI LAVORO":"YOUR WORKSPACES"}</span>
                   <h1 ref={projectsHeading} tabIndex={-1}>
-                    Your projects<span className="title-dot">.</span>
+                    {italian?"I tuoi progetti":"Your projects"}<span className="title-dot">.</span>
                   </h1>
                   <p>
-                    Each project brings together assistants and knowledge for
-                    your role or activity.
+                    {italian?"Ogni progetto riunisce assistenti e conoscenze per la tua attività.":"Each project brings together assistants and knowledge for your role or activity."}
                   </p>
                 </div>
                 <button
@@ -1012,7 +1011,7 @@ export function Workspace() {
                   }}
                 >
                   <Plus size={18} />
-                  New project
+                  {italian?"Nuovo progetto":"New project"}
                 </button>
               </div>
               <div className="assistant-grid">
@@ -1076,8 +1075,8 @@ export function Workspace() {
                   }}
                 >
                   <Plus size={24} />
-                  <strong>New project</strong>
-                  <span>Start fresh or use a template</span>
+                  <strong>{italian?"Nuovo progetto":"New project"}</strong>
+                  <span>{italian?"Inizia da zero o usa un modello":"Start fresh or use a template"}</span>
                 </button>
               </div>
             </section>
@@ -1111,8 +1110,7 @@ export function Workspace() {
                         />
                       </div>
                       <p>
-                        Create assistants specialized in the tasks of your role
-                        or activity.
+                        {italian?"Crea assistenti specializzati per la tua attività.":"Create assistants specialized in the tasks of your role or activity."}
                       </p>
                     </div>
                     <button
@@ -1120,7 +1118,7 @@ export function Workspace() {
                       onClick={() => setModal("assistant")}
                     >
                       <Plus size={18} />
-                      New assistant
+                      {italian?"Nuovo assistente":"New assistant"}
                     </button>
                   </div>
                   <ProjectChat
@@ -1256,7 +1254,7 @@ export function Workspace() {
                       ))}
                       {!filtered.length && (
                         <p className="muted">
-                          No assistants match your search.
+                          {italian?"Nessun assistente corrisponde alla ricerca.":"No assistants match your search."}
                         </p>
                       )}
                       <button
@@ -1264,8 +1262,8 @@ export function Workspace() {
                         onClick={() => setModal("assistant")}
                       >
                         <Plus size={24} />
-                        <strong>New assistant</strong>
-                        <span>A new knowledge base</span>
+                        <strong>{italian?"Nuovo assistente":"New assistant"}</strong>
+                        <span>{italian?"Una nuova base di conoscenza":"A new knowledge base"}</span>
                       </button>
                     </div>
                   )}
@@ -1275,11 +1273,11 @@ export function Workspace() {
                 <>
                   <div className="page-heading">
                     <div>
-                      <span className="eyebrow">REUSABLE CONFIGURATIONS</span>
+                      <span className="eyebrow">{italian?"CONFIGURAZIONI RIUTILIZZABILI":"REUSABLE CONFIGURATIONS"}</span>
                       <h1>
-                        Templates<span className="title-dot">.</span>
+                        {italian?"Modelli di progetto":"Templates"}<span className="title-dot">.</span>
                       </h1>
-                      <p>Create a project with preconfigured assistants.</p>
+                      <p>{italian?"Crea un progetto con assistenti preconfigurati.":"Create a project with preconfigured assistants."}</p>
                     </div>
                   </div>
                   <div className="button-row">
@@ -1878,30 +1876,30 @@ export function Workspace() {
         onChange={(e) => void importIntoProject(e)}
       />
       {modal === "project" && (
-        <Modal title="New project" onClose={() => setModal(null)}>
+        <Modal title={italian?"Nuovo progetto":"New project"} onClose={() => setModal(null)}>
           <form className="modal-form" onSubmit={saveProject}>
             <label>
-              Project name
-              <input
+              {italian?"Nome progetto":"Project name"}
+              <Input
                 name="name"
                 maxLength={100}
-                placeholder="e.g. My work, Study, Event 2027"
+                placeholder={italian?"Es. Lavoro, studio, eventi":"e.g. My work, Study, Event 2027"}
               />
             </label>
             <label>
               Template
-              <select
+              <Select
                 name="template_id"
                 value={projectTemplateId}
                 onChange={(e) => setProjectTemplateId(e.target.value)}
               >
-                <option value="">Empty project</option>
+                <option value="">{italian?"Progetto vuoto":"Empty project"}</option>
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name} · {t.assistants.length} assistants
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             {templates
               .filter((t) => t.id === projectTemplateId)
@@ -1920,9 +1918,7 @@ export function Workspace() {
                 </section>
               ))}
             <p className="field-help">
-              Assistant names, descriptions and instructions are preconfigured.
-              Choose the recommended models. Template web sources are indexed
-              locally; you can also add your own documents.
+              {italian?"Nomi, descrizioni e istruzioni sono già configurati. Puoi scegliere i modelli consigliati e aggiungere documenti locali.":"Assistant names, descriptions and instructions are preconfigured. Choose the recommended models and add local documents as needed."}
             </p>
             {error && (
               <p className="error" role="alert">
@@ -1930,23 +1926,23 @@ export function Workspace() {
               </p>
             )}
             <div className="modal-actions">
-              <button
+              <Button
                 type="button"
                 className="button"
                 onClick={() => setModal(null)}
               >
-                Cancel
-              </button>
-              <button className="button primary" disabled={busy}>
-                Create project
-              </button>
+                {italian?"Annulla":"Cancel"}
+              </Button>
+              <Button type="submit" appearance="primary" className="button primary" disabled={busy}>
+                {italian?"Crea progetto":"Create project"}
+              </Button>
             </div>
           </form>
         </Modal>
       )}
       {removingDoc && (
         <Modal
-          title="Remove source"
+          title={italian?"Rimuovi fonte":"Remove source"}
           onClose={() => {
             if (!busy) setRemovingDoc(null);
           }}
@@ -1986,7 +1982,7 @@ export function Workspace() {
               disabled={busy}
               onClick={() => void confirmRemoveDoc(removingDoc, deleteCopy)}
             >
-              Remove source
+              {italian?"Rimuovi fonte":"Remove source"}
             </button>
           </div>
         </Modal>
@@ -2034,9 +2030,9 @@ export function Workspace() {
         </Modal>
       )}
       {modal === "assistant" && (
-        <Modal title="New assistant" onClose={() => !busy && setModal(null)}>
+        <Modal title={italian?"Nuovo assistente":"New assistant"} onClose={() => !busy && setModal(null)}>
           <p className="muted">
-            Name your assistant and choose how it should respond.
+            {italian?"Assegna un nome e scegli come deve rispondere.":"Name your assistant and choose how it should respond."}
           </p>
           <AssistantForm
             showModel={!desktop}

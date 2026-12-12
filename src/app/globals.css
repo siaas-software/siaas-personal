@@ -1139,13 +1139,15 @@ form .button {
 .chat-composer {
   display: flex;
   align-items: center;
-  border: 1px solid #3b544a;
-  border-radius: 9px;
-  margin: 16px 22px 0;
-  padding: 6px;
-  background: #17231e;
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
+  margin: var(--s3) 0 0;
+  padding: var(--s1);
+  background: var(--surface);
+  color: var(--text);
 }
 .chat-composer textarea {
+  color: inherit;
   border: 0;
   background: none;
   resize: none;

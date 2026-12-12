@@ -118,30 +118,47 @@ export function PermissionSelector({
 }
 
 export function ResourcePicker({
+  switches = false,
   items,
   selected,
   onChange,
 }: {
+  switches?: boolean;
   items: { id: string; name: string }[];
   selected: string[];
   onChange: (ids: string[]) => void;
 }) {
   return (
     <div className="resource-picker">
-      {items.map((item) => (
-        <Checkbox
-          key={item.id}
-          label={item.name}
-          checked={selected.includes(item.id)}
-          onChange={(_, data) =>
-            onChange(
-              data.checked
-                ? [...selected, item.id]
-                : selected.filter((id) => id !== item.id),
-            )
-          }
-        />
-      ))}
+      {items.map((item) =>
+        switches ? (
+          <Switch
+            key={item.id}
+            label={item.name}
+            checked={selected.includes(item.id)}
+            onChange={(_, data) =>
+              onChange(
+                data.checked
+                  ? [...selected, item.id]
+                  : selected.filter((id) => id !== item.id),
+              )
+            }
+          />
+        ) : (
+          <Checkbox
+            key={item.id}
+            label={item.name}
+            checked={selected.includes(item.id)}
+            onChange={(_, data) =>
+              onChange(
+                data.checked
+                  ? [...selected, item.id]
+                  : selected.filter((id) => id !== item.id),
+              )
+            }
+          />
+        ),
+      )}
     </div>
   );
 }

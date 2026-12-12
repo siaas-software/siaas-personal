@@ -1,7 +1,7 @@
 "use client";
-import type { ReactNode, Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Button } from "@fluentui/react-components";
-import { PanelRightClose } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose } from "lucide-react";
 
 export function AppShell({
   italian,
@@ -21,16 +21,27 @@ export function AppShell({
 }
 
 export function Sidebar({
+  italian,
   open,
   close,
   children,
 }: {
+  italian: boolean;
   open: boolean;
   close: () => void;
   children: ReactNode;
 }) {
+  const [rail, setRail] = useState(false);
+  const title = rail
+    ? italian
+      ? "Espandi navigazione"
+      : "Expand navigation"
+    : italian
+      ? "Comprimi navigazione"
+      : "Collapse navigation";
   return (
     <aside
+      data-rail={rail}
       id="workspace-navigation"
       className={open ? "sidebar open" : "sidebar"}
       onKeyDown={(event) => {
@@ -40,6 +51,16 @@ export function Sidebar({
         }
       }}
     >
+      <Button
+        className="nav-toggle"
+        appearance="subtle"
+        aria-controls="primary-links"
+        aria-expanded={!rail}
+        aria-label={title}
+        title={title}
+        icon={rail ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+        onClick={() => setRail((v) => !v)}
+      />
       {children}
     </aside>
   );

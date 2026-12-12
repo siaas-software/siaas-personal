@@ -367,6 +367,43 @@ try {
   await page.getByText("Manuals", { exact: true }).waitFor();
   assert(!(await page.locator("#assistant-context").isVisible()));
   await shot("knowledge", true);
+  if (!before) {
+    const draft = page.getByPlaceholder("Type a message…");
+    await draft.fill("Check availability");
+    const width = () =>
+      page.locator(".workbench-chat").evaluate((el) => el.clientWidth);
+    const original = await width(),
+      count = requests.length;
+    await btn("Collapse navigation").focus();
+    await page.keyboard.press("Enter");
+    await btn("Expand navigation").waitFor();
+    assert(
+      await btn("Expand navigation").evaluate(
+        (el) => document.activeElement === el,
+      ),
+    );
+    const one = await width();
+    assert(one > original);
+    await shot("main-rail", true);
+    await click("Expand navigation");
+    await click("Knowledge Base");
+    await shot("knowledge-rail", true);
+    await click("Collapse navigation");
+    assert((await width()) > one);
+    await shot("maximum", true);
+    await click("Shortcuts");
+    await shot("rail-shortcuts", true);
+    await click("Close panel");
+    assert.equal(await draft.inputValue(), "Check availability");
+    assert(
+      !requests
+        .slice(count)
+        .some((p) => p.includes("/documents") || p.includes("/structured")),
+    );
+    await click("Knowledge Base");
+    await click("Expand navigation");
+    await draft.fill("");
+  }
   await click("Orders.xlsx");
   await btn("Data configuration").waitFor();
   assert(
@@ -375,6 +412,14 @@ try {
     ),
   );
   await shot("inspector", true);
+  if (!before) {
+    await click("Collapse navigation");
+    await click("Knowledge Base");
+    await shot("rail-inspector", true);
+    await click("Expand navigation");
+    await click("Knowledge Base");
+    await btn("Data configuration").waitFor();
+  }
   const use = role("switch", "Use in chat", page.locator("#assistant-context"));
   await use.click();
   await page.waitForFunction(() =>
@@ -433,6 +478,11 @@ try {
     await nav("it");
     await btn("Orders.xlsx").waitFor();
     await shot("knowledge-it", true);
+    await click("Comprimi navigazione");
+    await click("Base di conoscenza");
+    await shot("massimo-it", true);
+    await size(390, 844);
+    await shot("compact-it", true);
     await size(1440, 900);
   }
   await nav();
@@ -466,6 +516,11 @@ try {
     await choose("Orders");
     assert.equal(await page.locator(".structured-knowledge table").count(), 0);
     await shot("excel", true);
+    await click("Collapse navigation");
+    await click("Knowledge Base");
+    await shot("rail-excel", true);
+    await click("Knowledge Base");
+    await click("Expand navigation");
     await page.getByRole("spinbutton").press("ArrowUp");
     await shot("header-position");
     await click("Cancel");
@@ -595,7 +650,9 @@ try {
     await shot("installed");
     await role("switch", "Installed only").click();
     assert.equal(pulls, 0);
-    await btn("Download model").first().click();
+    const downloads=btn("Download model");
+    assert(await downloads.and(page.locator(":disabled")).count()>0);
+    await downloads.and(page.locator(":enabled")).first().click();
     await page.getByText(/42%/).first().waitFor();
     await shot("download");
     await click("Cancel");

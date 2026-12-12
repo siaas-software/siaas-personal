@@ -75,8 +75,8 @@ export function AboutSettings({ version }: { version?: string }) {
           }
           hint={
             italian
-              ? "Licenze e avvisi disponibili offline."
-              : "Licenses and notices are available offline."
+              ? "Gli avvisi offline includono Fluent UI, Griffel, caratteri locali e icone."
+              : "Offline notices include Fluent UI, Griffel, local fonts and icons."
           }
         >
           <Button onClick={() => void openDocument("notices")}>

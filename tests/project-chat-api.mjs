@@ -372,9 +372,14 @@ try {
       await panel
         .getByRole("textbox", { name: "Project request", exact: true })
         .fill("2+2");
-      await panel
-        .getByRole("textbox", { name: "Project request", exact: true })
-        .press("Enter");
+      const draft=panel.getByRole("textbox",{name:"Project request",exact:true});
+      if(await page.getByRole("button",{name:"Collapse navigation"}).isVisible()){
+        await page.getByRole("button",{name:"Collapse navigation"}).click();
+        assert.equal(await draft.inputValue(),"2+2");
+        if(process.env.SIAAS_PROJECT_SCREEN)await page.screenshot({path:process.env.SIAAS_PROJECT_SCREEN});
+        await page.getByRole("button",{name:"Expand navigation"}).click();
+      }
+      await draft.press("Enter");
       await until(async () => {
         const rows = await api(path);
         return (

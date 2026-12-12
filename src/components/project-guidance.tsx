@@ -92,6 +92,7 @@ export function ProjectGuidance({
           </details>
         )}
         <ResourcePicker
+          switches
           items={actions}
           selected={ids}
           onChange={(next) => {

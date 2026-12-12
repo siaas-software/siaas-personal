@@ -205,7 +205,15 @@ export function ModelCatalog({
             {!m.installed && (
               <Button
                 icon={<Download size={14} />}
-                disabled={busy || !runtime.connected}
+                disabled={
+                  busy ||
+                  !runtime.connected ||
+                  compatibility.some(
+                    (option) =>
+                      option.id === m.id &&
+                      advice.hardware.disk < option.diskGB,
+                  )
+                }
                 onClick={() => onDownload(m.id)}
               >
                 {t("Download model", "Scarica modello")}
