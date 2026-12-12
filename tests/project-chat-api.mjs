@@ -212,7 +212,9 @@ async function directRequest(assistant, question, action_id, run) {
   // Combined media/MCP acceptance can fill the real workspace-wide minute
   // budget. Pace this fixture using the server's admission response.
   if (response.status === 429) {
-    const retrySeconds = Number(response.headers.get("Retry-After"));
+    const header = response.headers.get("Retry-After");
+    assert(header !== null && /^[0-9]+$/.test(header), "Expected Retry-After delay in seconds");
+    const retrySeconds = Number(header);
     assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
     await response.arrayBuffer();
     const wait = delay(retrySeconds * 1000, undefined, { signal: requests.signal });

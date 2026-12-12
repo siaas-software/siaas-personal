@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { removeEmptyLegacyDirectories } from "./legacy-cleanup";
 import { EMBEDDING_DIMENSIONS } from "../catalog";
 import { LOCAL_USER_ID } from "../runtime";
@@ -278,6 +278,16 @@ export class LocalDatabase {
       .all()
       .map((r) => JSON.parse(r.body as string));
   }
+  // Snapshot only the identities relevant to work on this document.
+  documentRevision(doc: Row) {
+    const source = doc.source_id && this.get("knowledge_sources", doc.source_id);
+    const assistant = this.get("assistants", doc.assistant_id);
+    return createHash("sha256").update(JSON.stringify([
+      doc.assistant_id, assistant?.project_id, assistant?.project_revision,
+      doc.source_id, source?.link_revision, doc.relative_path, doc.storage_path,
+      doc.kind, doc.content_hash, doc.input_revision, doc.binding_revision,
+    ])).digest("hex");
+  }
   put(table: Table, input: Row, replace = false): Row {
     const defaults: Partial<Record<Table, Row>> = {
       projects: { description: "", template_id: null, color: "#FFFFFF" },
@@ -329,6 +339,29 @@ export class LocalDatabase {
         (p.assistant_id && p.assistant_id !== row.assistant_id)
       )
         throw new Error("Risorsa collegata non valida.");
+    }
+    // A round trip through another owner, exclusion or refresh must
+    // invalidate in-flight work even when the final bytes are identical.
+    if (table === "knowledge_sources" || table === "documents" || table === "assistants") {
+      const prior = replace ? this.get(table, row.id) : null;
+      const rotate = (key: string, fields: string[]) => {
+        if (!prior || fields.some((field) => row[field] !== prior[field]))
+          row[key] = randomUUID();
+        else row[key] = prior[key];
+      };
+      if (table === "knowledge_sources")
+        rotate("link_revision", ["path", "assistant_id", "enabled", "status"]);
+      if (table === "assistants" && prior)
+        rotate("project_revision", ["project_id"]);
+      if (table === "documents") {
+        rotate("input_revision", [
+          "enabled", "source_id", "assistant_id", "relative_path",
+          "storage_path", "content_hash", "kind",
+          // A concurrent parser that finishes second must not reset mappings.
+          ...(["csv", "xlsx"].includes(row.kind) ? ["status"] : []),
+        ]);
+        if (!row.lease_token) delete row.lease_revision;
+      }
     }
     const keys = ["id", "body", ...Object.keys(relations[table])];
     const params = [
@@ -452,6 +485,7 @@ export class LocalDatabase {
           status: "processing",
           error: null,
           attempts: d.attempts + 1,
+          lease_revision: this.documentRevision(d),
           lease_token: token,
           lease_until: new Date(Date.now() + 300_000).toISOString(),
         },
@@ -461,7 +495,9 @@ export class LocalDatabase {
     }
     if (name === "complete_document_local") {
       const d = this.get("documents", a.target_document);
-      if (!d || d.enabled === false || d.status !== "processing" || !a.token || d.lease_token !== a.token)
+      if (!d || d.enabled === false || d.status !== "processing" || !a.token ||
+          d.lease_token !== a.token || !(Date.parse(d.lease_until) > Date.now()) ||
+          d.lease_revision !== this.documentRevision(d))
         throw new Error("Elaborazione scaduta.");
       if (!Array.isArray(a.chunks) || !a.chunks.length || a.chunks.length > 150)
         throw new Error("Frammenti non validi.");
