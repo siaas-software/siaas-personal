@@ -126,8 +126,12 @@ async function api(path, method = "GET", body, expected = 200) {
   assert.equal(response.status, expected, path + " " + text);
   return text ? JSON.parse(text) : null;
 }
+// An approval cannot exist while the corresponding direct request is
+// waiting for the server's admission window. Keep the original poll budget.
+let admissionWait;
 async function until(check) {
   for (let i = 0; i < 100; i++) {
+    if (admissionWait) await admissionWait;
     const value = await check();
     if (value) return value;
     await delay(50, undefined, { signal: requests.signal });
@@ -208,7 +212,13 @@ async function directRequest(assistant, question, action_id) {
     const retrySeconds = Number(response.headers.get("Retry-After"));
     assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
     await response.arrayBuffer();
-    await delay(retrySeconds * 1000, undefined, { signal: requests.signal });
+    const wait = delay(retrySeconds * 1000, undefined, { signal: requests.signal });
+    admissionWait = wait;
+    try {
+      await wait;
+    } finally {
+      if (admissionWait === wait) admissionWait = undefined;
+    }
     response = await request();
   }
   assert.equal(response.status, 200);
