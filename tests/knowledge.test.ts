@@ -87,6 +87,31 @@ async function ready(db: LocalDatabase, id: string) {
     null,
   );
 }
+test("duplicate upload retry cannot discard a document indexed during transfer", async () => {
+  const f = fixture();
+  const peer = new LocalDatabase(f.db.directory);
+  try {
+    const first = draft(f, "first.txt", "aaaa");
+    const other = draft(f, "other.txt", "bbbb");
+    saveImportedFile(f.db, first.id, Buffer.from("aaaa"));
+    saveImportedFile(f.db, other.id, Buffer.from("bbbb"));
+    const { revision } = f.db.documentSnapshot(first.id);
+    await ready(peer, first.id);
+    const before = peer.get("documents", first.id);
+    const chunks = peer.rows("document_chunks");
+    assert.equal(chunks.length, 1);
+    assert.throws(
+      () => saveImportedFile(f.db, first.id, Buffer.from("bbbb"), revision!),
+      /already imported/,
+    );
+    assert.deepEqual(peer.get("documents", first.id), before);
+    assert.deepEqual(peer.rows("document_chunks"), chunks);
+    assert.equal(readFileSync(f.db.filePath(first.storage_path), "utf8"), "aaaa");
+  } finally {
+    peer.close();
+    f.close();
+  }
+});
 test("managed copies retain originals, avoid collisions, deduplicate content and distinguish removal from deletion", () => {
   const f = fixture();
   try {

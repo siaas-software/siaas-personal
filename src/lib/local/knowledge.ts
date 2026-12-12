@@ -427,28 +427,32 @@ export function saveImportedFile(
   expectedRevision?: string,
 ) {
   const result = db.transaction(() => {
-  const doc = db.get("documents", id);
-  if (!doc || doc.enabled === false || (expectedRevision && db.documentRevision(doc) !== expectedRevision))
-    throw new KnowledgeError("Document changed during upload.");
-  if (!doc?.storage_path || doc.source_id)
-    throw new KnowledgeError("File non trovato.");
-  const hash = fingerprint(bytes);
-  const duplicate = db.rows("documents").find((d) => {
-    if (d.id === id || d.assistant_id !== doc.assistant_id || !d.storage_path)
-      return false;
-    if (d.content_hash) return d.content_hash === hash;
-    return (
-      existsSync(db.filePath(d.storage_path)) &&
-      fingerprint(readFileSync(db.filePath(d.storage_path))) === hash
-    );
-  });
-  if (duplicate) {
-    db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
-    return { id: duplicate.id, duplicate: true, owner: doc.assistant_id };
-  }
-  db.saveFile(doc.storage_path, bytes);
-  db.put("documents", { ...doc, content_hash: hash }, true);
-  return { id, duplicate: false, owner: doc.assistant_id };
+    const doc = db.get("documents", id);
+    if (!doc || doc.enabled === false || (expectedRevision && db.documentRevision(doc) !== expectedRevision))
+      throw new KnowledgeError("Document changed during upload.");
+    if (!doc?.storage_path || doc.source_id)
+      throw new KnowledgeError("File non trovato.");
+    // Only an unfilled draft can be discarded when its first upload is a duplicate.
+    // A retry must never delete a stored document or its derived data.
+    if (doc.content_hash || existsSync(db.filePath(doc.storage_path)))
+      throw new KnowledgeError("File already imported.");
+    const hash = fingerprint(bytes);
+    const duplicate = db.rows("documents").find((d) => {
+      if (d.id === id || d.assistant_id !== doc.assistant_id || !d.storage_path)
+        return false;
+      if (d.content_hash) return d.content_hash === hash;
+      return (
+        existsSync(db.filePath(d.storage_path)) &&
+        fingerprint(readFileSync(db.filePath(d.storage_path))) === hash
+      );
+    });
+    if (duplicate) {
+      db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
+      return { id: duplicate.id, duplicate: true, owner: doc.assistant_id };
+    }
+    db.saveFile(doc.storage_path, bytes);
+    db.put("documents", { ...doc, content_hash: hash }, true);
+    return { id, duplicate: false, owner: doc.assistant_id };
   });
   db.syncKnowledgeFiles(result.owner);
   return { id: result.id, duplicate: result.duplicate };
