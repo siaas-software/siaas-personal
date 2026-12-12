@@ -157,6 +157,9 @@ function invalidate(db: LocalDatabase, doc: Row, error: string | null = null) {
 export function refreshSource(db: LocalDatabase, id: string) {
   const source = db.get("knowledge_sources", id);
   if (!source) throw new KnowledgeError("Fonte non trovata.");
+  const existing = db.rows("documents").filter((d) => d.source_id === id);
+  if (existing.some((d) => d.assistant_id !== source.assistant_id))
+    throw new KnowledgeError("Resource outside this assistant.");
   let scan: ReturnType<typeof scanFolder>;
   try {
     scan = scanFolder(db, source.path, source.recursive);
@@ -182,7 +185,6 @@ export function refreshSource(db: LocalDatabase, id: string) {
   const files = scan.files.filter(
     (f) => !(source.excluded_paths ?? []).includes(f.relative_path),
   );
-  const existing = db.rows("documents").filter((d) => d.source_id === id);
   const others = db
     .rows("documents")
     .filter(
@@ -318,10 +320,15 @@ export function connectFolder(
   return refreshSource(db, source.id);
 }
 export function readLinkedDocument(db: LocalDatabase, doc: Row) {
+  const stored = db.get("documents", doc.id);
+  if (!stored || stored.source_id !== doc.source_id ||
+      stored.assistant_id !== doc.assistant_id || stored.relative_path !== doc.relative_path)
+    throw new KnowledgeError("Percorso documento non valido.");
   const source = db.get("knowledge_sources", doc.source_id);
   if (
     !source ||
     source.assistant_id !== doc.assistant_id ||
+    source.enabled === false ||
     source.status !== "connected"
   )
     throw new KnowledgeError("Cartella non disponibile. Aggiorna la fonte.");
@@ -428,6 +435,13 @@ export function saveImportedFile(
   return { id, duplicate: false };
 }
 
+// Re-enabling a resource must not revive work admitted before revocation.
+function knowledgeUseState(doc: Row, enabled: boolean) {
+  return !enabled && doc.status === "processing"
+    ? { enabled, status: "queued", lease_token: null, lease_until: null }
+    : { enabled };
+}
+
 export function setKnowledgeUse(
   db: LocalDatabase,
   assistantId: string,
@@ -454,7 +468,7 @@ export function setKnowledgeUse(
             {
               ...doc,
               chat_preference: preference,
-              enabled: enabled && preference,
+              ...knowledgeUseState(doc, enabled && preference),
             },
             true,
           );
@@ -468,11 +482,10 @@ export function setKnowledgeUse(
           {
             ...source,
             chat_preference: enabled,
-            enabled:
-              enabled &&
+            ...knowledgeUseState(source, enabled &&
               (!source.source_id ||
                 (parent?.assistant_id === assistantId &&
-                  parent.enabled !== false)),
+                  parent.enabled !== false))),
           },
           true,
         );

@@ -52,6 +52,7 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
   if (!doc || !["xlsx", "csv"].includes(doc.kind))
     throw new AnalysisError("Structured document not found.");
   db.assistantDirectory(doc.assistant_id);
+  if (doc.enabled === false) throw new AnalysisError("Document disabled.");
   try {
     const bytes = doc.source_id
       ? readLinkedDocument(db, doc)
@@ -70,7 +71,7 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
     const sheets = await parseStructured(bytes, doc.kind);
     const current = db.get("documents", documentId);
     if (!current) throw new AnalysisError("Document removed during import.");
-    if (current.content_hash !== doc.content_hash)
+    if (current.enabled === false || current.content_hash !== doc.content_hash)
       throw new AnalysisError(
         "Document refreshed during import. Retry using the new source.",
       );
@@ -134,7 +135,7 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
       db.put(
         "documents",
         {
-          ...doc,
+          ...current,
           status: "ready",
           error: null,
           embedding_model: "structured-v1",
@@ -145,14 +146,12 @@ export async function importStructured(db: LocalDatabase, documentId: string) {
     });
     return { ok: true, datasets: sheets.length };
   } catch (error) {
-    if (
-      db.get("documents", documentId)?.content_hash === doc.content_hash &&
-      db.get("documents", documentId)
-    )
+    const latest = db.get("documents", documentId);
+    if (latest && latest.enabled !== false && latest.content_hash === doc.content_hash)
       db.put(
         "documents",
         {
-          ...doc,
+          ...latest,
           status: "error",
           error:
             error instanceof AnalysisError

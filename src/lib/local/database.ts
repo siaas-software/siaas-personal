@@ -461,7 +461,7 @@ export class LocalDatabase {
     }
     if (name === "complete_document_local") {
       const d = this.get("documents", a.target_document);
-      if (!d || d.status !== "processing" || d.lease_token !== a.token)
+      if (!d || d.enabled === false || d.status !== "processing" || !a.token || d.lease_token !== a.token)
         throw new Error("Elaborazione scaduta.");
       if (!Array.isArray(a.chunks) || !a.chunks.length || a.chunks.length > 150)
         throw new Error("Frammenti non validi.");

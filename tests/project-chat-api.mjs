@@ -128,10 +128,11 @@ async function api(path, method = "GET", body, expected = 200) {
 }
 // An approval cannot exist while the corresponding direct request is
 // waiting for the server's admission window. Keep the original poll budget.
-let admissionWait;
-async function until(check) {
+const admissionWait = new WeakMap();
+async function until(check, request) {
   for (let i = 0; i < 100; i++) {
-    if (admissionWait) await admissionWait;
+    const wait = admissionWait.get(request);
+    if (wait) await wait;
     const value = await check();
     if (value) return value;
     await delay(50, undefined, { signal: requests.signal });
@@ -186,9 +187,11 @@ async function completeRequest(question, action_id) {
   );
 }
 function direct(assistant, question, action_id) {
-  return requests.track(() => directRequest(assistant, question, action_id));
+  // RequestScope starts the operation on the next microtask.
+  const run = requests.track(() => directRequest(assistant, question, action_id, run));
+  return run;
 }
-async function directRequest(assistant, question, action_id) {
+async function directRequest(assistant, question, action_id, run) {
   const conversation = await api(
     "/api/conversations",
     "POST",
@@ -213,11 +216,11 @@ async function directRequest(assistant, question, action_id) {
     assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
     await response.arrayBuffer();
     const wait = delay(retrySeconds * 1000, undefined, { signal: requests.signal });
-    admissionWait = wait;
+    admissionWait.set(run, wait);
     try {
       await wait;
     } finally {
-      if (admissionWait === wait) admissionWait = undefined;
+      admissionWait.delete(run);
     }
     response = await request();
   }
@@ -440,7 +443,7 @@ try {
       // A direct approval belongs in its own conversation, even when the project
       // temporarily has a different chat in view.
       const directTrial = direct(assistants[0], "List sources", "builtin:list-sources");
-      const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0], directTrial);
       assert.equal(directApproval.delegated, false);
       await page.locator(".composer-approvals section").waitFor({state:"detached",timeout:4500});
       await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=en");
@@ -459,7 +462,7 @@ try {
       assert.equal((await directTrial).status, "error");
       await page.getByText("Operation rejected.", {exact:true}).waitFor();
       const expiringTrial = direct(assistants[0], "List sources", "builtin:list-sources");
-      const expiring = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      const expiring = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0], expiringTrial);
       // A second direct session for the same assistant must not expose its request here.
       await page.waitForResponse(response => response.url().endsWith("/approvals") && response.ok());
       assert.equal(await card.count(), 0);
@@ -725,7 +728,7 @@ try {
   );
   await api(permissionsPath, "PUT", askRules);
   const directRun = direct(assistants[0], "List sources", "builtin:list-sources");
-  const directRequest = await until(async () => (await api(approvalsPath)).pending[0]);
+  const directRequest = await until(async () => (await api(approvalsPath)).pending[0], directRun);
   await api(approvalsPath, "POST", { id: directRequest.id, outcome: "approved" });
   assert.match((await directRun).content, /Only-first/);
   await api(permissionsPath, "PUT", { rules: [] });

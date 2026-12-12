@@ -223,6 +223,10 @@ async function main() {
     if (action === "rollback") {
       const i = installed();
       if (!i?.previous) throw Error("No previous version is available.");
+      // RC7 cannot enforce a newer profile's linked-folder exclusions.
+      // Never hand it the shared live profile through the legacy dispatcher.
+      if (i.version === "1.1.0-rc.7.1" && i.previous.version === "1.1.0-rc.7")
+        throw Error("RC7 rollback requires a separate verified pre-upgrade profile. The active profile was left unchanged.");
       executable(folder(i.previous));
       await verifyRuntime(i.previous.runtime, i.previous.runtime?.version);
       const next = { ...i.previous, previous: snapshot(i) };

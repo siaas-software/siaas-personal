@@ -351,3 +351,84 @@ test("structured reads also respect a folder disabled before an RC7 refresh", as
     assert.equal(datasets(f.db, f.assistant.id).length, 1);
   } finally { f.close(); }
 });
+
+test("parent exclusion blocks direct linked reads, even from a cached descriptor", () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "notes.txt"), "linked");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const [doc] = f.db.rows("documents");
+    const toggle = (enabled: boolean) => setKnowledgeUse(f.db, f.assistant.id,
+      [{kind:"folder", id:source!.id}], enabled);
+    toggle(false);
+    assert.throws(() => readLinkedDocument(f.db, doc));
+    assert.deepEqual(refreshSource(f.db, source!.id).queued, []);
+    toggle(true);
+    assert.equal(readLinkedDocument(f.db, doc).toString(), "linked");
+    const other = f.db.put("assistants", {tenant_id: LOCAL_USER_ID, project_id:f.project.id, name:"Other"});
+    f.db.put("knowledge_sources", {...source, assistant_id:other.id}, true);
+    assert.equal(f.db.get("documents", doc.id)!.enabled, false);
+    assert.throws(() => readLinkedDocument(f.db, doc));
+    assert.throws(() => refreshSource(f.db, source!.id), /outside/);
+    assert(f.db.get("documents", doc.id));
+    f.db.sql.prepare("DELETE FROM knowledge_sources WHERE id=?").run(source!.id);
+    assert.equal(f.db.get("documents", doc.id)!.enabled, false);
+    assert.throws(() => readLinkedDocument(f.db, doc));
+  } finally { f.close(); }
+});
+
+test("disabling a folder cancels outstanding index claims across re-enablement", async () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "notes.txt"), "linked");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const [doc] = f.db.rows("documents");
+    const args = {target_document:doc.id,target_profile:profile};
+    const claim = await f.db.rpc("claim_document_local",args);
+    assert(claim.data);
+    const complete = () => f.db.rpc("complete_document_local",{...args,token:claim.data,
+      chunks:[{content:"Indexed knowledge", embedding:Array(768).fill(1)}]});
+    const toggle = (enabled: boolean) => setKnowledgeUse(f.db, f.assistant.id,
+      [{kind:"folder",id:source!.id}],enabled);
+    toggle(false);
+    assert((await complete()).error);
+    toggle(true);
+    assert((await complete()).error);
+    assert.equal(f.db.rows("document_chunks").length,0);
+    assert.deepEqual(refreshSource(f.db,source!.id).queued,[doc.id]);
+    await ready(f.db,doc.id);
+    const { retrieveAssistantSources } = await import("../src/lib/local/assistant-research");
+    const retrieve = () => retrieveAssistantSources({db:f.db, assistantId:f.assistant.id,
+      question:"Indexed knowledge",embeddingProfile:null,signal:new AbortController().signal});
+    assert.equal((await retrieve()).length,1);
+    toggle(false);
+    assert.deepEqual(await retrieve(),[]);
+    toggle(true);
+    assert.equal((await retrieve()).length,1);
+  } finally { f.close(); }
+});
+
+test("a disabled linked spreadsheet cannot be imported or overwrite mapping state", async () => {
+  const f = fixture();
+  try {
+    const { importStructured, datasets, updateMapping } = await import("../src/lib/structured/store");
+    writeFileSync(join(f.folder, "orders.csv"), "Key,Name\n101,One\n102,Two\n");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const [doc] = f.db.rows("documents");
+    const toggle = (enabled: boolean) => setKnowledgeUse(f.db, f.assistant.id,
+      [{kind:"folder",id:source!.id}], enabled);
+    toggle(false);
+    await assert.rejects(importStructured(f.db, doc.id));
+    assert.equal(f.db.get("documents", doc.id)!.status,"queued");
+    toggle(true);
+    await importStructured(f.db, doc.id);
+    const [set] = datasets(f.db,f.assistant.id);
+    updateMapping(f.db,f.assistant.id,set.id,{...set.mapping,confirmed:true});
+    const before = datasets(f.db,f.assistant.id);
+    toggle(false);
+    await assert.rejects(importStructured(f.db,doc.id));
+    assert.deepEqual(datasets(f.db,f.assistant.id),[]);
+    toggle(true);
+    assert.deepEqual(datasets(f.db,f.assistant.id),before);
+  } finally { f.close(); }
+});

@@ -58,7 +58,7 @@ export async function checkMedia({
     ["photos-to-video", [a, b]],
   ]) {
     const run = ask(kind, inputs);
-    const pending = await until(async () => (await api(approvals)).pending[0]);
+    const pending = await until(async () => (await api(approvals)).pending[0], run);
     assert.deepEqual(JSON.parse(pending.parameters).inputs, inputs);
     await api(approvals, "POST", { id: pending.id, outcome: "approved" });
     const result = await run;
@@ -193,7 +193,7 @@ export async function checkMedia({
     assistant,
     "/media " + JSON.stringify({ kind: "inspect", inputs: [initialVideo] }),
   );
-  const consent = await until(async () => (await api(approvals)).pending[0]);
+  const consent = await until(async () => (await api(approvals)).pending[0], inspection);
   await api(approvals, "POST", { id: consent.id, outcome: "approved" });
   assert.deepEqual(JSON.parse((await inspection).content), {
     codec: "h264",
@@ -347,7 +347,7 @@ export async function checkMedia({
         }),
     );
     const request = await until(
-      async () => (await api(generationApprovals)).pending[0],
+      async () => (await api(generationApprovals)).pending[0], generation,
     );
     assert.equal(request.operation, "media_generate");
     await api(generationApprovals, "POST", {
@@ -385,7 +385,7 @@ export async function checkMedia({
     );
   }
   const waiting = ask("resize", [a]);
-  await until(async () => (await api(approvals)).pending[0]);
+  await until(async () => (await api(approvals)).pending[0], waiting);
   await api("/api/local/media", "PUT", { enabled: false, threads: 1 });
   const changed = (await api(approvals)).pending[0];
   if (changed)
