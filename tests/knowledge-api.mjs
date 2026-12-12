@@ -209,6 +209,38 @@ try {
     id: one.id,
     duplicate: true,
   });
+  const draft = (title) =>
+    api("/api/documents", "POST", {
+      assistant_id: a.id,
+      title,
+      kind: "txt",
+      byte_size: Buffer.byteLength(bytes),
+    });
+  const put = (id, body) =>
+    fetch(origin + `/api/local/files/${id}?discardEmptyDraft=true`, {
+      method: "PUT",
+      headers,
+      body,
+    });
+  const other = await draft("other.txt");
+  const different = "b".repeat(bytes.length);
+  assert.equal((await put(other.id, different)).status, 200);
+  await api(`/api/documents/${one.id}/process`, "POST");
+  const before = await api(`/api/documents?assistant=${a.id}`);
+  assert.equal(before.find((d) => d.id === one.id).status, "ready");
+  assert.equal((await put(one.id, different)).status, 409);
+  assert.equal((await put(one.id, "short")).status, 400);
+  const empty = await draft("incomplete.txt");
+  assert.equal((await put(empty.id, "short")).status, 400);
+  assert.deepEqual(await api(`/api/documents?assistant=${a.id}`), before);
+  assert.equal(await readFile(join(dataDir, one.storage_path), "utf8"), bytes);
+  assert.equal(
+    await readFile(join(dataDir, other.storage_path), "utf8"),
+    different,
+  );
+  console.log(
+    "PASS retry conflicts preserve populated rows and files, only an empty draft is discarded",
+  );
   await api(`/api/documents/${one.id}`, "DELETE");
   assert.equal(await readFile(join(dataDir, one.storage_path), "utf8"), bytes);
   await api(`/api/projects/${p.id}`, "DELETE");

@@ -1,11 +1,12 @@
 import { isDesktop } from "@/lib/runtime";
 import { localWorkspace, fail, HttpError, uuid } from "@/lib/http";
 import { MAX_FILE_BYTES } from "@/lib/catalog";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  let discardEmptyDraft: (() => void) | undefined;
   try {
     if (!isDesktop()) throw new HttpError(404, "Solo desktop.");
     await localWorkspace(req);
@@ -13,6 +14,32 @@ export async function PUT(
     const db = localDatabase(),
       { doc, revision } = db.documentSnapshot(uuid.parse((await params).id));
     if (!doc?.storage_path) throw new HttpError(404, "File non trovato.");
+    if (new URL(req.url).searchParams.get("discardEmptyDraft") === "true") {
+      // The previous client issued an unconditional DELETE after a failed PUT.
+      // Only remove this exact unfilled draft. Never unlink a managed file.
+      discardEmptyDraft = () => {
+        const removed = db.transaction(() => {
+          const latest = db.documentSnapshot(doc.id);
+          const row = latest.doc;
+          if (
+            !row ||
+            latest.revision !== revision ||
+            row.status !== "queued" ||
+            row.enabled === false ||
+            row.source_id ||
+            row.content_hash ||
+            row.lease_token ||
+            row.attempts ||
+            !row.storage_path ||
+            existsSync(db.filePath(row.storage_path))
+          )
+            return false;
+          db.sql.prepare("DELETE FROM documents WHERE id=?").run(doc.id);
+          return true;
+        });
+        if (removed) db.syncKnowledgeFiles(doc.assistant_id);
+      };
+    }
     const reader = req.body?.getReader();
     if (!reader) throw new HttpError(400, "File vuoto.");
     let size = 0;
@@ -29,11 +56,23 @@ export async function PUT(
     }
     if (size !== doc.byte_size || !size)
       throw new HttpError(400, "File incompleto.");
-    const { saveImportedFile } = await import("@/lib/local/knowledge");
-    return Response.json(
-      saveImportedFile(db, doc.id, Buffer.concat(parts), revision!),
-    );
+    const { saveImportedFile, KnowledgeError } =
+      await import("@/lib/local/knowledge");
+    try {
+      return Response.json(
+        saveImportedFile(db, doc.id, Buffer.concat(parts), revision!),
+      );
+    } catch (error) {
+      if (error instanceof KnowledgeError)
+        throw new HttpError(409, error.message);
+      throw error;
+    }
   } catch (error) {
+    try {
+      discardEmptyDraft?.();
+    } catch (cleanupError) {
+      return fail(cleanupError);
+    }
     return fail(error);
   }
 }

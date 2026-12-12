@@ -635,7 +635,7 @@ export function Workspace() {
                 ? "text/markdown"
                 : "text/plain";
         let importedId = d.id;
-        const error = await fetch(`/api/local/files/${d.id}`, {
+        const error = await fetch(`/api/local/files/${d.id}?discardEmptyDraft=true`, {
           method: "PUT",
           headers: { "Content-Type": contentType },
           body: file,
@@ -648,9 +648,6 @@ export function Workspace() {
           return result.error;
         });
         if (error) {
-          await api(`/api/documents/${d.id}?deleteCopy=true`, {
-            method: "DELETE",
-          });
           throw new Error(
             typeof error === "string" ? error : "Import failed. Please retry.",
           );
