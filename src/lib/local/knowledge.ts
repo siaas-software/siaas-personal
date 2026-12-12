@@ -144,6 +144,7 @@ function invalidate(db: LocalDatabase, doc: Row, error: string | null = null) {
     "documents",
     {
       ...doc,
+      binding_revision: randomUUID(),
       status: error ? "error" : "queued",
       error,
       chunk_count: 0,
@@ -322,6 +323,7 @@ export function connectFolder(
 export function readLinkedDocument(db: LocalDatabase, doc: Row) {
   const stored = db.get("documents", doc.id);
   if (!stored || stored.source_id !== doc.source_id ||
+      stored.binding_revision !== doc.binding_revision || stored.content_hash !== doc.content_hash ||
       stored.assistant_id !== doc.assistant_id || stored.relative_path !== doc.relative_path)
     throw new KnowledgeError("Percorso documento non valido.");
   const source = db.get("knowledge_sources", doc.source_id);

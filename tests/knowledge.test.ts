@@ -432,3 +432,90 @@ test("a disabled linked spreadsheet cannot be imported or overwrite mapping stat
     assert.deepEqual(datasets(f.db,f.assistant.id),before);
   } finally { f.close(); }
 });
+
+test("revoked imports cannot replace mappings after a folder is re-enabled", async () => {
+  const { importStructured, datasets, updateMapping, inspectDatasets, saveRelationship, relations } =
+    await import("../src/lib/structured/store");
+  const f = fixture();
+  try {
+    const { db, assistant, folder } = f;
+    for (const name of ["orders", "stock"])
+      writeFileSync(join(folder, name + ".csv"), "Key,Name\n101,One\n102,Two\n");
+    const { source } = connectFolder(db, assistant.id, folder, false);
+    const [doc, other] = db.rows("documents");
+    const toggle = (enabled: boolean) =>
+      setKnowledgeUse(db, assistant.id, [{ kind: "folder", id: source!.id }], enabled);
+    const pending = importStructured(db, doc.id);
+    toggle(false);
+    toggle(true);
+    await assert.rejects(pending);
+    assert.deepEqual(datasets(db, assistant.id), []);
+    assert.equal(db.get("documents", doc.id)?.status, "queued");
+    for (const d of [doc, other]) await importStructured(db, d.id);
+    for (const d of datasets(db, assistant.id))
+      updateMapping(db, assistant.id, d.id, { ...d.mapping, confirmed: true });
+    const [left, right] = inspectDatasets(db, assistant.id);
+    saveRelationship(db, assistant.id, {
+      leftDataset: left.id, leftColumn: left.columns[0].id,
+      rightDataset: right.id, rightColumn: right.columns[0].id,
+      cardinality: "one-to-one",
+    });
+    const before = [datasets(db, assistant.id), relations(db, assistant.id)];
+    toggle(false);
+    assert.deepEqual(datasets(db, assistant.id), []);
+    assert.throws(() => updateMapping(db, assistant.id, left.id, {}), /not found/);
+    toggle(true);
+    refreshSource(db, source!.id);
+    assert.deepEqual([datasets(db, assistant.id), relations(db, assistant.id)], before);
+  } finally { f.close(); }
+});
+
+test("replacing the linked folder invalidates even a byte-identical import", async () => {
+  const { importStructured, datasets } = await import("../src/lib/structured/store");
+  const f = fixture();
+  try {
+    const second = join(f.root, "second");
+    mkdirSync(second);
+    for (const folder of [f.folder, second])
+      writeFileSync(join(folder, "sheet.csv"), "Key,Name\n101,One\n102,Two\n");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const [doc] = f.db.rows("documents");
+    const pending = importStructured(f.db, doc.id);
+    connectFolder(f.db, f.assistant.id, second, false, source!.id);
+    await assert.rejects(pending);
+    assert.throws(() => readLinkedDocument(f.db, doc));
+    assert.deepEqual(datasets(f.db, f.assistant.id), []);
+    assert((await importStructured(f.db, doc.id)).ok);
+  } finally { f.close(); }
+});
+
+test("a lease expires without reclaim and cannot survive an ownership round trip", async () => {
+  for (const change of ["expiry", "owner", "project"]) {
+    const f = fixture();
+    try {
+      const { db, assistant, folder } = f;
+      writeFileSync(join(folder, "a.txt"), "Indexed knowledge");
+      const source = connectFolder(db, assistant.id, folder, false).source!;
+      const [doc] = db.rows("documents");
+      const args = { target_document: doc.id, target_profile: profile };
+      const token = (await db.rpc("claim_document_local", args)).data;
+      assert(token);
+      const project = db.put("projects", { tenant_id: LOCAL_USER_ID, name: "Other" });
+      if (change === "owner") {
+        const other = db.put("assistants", { tenant_id: LOCAL_USER_ID, project_id: project.id, name: "Other" });
+        db.put("knowledge_sources", { ...source, assistant_id: other.id }, true);
+        db.put("knowledge_sources", source, true);
+      } else if (change === "project") {
+        db.put("assistants", { ...assistant, project_id: project.id }, true);
+        db.put("assistants", assistant, true);
+      } else {
+        db.put("documents", { ...db.get("documents", doc.id), lease_until: new Date(0).toISOString() }, true);
+      }
+      const result = await db.rpc("complete_document_local", {
+        ...args, token, chunks: [{ content: "Stale", embedding: Array(768).fill(1) }],
+      });
+      assert(result.error);
+      assert.deepEqual(db.rows("document_chunks"), []);
+    } finally { f.close(); }
+  }
+});
