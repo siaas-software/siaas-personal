@@ -1,5 +1,7 @@
 # Installazione, runtime gestito e aggiornamenti
 
+**RC7.1 in fase di revisione.** L’installazione è sospesa. La proposta prevede solo una nuova installazione in una cartella separata con un profilo verificato come vuoto. Conserva RC7 e i suoi dati. Non selezionare, collegare, copiare o importare un profilo esistente. Non riutilizzare una cartella di installazione e non aprire i dati di RC7.1 con RC7. L’aggiornamento e il ripristino gestiti non sono supportati. Le istruzioni per la versione stabile non si applicano a RC7.1.
+
 SIAAS Personal funziona localmente con Electron e Ollama. L’installer distribuito non richiede account, API AI a pagamento, Node.js globale, npm o Git e non modifica NVM. Gli sviluppatori possono continuare a usare il proprio Node.js con `npm ci` e `npm run desktop:dev`.
 
 ## Requisiti e disponibilità

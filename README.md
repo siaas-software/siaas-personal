@@ -1,5 +1,7 @@
 # SIAAS Personal
 
+**RC7.1 prerelease under review.** Installation is on hold. The proposal would allow only a new installation in a separate location with a verified empty profile. Keep RC7 and its data intact. Do not select, link, copy or import an existing profile, reuse an installation folder or open RC7.1 data with RC7. Managed upgrade and rollback are unsupported.
+
 <img src="src/app/icon.svg" alt="SIAAS hand and green stars" width="88">
 
 **Your projects, your knowledge, your local AI assistants.**
