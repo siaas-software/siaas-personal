@@ -43,7 +43,7 @@ const newer = (a, b) => compareVersions(a, b) > 0;
 async function install() {
   emit(
     "checking",
-    "Checking the selected release. Ensure at least 10 GB free disk space.",
+    proof ? "Checking RC7.1. Ensure at least 10 GB free disk space." : "Checking the public stable release. Ensure at least 10 GB free disk space.",
   );
   const args = process.argv;
   const manifestFile = args.includes("--manifest")
