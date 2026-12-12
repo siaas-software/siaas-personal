@@ -10,10 +10,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 // Run from the checkout containing the managed production build. RSS uses Linux procfs.
 const [mode, output] = process.argv.slice(2);
 assert(
-  ["measure", "capture"].includes(mode),
-  "Use measure or capture OUTPUT_DIRECTORY",
+  ["measure", "capture", "review", "before"].includes(mode),
+  "Use measure, capture, review or before OUTPUT_DIRECTORY",
 );
-if (mode === "capture") assert(output, "Capture requires an output directory");
+if (mode !== "measure") assert(output, "Capture requires an output directory");
 import { chromium } from "playwright";
 const take = async () => {
   const tmp = await mkdtemp(join(tmpdir(), "siaas-fluent-"));
@@ -72,12 +72,36 @@ const take = async () => {
     const outside = [];
     page.on("pageerror", (e) => failures.push(e.message));
     page.on("console", (m) => {
+      if (
+        mode === "review" &&
+        m.location().url === origin + "/api/local/knowledge/web" &&
+        m
+          .text()
+          .startsWith(
+            "Failed to load resource: the server responded with a status of 400",
+          )
+      )
+        return;
       if (m.type() === "error") failures.push(m.text());
     });
     page.on("request", (r) => {
       if (new URL(r.url()).origin !== origin)
         outside.push(new URL(r.url()).origin);
     });
+    if (mode === "review" || mode === "before") {
+      const { reviewSurfaces } = await import("./fluent-surfaces.mjs");
+      await mkdir(output, { recursive: true });
+      await reviewSurfaces({
+        page,
+        origin,
+        headers,
+        output,
+        baseline: mode === "before",
+      });
+      assert.deepEqual(outside, []);
+      assert.deepEqual(failures, []);
+      return { mode, errors: failures, external: outside };
+    }
     const t = performance.now();
     await page.goto(origin);
     await page

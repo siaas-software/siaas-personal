@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { SettingsRow, SettingsSection } from "./settings-controls";
+import { Button } from "@fluentui/react-components";
 import type { LicenseDocument } from "@/lib/licenses";
 import { useInterfaceLanguage } from "./interface-language";
 
@@ -37,73 +39,78 @@ export function AboutSettings({ version }: { version?: string }) {
     }
   }
 
-  const technologies = [
-    {
-      id: "siaas",
-      name: "SIAAS Personal",
-      license: "MIT",
-      repository: "https://github.com/siaas-software/siaas-personal",
-      description: italian
-        ? "Software locale con intelligenza artificiale opzionale."
-        : "Local-first software with optional AI.",
-    },
-  ];
-
   return (
     <section
       className="panel settings-panel about-settings"
       aria-labelledby="about-title"
     >
       <h2 id="about-title">{italian ? "Informazioni" : "About"}</h2>
-      <p>
-        SIAAS Personal · {italian ? "Versione" : "Version"} {version || "…"}
-      </p>
-      <h3>{italian ? "Open source e licenze" : "Open Source & Licenses"}</h3>
-      <p>
+      <SettingsRow
+        label="SIAAS Personal"
+        hint={
+          italian
+            ? "Software locale con intelligenza artificiale opzionale."
+            : "Local-first software with optional AI."
+        }
+      >
+        <span>
+          {italian ? "Versione" : "Version"} {version || "…"}
+        </span>
+      </SettingsRow>
+      <SettingsSection
+        title={italian ? "Open source e licenze" : "Open Source & Licenses"}
+      >
+        <SettingsRow
+          label={italian ? "Licenza MIT" : "MIT license"}
+          hint="SIAAS Personal"
+        >
+          <Button onClick={() => void openDocument("siaas")}>
+            {italian ? "Visualizza licenza" : "View License"}
+            <span className="sr-only"> — SIAAS Personal</span>
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label={
+            italian ? "Componenti di terze parti" : "Third-party components"
+          }
+          hint={
+            italian
+              ? "Licenze e avvisi disponibili offline."
+              : "Licenses and notices are available offline."
+          }
+        >
+          <Button onClick={() => void openDocument("notices")}>
+            {italian
+              ? "Visualizza avvisi di terze parti"
+              : "View Third-Party Notices"}
+          </Button>
+        </SettingsRow>
+        <SettingsRow
+          label={italian ? "Codice sorgente" : "Source code"}
+          hint={
+            italian
+              ? "Si apre nel browser e richiede Internet."
+              : "Opens in your browser and requires Internet."
+          }
+        >
+          <a
+            className="button compact"
+            href="https://github.com/siaas-software/siaas-personal"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={
+              italian ? "GitHub (browser esterno)" : "GitHub (external browser)"
+            }
+          >
+            GitHub ↗
+          </a>
+        </SettingsRow>
+      </SettingsSection>
+      <p className="settings-hint">
         {italian
-          ? "Licenze e avvisi sono inclusi nell’applicazione e consultabili anche senza Internet. I collegamenti GitHub si aprono nel browser e richiedono Internet."
-          : "Licenses and notices are included with the application and available offline. GitHub links open in your browser and require Internet."}
+          ? "SIAAS Personal è un progetto indipendente, non ufficialmente affiliato né approvato dai progetti di terze parti."
+          : "SIAAS Personal is an independent project and is not officially affiliated with or endorsed by third-party projects."}
       </p>
-      <div className="license-technologies">
-        {technologies.map((technology) => (
-          <article key={technology.id} className="license-technology">
-            <h4>{technology.name}</h4>
-            <p>
-              {italian ? "Licenza" : "License"}:{" "}
-              <strong>{technology.license}</strong>
-            </p>
-            <p>{technology.description}</p>
-            <div className="button-row">
-              <button
-                className="button compact"
-                onClick={() => void openDocument(technology.id)}
-              >
-                {italian ? "Visualizza licenza" : "View License"}
-                <span className="sr-only"> — {technology.name}</span>
-              </button>
-              <a
-                className="button compact"
-                href={technology.repository}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${technology.name} GitHub (${italian ? "browser esterno" : "external browser"})`}
-              >
-                GitHub ↗
-              </a>
-            </div>
-          </article>
-        ))}
-      </div>
-      <p>
-        {italian
-          ? "SIAAS Personal è un progetto indipendente, non ufficialmente affiliato né approvato da questi progetti di terze parti."
-          : "SIAAS Personal is an independent project and is not officially affiliated with or endorsed by these third-party projects."}
-      </p>
-      <button className="button" onClick={() => void openDocument("notices")}>
-        {italian
-          ? "Visualizza avvisi di terze parti"
-          : "View Third-Party Notices"}
-      </button>
       <dialog
         ref={dialog}
         className="license-dialog"

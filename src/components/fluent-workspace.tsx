@@ -21,6 +21,13 @@ const theme: Theme = {
   colorBrandBackgroundHover: "var(--dark)",
   colorBrandBackgroundPressed: "var(--dark)",
   colorBrandForeground1: "var(--primary)",
+  colorCompoundBrandBackground: "var(--primary)",
+  colorCompoundBrandBackgroundHover: "var(--dark)",
+  colorCompoundBrandBackgroundPressed: "var(--dark)",
+  colorCompoundBrandStroke: "var(--primary)",
+  colorCompoundBrandStrokeHover: "var(--dark)",
+  colorCompoundBrandStrokePressed: "var(--dark)",
+  colorBrandStroke1: "var(--primary)",
   colorStrokeFocus2: "var(--focus)",
 };
 

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, Button, Field, Radio, RadioGroup } from "@fluentui/react-components";
+import { AdvancedDisclosure, PermissionSelector, SaveStatus } from "./settings-controls";
+import { Button } from "@fluentui/react-components";
 import type { Assistant } from "@/lib/catalog";
 import type {
   ToolPermissionRule,
@@ -157,6 +158,8 @@ export function ApprovalRequests({ projectId, assistants, italian, assistantId, 
 export function ProjectSecurity({ projectId, assistants, italian }: Props) {
   const url = "/api/projects/" + projectId;
   const [rules, setRules] = useState<ToolPermissionRule[]>([]);
+  const [original, setOriginal] = useState<ToolPermissionRule[]>([]);
+  const [saving,setSaving] = useState(false);
   const [defaults, setDefaults] = useState<ToolPermissionRule[]>([]);
   const [suggested,setSuggested] = useState<ToolPermissionRule[]>([]);
   const [revision, setRevision] = useState(0);
@@ -176,6 +179,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
     }>(url + "/permissions", { signal: c.signal })
       .then((data) => {
         setRevision(data.revision);setSuggested(data.suggested);
+        setOriginal(data.overrides.rules);
         setRules(data.overrides.rules);
         setDefaults(data.defaults.rules);
         setLoaded(true);
@@ -203,28 +207,35 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
       });
     return () => c.abort();
   }, [url, filter, page, fail]);
+  function edit(next: ToolPermissionRule[]) {
+    setRules(next);
+    setMessage("");
+  }
   async function save() {
+    if (!loaded || saving) return;
+    setSaving(true);
+    setMessage("");
     try {
       const saved = await request<{ revision: number }>(url + "/permissions", {
         headers: { "If-Match": `"${revision}"` },
         method: "PUT",
         body: JSON.stringify({ rules }),
       });
+      setOriginal(rules);
       setRevision(saved.revision);
       setMessage(italian ? "Regole salvate." : "Rules saved.");
     } catch (error) {
       setMessage(error instanceof Error && error.message === "412" ? (italian ? "Le regole sono cambiate. Riapri le impostazioni." : "Rules changed. Reopen settings to review them.") : fail);
-    }
+    } finally { setSaving(false); }
   }
   const decisions = italian
     ? { ask: "Chiedi", allow: "Consenti", deny: "Nega" }
     : { ask: "Ask", allow: "Allow", deny: "Deny" };
   return (
-    <section className="ds-project-policy">
+    <section className="ds-project-policy" aria-busy={saving}>
       <h3>{italian ? "Permessi degli strumenti" : "Tool permissions"}</h3>
-      <Accordion collapsible><AccordionItem value="defaults">
-        <AccordionHeader>{italian ? "Regole predefinite" : "Default rules"}</AccordionHeader>
-        <AccordionPanel>
+      <p className="settings-hint">{!loaded && !message ? (italian?"Caricamento regole…":"Loading rules…") : italian ? "Le regole si applicano dopo il salvataggio, entro le autorizzazioni dell’assistente." : "Save rules to apply them within each assistant’s existing access."}</p>
+      <AdvancedDisclosure title={italian ? "Regole predefinite" : "Default rules"}>
         <ul>
           {defaults.map((r) => (
             <li key={r.capability}>
@@ -232,11 +243,13 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
             </li>
           ))}
         </ul>
-      </AccordionPanel>
-      </AccordionItem></Accordion>
+      </AdvancedDisclosure>
+      <datalist id="project-capabilities">
+        {defaults.map(rule=><option key={rule.capability} value={rule.capability}/>)}
+      </datalist>
       {suggested.length>0 && <details><summary>{italian?"Regole proposte dal template":"Template permission requests"}</summary>
-        {suggested.map(r=><p key={r.capability}>{r.capability} · {decisions[r.decision]} <button type="button" onClick={()=>
-          setRules(current=>[...current.filter(v=>v.capability!==r.capability),r])}>{italian?"Aggiungi alla bozza":"Add to draft"}</button></p>)}
+        {suggested.map(r=><p key={r.capability}>{r.capability} · {decisions[r.decision]} <button type="button" disabled={saving} onClick={()=>
+          edit([...rules.filter(v=>v.capability!==r.capability),r])}>{italian?"Aggiungi alla bozza":"Add to draft"}</button></p>)}
       </details>}
       <form
         onSubmit={(e) => {
@@ -245,52 +258,41 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
         }}
       >
         {rules.map((r, i) => (
-          <div key={i}>
-            <input
+          <div key={i} className="permission-row">
+            <label>{italian ? "Capacità" : "Capability"}
+            <input list="project-capabilities" disabled={saving}
               required
               aria-label={italian ? "Capacità" : "Capability"}
               value={r.capability}
               onChange={(e) =>
-                setRules(
+                edit(
                   rules.map((v, j) =>
                     j === i ? { ...v, capability: e.target.value } : v,
                   ),
                 )
               }
             />
-            <Field label={italian ? "Decisione" : "Decision"}>
-              <RadioGroup layout="horizontal" value={r.decision}
-                name={`decision-${projectId}-${i}`}
-                onChange={(_, { value }) => setRules(rules.map((v, j) =>
-                  i === j ? { ...v, decision: value as ToolDecision } : v))}>
-                {Object.entries(decisions).map(([key, label]) => (
-                  <Radio key={key} value={key} label={label} />
-                ))}
-              </RadioGroup>
-            </Field>
-            <button
-              type="button"
-              onClick={() => setRules(rules.filter((_, j) => j !== i))}
-            >
-              {italian ? "Rimuovi" : "Remove"}
-            </button>
+            </label>
+            <PermissionSelector disabled={saving} italian={italian} name={`decision-${projectId}-${i}`} value={r.decision}
+              onChange={decision=>edit(rules.map((v,j)=>i===j?{...v,decision}:v))}/>
+            <Button type="button" disabled={saving} onClick={()=>edit(rules.filter((_,j)=>j!==i))}>
+              {italian?"Rimuovi":"Remove"}
+            </Button>
           </div>
         ))}
-        <button
-          type="button"
-          disabled={!loaded}
-          onClick={() =>
-            setRules([...rules, { capability: "", decision: "ask" }])
-          }
-        >
-          {italian ? "Aggiungi regola" : "Add rule"}
-        </button>
-        <Button type="submit" appearance="primary" disabled={!loaded}>
-          {italian ? "Salva regole" : "Save rules"}
-        </Button>
+        <div className="settings-actions">
+          <SaveStatus busy={saving} dirty={JSON.stringify(original)!==JSON.stringify(rules)} italian={italian}/>
+          <Button type="button" disabled={!loaded || saving || rules.length>=100}
+            onClick={()=>edit([...rules,{capability:"",decision:"ask"}])}>
+            {italian?"Aggiungi regola":"Add rule"}
+          </Button>
+          <Button type="submit" appearance="primary" disabled={!loaded} aria-disabled={saving || !loaded}>
+            {italian?"Salva regole":"Save rules"}
+          </Button>
+        </div>
       </form>
       <p role="status">{message}</p>
-      <h3>{italian ? "Registro esecuzioni" : "Execution trace"}</h3>
+      <h3 className="trace-title">{italian ? "Registro esecuzioni" : "Execution trace"}</h3>
       <select
         aria-label={italian ? "Filtra per assistente" : "Filter by assistant"}
         value={filter}

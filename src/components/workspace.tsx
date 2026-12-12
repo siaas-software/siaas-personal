@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { AppShell, PageHeader, Sidebar } from "./workspace-layout";
 
 import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
@@ -508,7 +509,7 @@ export function Workspace() {
       setActiveProject(project);
       await load();
       setModal(null);
-      setNotice("Project saved.");
+      setNotice(italian?"Progetto salvato.":"Project saved.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -522,6 +523,7 @@ export function Workspace() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     const f = new FormData(e.currentTarget);
     try {
       const a = await api<Assistant>(
@@ -548,7 +550,7 @@ export function Workspace() {
       if (!edit) choose(a);
       setNotice(
         edit
-          ? "Settings saved."
+          ? (italian ? "Impostazioni salvate." : "Settings saved.")
           : desktop
             ? "Assistant created. Open Models to choose the recommended model."
             : "Assistant created. Add your first source.",
@@ -701,6 +703,7 @@ export function Workspace() {
   }
   function navigate(next: typeof mode) {
     setMode(next);
+    setNotice("");
     setSelected(null);
     setMobileNav(false);
     window.history.replaceState(
@@ -738,14 +741,8 @@ export function Workspace() {
     `${a.name} ${a.description}`.toLowerCase().includes(search.toLowerCase()),
   );
   return (
-    <div className="app-shell">
-      <a className="ds-skip" href="#workspace-main">{italian ? "Vai al contenuto" : "Skip to content"}</a>
-      <aside id="workspace-navigation" className={`sidebar ${mobileNav ? "open" : ""}`} onKeyDown={event => {
-        if (mobileNav && event.key === "Escape") {
-          setMobileNav(false);
-          document.querySelector<HTMLButtonElement>(".mobile-menu")?.focus();
-        }
-      }}>
+    <AppShell italian={italian}>
+      <Sidebar open={mobileNav} close={()=>setMobileNav(false)}>
         <button className="sidebar-logo" onClick={home}>
           <AppLogo />
         </button>
@@ -800,7 +797,7 @@ export function Workspace() {
             onClick={() => navigate("actions")}
           >
             <Zap size={19} />
-            Actions
+            {italian ? "Azioni" : "Actions"}
           </button>
           <button
             className={mode === "templates" ? "active" : ""}
@@ -808,7 +805,7 @@ export function Workspace() {
             onClick={() => navigate("templates")}
           >
             <FileText size={19} />
-            Templates
+            {italian ? "Modelli di progetto" : "Templates"}
           </button>
         </nav>
         <div className="sidebar-bottom">
@@ -826,7 +823,7 @@ export function Workspace() {
           </button>
           <AppVersion version={data.version} />
         </div>
-      </aside>
+      </Sidebar>
       <div className="main-shell">
         <header className="topbar">
           <button
@@ -857,20 +854,20 @@ export function Workspace() {
                     : mode === "templates"
                       ? "Templates"
                       : mode === "workspace"
-                        ? "Settings"
+                        ? (italian ? "Impostazioni" : "Settings")
                         : (selected?.name ??
                           (activeProject ? "Assistants" : "All projects"))}
             </strong>
           </span>
           <span className="private-badge">
             <ShieldCheck size={14} />{" "}
-            {desktop ? "Data on your PC" : "Private access"}
+            {desktop ? (italian ? "Dati sul tuo PC" : "Data on your PC") : "Private access"}
           </span>
         </header>
         <main id="workspace-main" tabIndex={-1}
-          className={`main-content ${activeProject && mode === "assistants" ? "project-detail" : ""}`}
+          className={`main-content ${activeProject && mode === "assistants" ? (selected ? "assistant-page" : "project-detail") : mode === "workspace" ? "global-page" : ""}`}
           style={
-            activeProject && mode === "assistants"
+            activeProject && mode === "assistants" && !selected
               ? ({
                   backgroundColor: resolveProjectPalette(activeProject.color)
                     .background,
@@ -909,7 +906,7 @@ export function Workspace() {
           {data.workspace &&
             activeProject &&
             mode === "assistants" &&
-            !data.runtime.connected && (
+            !selected && !data.runtime.connected && (
               <div className="notice">
                 <Cpu size={18} />
                 <span>{data.runtime.message}</span>
@@ -1282,15 +1279,7 @@ export function Workspace() {
               )}
               {mode === "workspace" && (
                 <>
-                  <div className="page-heading">
-                    <div>
-                      <span className="eyebrow">SIAAS Personal</span>
-                      <h1>
-                        Settings<span className="title-dot">.</span>
-                      </h1>
-                      <p>{italian ? "Informazioni, strumenti locali, archivio e aggiornamenti." : "About, local tools, storage and updates."}</p>
-                    </div>
-                  </div>
+                  <PageHeader title={italian?"Impostazioni":"Settings"}/>
                   {desktop ? (
                     <SettingsSections italian={italian} sections={[
                       {id:"about",label:italian?"Informazioni":"About",content:<AboutSettings version={data?.version}/>},
@@ -1308,38 +1297,33 @@ export function Workspace() {
               )}
               {selected && mode === "assistants" && (
                 <>
-                  <button className="back-link" onClick={projectHome}>
-                    <ChevronLeft size={16} />
-                    All assistants
-                  </button>
-                  <button
-                    className="button compact resource-delete"
-                    disabled={busy}
-                    onClick={() => void removeAssistant(selected)}
-                  >
-                    <Trash2 size={16} />
-                    Delete assistant
-                  </button>
-                  <div className="page-heading assistant-heading">
-                    <div className="assistant-title">
-                      <div className="assistant-icon">
-                        <AssistantMascot size={44} />
-                      </div>
-                      <div>
-                        <h1>{selected.name}</h1>
-                        <p>
-                          {selected.description || "Your knowledge assistant"}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+                  <PageHeader title={selected.name} icon={<AssistantMascot size={36}/>}>
+                    <button className="back-link" onClick={projectHome}>
+                      <ChevronLeft size={16} />{italian?"Tutti gli assistenti":"All assistants"}
+                    </button>
+                    <button className="icon-button danger" disabled={busy}
+                      title={italian?"Elimina assistente":"Delete assistant"} onClick={()=>void removeAssistant(selected)}>
+                      <Trash2 size={16}/>
+                    </button>
+                  </PageHeader>
                   <div
                     className="tabs"
                     role="tablist"
-                    aria-label="Assistant sections"
+                    aria-label={italian?"Sezioni assistente":"Assistant sections"}
+                    onKeyDown={event=>{
+                      if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+                      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+                      const current = buttons.indexOf(event.target as HTMLButtonElement);
+                      const next = event.key==="Home" ? 0 : event.key==="End" ? buttons.length-1 :
+                        (current+(event.key==="ArrowLeft"?-1:1)+buttons.length)%buttons.length;
+                      event.preventDefault();
+                      buttons[next].focus();
+                      buttons[next].click();
+                    }}
                   >
                     <button
                       role="tab"
+                      tabIndex={tab === "chat" ? 0 : -1}
                       aria-selected={tab === "chat"}
                       onClick={() => setTab("chat")}
                     >
@@ -1348,6 +1332,7 @@ export function Workspace() {
                     </button>
                     <button
                       role="tab"
+                      tabIndex={tab === "settings" ? 0 : -1}
                       aria-selected={tab === "settings"}
                       onClick={() => setTab("settings")}
                     >
@@ -1356,6 +1341,7 @@ export function Workspace() {
                     </button>
                     <button
                       role="tab"
+                      tabIndex={tab === "models" ? 0 : -1}
                       aria-selected={tab === "models"}
                       onClick={() => setTab("models")}
                     >
@@ -1365,7 +1351,8 @@ export function Workspace() {
                     {!desktop && (
                       <button
                         role="tab"
-                        aria-selected={tab === "quote"}
+                        tabIndex={tab === "quote" ? 0 : -1}
+                      aria-selected={tab === "quote"}
                         onClick={() => setTab("quote")}
                       >
                         <Layers3 size={17} />
@@ -1387,6 +1374,7 @@ export function Workspace() {
                         key={selected.id}
                         showModel={false}
                         initial={selected}
+                        onEdit={()=>{setNotice("");setError("");}}
                         preview={preview}
                         busy={busy}
                         onSubmit={(e) => void saveAssistant(e, true)}
@@ -1466,7 +1454,7 @@ export function Workspace() {
 
                       <section
                         className="knowledge-panel"
-                        aria-label="Knowledge"
+                        aria-label={italian ? "Conoscenza" : "Knowledge"}
                       >
                         {desktop && (
                           <WebKnowledge
@@ -1481,19 +1469,6 @@ export function Workspace() {
                             }}
                           />
                         )}
-                        {desktop && (
-                          <div className="notice">
-                            <span>Add sources to use in responses.</span>
-                            {!data.runtime.embeddingReady && (
-                              <button
-                                className="button"
-                                onClick={() => setTab("models")}
-                              >
-                                Set up the document model
-                              </button>
-                            )}
-                          </div>
-                        )}
                         <div className="section-toolbar">
                           <div>
                             <h2>
@@ -1503,7 +1478,7 @@ export function Workspace() {
                               </span>
                             </h2>
                             <p className="muted small">
-                              Only indexed sources are used in responses.
+                              {italian?"Le risposte usano solo le fonti indicizzate.":"Only indexed sources are used in responses."}
                             </p>
                           </div>
                           <div className="button-row">
@@ -1513,7 +1488,7 @@ export function Workspace() {
                               onClick={() => setModal("text")}
                             >
                               <FileText size={16} />
-                              Add text
+                              {italian?"Aggiungi testo":"Add text"}
                             </button>
                             <button
                               className="button primary"
@@ -1525,15 +1500,6 @@ export function Workspace() {
                             </button>
                           </div>
                         </div>
-                        {desktop && (
-                          <LocalKnowledge
-                            onInspect={inspectFolder}
-                            key={selected.id}
-                            assistantId={selected.id}
-                            revision={knowledgeRevision}
-                            onChanged={loadDocs}
-                          />
-                        )}
                         <input
                           hidden
                           ref={fileRef}
@@ -1569,7 +1535,7 @@ export function Workspace() {
                                       {d.title}
                                     </button>
                                     <span>
-                                      {dates.format(new Date(d.created_at))} ·{" "}
+                                      {new Date(d.created_at).toLocaleDateString(italian?"it-IT":"en-US")} ·{" "}
                                       {d.chunk_count > 0
                                         ? `${d.chunk_count} chunks`
                                         : `${Math.max(1, Math.round(d.byte_size / 1024))} KB`}
@@ -1580,7 +1546,7 @@ export function Workspace() {
                                           ? `Linked folder · ${d.relative_path}`
                                           : d.storage_path
                                             ? `Local copy · ${d.storage_path}`
-                                            : "Local text"}
+                                            : (italian?"Testo locale":"Local text")}
                                       </small>
                                     )}
                                     {d.error && (
@@ -1594,10 +1560,10 @@ export function Workspace() {
                                     )
                                       ? "Reindex needed"
                                       : {
-                                          queued: "Queued",
-                                          processing: "Indexing",
-                                          ready: "Ready",
-                                          error: "Retry needed",
+                                          queued: (italian?"In coda":"Queued"),
+                                          processing: (italian?"Indicizzazione":"Indexing"),
+                                          ready: (italian?"Pronto":"Ready"),
+                                          error: (italian?"Da riprovare":"Retry needed"),
                                         }[d.status]}
                                   </span>
                                   {(needsReindex(
@@ -1636,12 +1602,12 @@ export function Workspace() {
                                         data.runtime.embeddingProfile,
                                       )
                                         ? "Reindex"
-                                        : "Set up assistant"}
+                                        : (italian?"Configura assistente":"Set up assistant")}
                                     </button>
                                   )}
                                   <button
                                     className="icon-button danger"
-                                    aria-label={`Delete ${d.title}`}
+                                    aria-label={`${italian?"Elimina":"Delete"} ${d.title}`}
                                     disabled={busy}
                                     onClick={() => void removeDoc(d)}
                                   >
@@ -1653,12 +1619,25 @@ export function Workspace() {
                               <div className="inline-empty">
                                 <FolderOpen size={25} />
                                 <span>
-                                  No sources yet. Import a document or paste
-                                  text.
+                                  {italian?"Importa un documento o aggiungi testo.":"Import a document or add text."}
                                 </span>
                               </div>
                             )}
                           </div>
+                        )}
+                        {desktop && (
+                          <LocalKnowledge
+                            onInspect={inspectFolder}
+                            key={selected.id}
+                            assistantId={selected.id}
+                            revision={knowledgeRevision}
+                            onChanged={loadDocs}
+                          />
+                        )}
+                        {desktop && !data.runtime.embeddingReady && (
+                          <button className="button compact" onClick={()=>setTab("models")}>
+                            {italian?"Configura il modello per i documenti":"Set up the document model"}
+                          </button>
                         )}
                       </section>
                       )}>
@@ -1682,6 +1661,12 @@ export function Workspace() {
                                 </p>
                               </div>
                               <div className="button-row">
+                                {!data.runtime.connected && !preview && (
+                                  <button className="button compact" title={data.runtime.message} disabled={busy}
+                                    onClick={()=>void load().then(()=>loadDocs())}>
+                                    {italian?"Verifica Ollama":"Check Ollama"}
+                                  </button>
+                                )}
                                 {(!selected.model_id ||
                                   !data.models.some(
                                     (m) =>
@@ -1691,7 +1676,7 @@ export function Workspace() {
                                     className="button"
                                     onClick={() => setTab("models")}
                                   >
-                                    Configure model
+                                    {italian?"Configura modello":"Configure model"}
                                   </button>
                                 )}
                               </div>
@@ -1977,7 +1962,7 @@ export function Workspace() {
           <div className="source-content">{source.content}</div>
         </Modal>
       )}
-    </div>
+    </AppShell>
   );
 }
 function AppLogo() {
@@ -2227,12 +2212,12 @@ function Chat({
   return (
     <div className="chat-layout">
       <details className="history-panel">
-        <summary>Conversations</summary>
+        <summary>{italian?"Conversazioni":"Conversations"}</summary>
         <div className="section-toolbar">
-          <h3>Conversations</h3>
+          <h3>{italian?"Conversazioni":"Conversations"}</h3>
           <button
             className="icon-button"
-            aria-label="New conversation"
+            aria-label={italian?"Nuova conversazione":"New conversation"}
             disabled={streaming}
             onClick={() => {
               setConversation(null);
@@ -2259,34 +2244,22 @@ function Chat({
           </button>
         ))}
         {!conversations.length && (
-          <p className="muted small">Your conversations are saved here.</p>
+          <p className="muted small">{italian?"Le conversazioni sono salvate qui.":"Your conversations are saved here."}</p>
         )}
       </details>
       <section className="chat-panel">
-        <div className="chat-top">
-          <div className="assistant-icon small-icon">
-            <AssistantMascot size={30} />
-          </div>
-          <div>
-            <strong>{assistant.name}</strong>
-            <span>Answers grounded in your knowledge</span>
-          </div>
-          <span className="model-tag">
-            {MODELS.find((m) => m.id === assistant.model_id)?.name ??
-              assistant.model_id}
-          </span>
-        </div>
+        {assistant.model_id && <span className="model-tag">
+          {MODELS.find(m=>m.id===assistant.model_id)?.name ?? assistant.model_id}
+        </span>}
         {desktop && <AgentStatus model={assistant.model_id} />}
-        <p
-          role="note"
-          className="muted"
-          style={{ margin: "8px 0 12px", fontSize: "0.85rem" }}
-        >
-          You are interacting with an AI assistant, not a human. AI-generated
-          responses may contain errors. Verify important information.
-        </p>
+        {assistant.model_id && <p role="note" className="muted chat-note">
+          {italian?"Stai interagendo con un assistente IA, non con una persona. Verifica le informazioni importanti.":"You are interacting with an AI assistant, not a human. Verify important information."}
+        </p>}
         <div
           className="chat-messages"
+          tabIndex={0}
+          role="log"
+          aria-label={italian?"Messaggi":"Messages"}
           aria-live="polite"
           aria-busy={streaming || loading}
         >
@@ -2296,7 +2269,7 @@ function Chat({
             messages.map((m) => (
               <article key={m.id} className={`message ${m.role}`}>
                 <span className="message-label">
-                  {m.role === "user" ? "You" : assistant.name}
+                  {m.role === "user" ? (italian?"Tu":"You") : assistant.name}
                   {m.status === "error" ? " · Interrupted" : ""}
                   {m.action_name ? ` · Action: ${m.action_name}` : ""}
                 </span>
@@ -2409,12 +2382,12 @@ function Chat({
               <div className="empty-icon">
                 <Sparkles size={30} />
               </div>
-              <h2>Ask your knowledge.</h2>
+              <h2>{italian?"Come posso aiutarti?":"How can I help?"}</h2>
               <p>
                 {preview
                   ? "Online chat · Coming soon. You can already add sources and view the estimate."
                   : ready
-                    ? "Start a conversation. When knowledge is available, the assistant also uses relevant sources."
+                    ? (italian?"Fai una domanda o scegli una scorciatoia.":"Ask a question or choose a shortcut.")
                     : "Start Ollama and install the selected model to begin."}
               </p>
             </div>
@@ -2427,19 +2400,19 @@ function Chat({
         )}
         <ChatComposer
           id="question"
-          label="Your question"
+          label={italian?"La tua domanda":"Your question"}
           value={input}
           onChange={setInput}
           onSubmit={send}
           busy={streaming}
           disabled={!ready || loading}
-          placeholder="Type a message…"
+          placeholder={italian?"Scrivi un messaggio…":"Type a message…"}
           busyLabel="Preparing response…"
           cancelLabel={italian ? "Annulla" : "Cancel"}
           onCancel={() => chatAbort.current?.abort()}
         />
         <p className="chat-disclaimer">
-          The assistant can make mistakes. Please verify its responses.
+          {italian?"L’assistente può sbagliare. Verifica le risposte.":"The assistant can make mistakes. Please verify its responses."}
         </p>
       </section>
       <WorkbenchShortcuts><Shortcuts

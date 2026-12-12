@@ -1,5 +1,9 @@
 "use client";
 
+import { useState, useEffect } from "react";
+import { Button, Input, Textarea } from "@fluentui/react-components";
+import { SettingsPage, SettingsRow, SaveStatus } from "./settings-controls";
+import { useInterfaceLanguage } from "./interface-language";
 import { Check, LoaderCircle } from "lucide-react";
 import { DEFAULT_MODEL, MODELS, type Assistant } from "@/lib/catalog";
 import { ResearchSettingsFields } from "./research-settings";
@@ -10,13 +14,104 @@ export default function AssistantForm({
   preview = false,
   busy,
   onSubmit,
+  onEdit,
 }: {
   initial?: Assistant;
   showModel?: boolean;
   preview?: boolean;
   busy: boolean;
+  onEdit?: () => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
 }) {
+  const italian = useInterfaceLanguage();
+  const t = (en: string, it: string) => (italian ? it : en);
+  const [reset, setReset] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    setDirty(false);
+  }, [initial]);
+  function edit() {
+    setDirty(true);
+    onEdit?.();
+  }
+  if (initial && !showModel) {
+    return (
+      <SettingsPage>
+        <form
+          className="assistant-editor"
+          key={reset}
+          onSubmit={onSubmit}
+          onChange={edit}
+        >
+          <fieldset disabled={busy}>
+            <SettingsRow
+              label={t("Assistant name", "Nome assistente")}
+              htmlFor="assistant-name"
+            >
+              <Input
+                id="assistant-name"
+                name="name"
+                defaultValue={initial.name}
+                required
+                maxLength={80}
+              />
+            </SettingsRow>
+            <SettingsRow
+              label={t("Description", "Descrizione")}
+              htmlFor="assistant-description"
+            >
+              <Input
+                id="assistant-description"
+                name="description"
+                defaultValue={initial.description}
+                maxLength={300}
+              />
+            </SettingsRow>
+            <SettingsRow
+              label={t("Instructions", "Istruzioni")}
+              htmlFor="assistant-instructions"
+              hint={t(
+                "Responses use enabled sources.",
+                "Le risposte usano le fonti attive.",
+              )}
+            >
+              <Textarea
+                id="assistant-instructions"
+                name="instructions"
+                defaultValue={initial.instructions}
+                rows={3}
+                resize="vertical"
+                maxLength={6000}
+              />
+            </SettingsRow>
+            <ResearchSettingsFields initial={initial.research} onEdit={edit} />
+          </fieldset>
+          <div className="settings-actions">
+            <SaveStatus busy={busy} dirty={dirty} italian={italian} />
+            <Button
+              type="button"
+              disabled={!dirty || busy}
+              onClick={() => {
+                setReset(reset + 1);
+                setDirty(false);
+                onEdit?.();
+              }}
+            >
+              {t("Cancel", "Annulla")}
+            </Button>
+            <Button
+              type="submit"
+              appearance="primary"
+              icon={<Check size={16} />}
+              disabled={busy}
+            >
+              {t("Save settings", "Salva impostazioni")}
+            </Button>
+          </div>
+        </form>
+      </SettingsPage>
+    );
+  }
   return (
     <form onSubmit={onSubmit}>
       <label>

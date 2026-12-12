@@ -1,4 +1,5 @@
 "use client";
+import {useInterfaceLanguage} from "./interface-language";
 import { useCallback, useEffect, useState } from "react";
 import {
   FileText,
@@ -93,6 +94,7 @@ export function LocalKnowledge({
   revision: number;
   onChanged: () => Promise<void>;
 }) {
+  const italian = useInterfaceLanguage();
   const [sources, setSources] = useState<FolderSource[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -161,18 +163,17 @@ export function LocalKnowledge({
     setFormOpen(true);
   }
   return (
-    <section className="local-knowledge" aria-label="Linked folders">
+    <section className="local-knowledge" aria-label={italian?"Cartelle collegate":"Linked folders"}>
       <div className="section-toolbar">
         <div>
-          <h3>Linked folders</h3>
+          <h3>{italian?"Cartelle collegate":"Linked folders"}</h3>
           <p className="muted small">
-            Files stay in place. Changes are checked when you open the project
-            or select Refresh now.
+            {italian?"I file restano nella cartella originale.":"Files stay in their original folder."}
           </p>
         </div>
         <button className="button" disabled={busy} onClick={() => edit()}>
           <FolderSymlink size={17} />
-          Link folder
+          {italian?"Collega cartella":"Link folder"}
         </button>
       </div>
       {error && (

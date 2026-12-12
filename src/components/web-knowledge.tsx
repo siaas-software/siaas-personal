@@ -114,8 +114,7 @@ export function WebKnowledge({
         {italian ? "Configurazione siti web" : "Website configuration"}
       </h3>
       <p className="muted small">
-        Add public HTTP/HTTPS URLs. Page text is indexed locally for this
-        assistant. Only URLs travel with templates. Refresh to fetch changes.
+        {italian?"Il testo delle pagine pubbliche viene indicizzato su questo PC.":"Public pages are indexed on this PC."}
       </p>
       <form
         onSubmit={(e) => {
@@ -123,7 +122,7 @@ export function WebKnowledge({
           void save();
         }}
       >
-        <label htmlFor="knowledge-uri">Source URI</label>
+        <label htmlFor="knowledge-uri">{italian?"Indirizzo web":"Source URI"}</label>
         <div className="uri-input">
           <input
             id="knowledge-uri"
@@ -138,7 +137,7 @@ export function WebKnowledge({
           <button
             className="button"
             disabled={busy || !url.trim()}
-            aria-label="Add URI"
+            aria-label={italian?"Aggiungi indirizzo":"Add URI"}
           >
             <Plus size={17} />
           </button>

@@ -1,4 +1,5 @@
 "use client";
+import { useInterfaceLanguage } from "./interface-language";
 import { useRestoreFocusTarget } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Download, Upload, Settings2 } from "lucide-react";
@@ -16,6 +17,7 @@ export function ProjectActions({
   onImport: () => void;
   onConfigure: () => void;
 }) {
+  const italian = useInterfaceLanguage();
   const focusTarget = useRestoreFocusTarget();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -51,7 +53,7 @@ export function ProjectActions({
         {...focusTarget}
         ref={trigger}
         className="icon-button project-actions-trigger"
-        aria-label="Project actions"
+        aria-label={italian?"Azioni progetto":"Project actions"}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
@@ -63,7 +65,7 @@ export function ProjectActions({
         <div
           className="project-actions-menu"
           role="menu"
-          aria-label="Project actions"
+          aria-label={italian?"Azioni progetto":"Project actions"}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -92,7 +94,7 @@ export function ProjectActions({
         >
           <button role="menuitem" onClick={() => act(onExport)}>
             <Download size={17} />
-            Export
+            {italian?"Esporta":"Export"}
           </button>
           <button
             role="menuitem"
@@ -105,12 +107,12 @@ export function ProjectActions({
             onClick={() => act(onImport)}
           >
             <Upload size={17} />
-            Import
+            {italian?"Importa":"Import"}
           </button>
-          {!canImport && <small>Import is available for empty projects.</small>}
+          {!canImport && <small>{italian?"Puoi importare nei progetti vuoti.":"Import is available for empty projects."}</small>}
           <button role="menuitem" onClick={() => act(onConfigure)}>
             <Settings2 size={17} />
-            Configuration
+            {italian?"Configurazione":"Configuration"}
           </button>
         </div>
       )}

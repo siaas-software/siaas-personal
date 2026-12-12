@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { BookOpenText, PanelRightClose, Zap } from "lucide-react";
+import { CapabilitySwitch } from "./settings-controls";
+import { RightPanel } from "./workspace-layout";
+import { Button } from "@fluentui/react-components";
+import { BookOpenText, Zap } from "lucide-react";
 import type { DocumentRecord } from "@/lib/catalog";
 
 type Folder = {
@@ -119,15 +122,16 @@ export function AssistantWorkbench({
         data-knowledge={knowledgeOpen ? "open" : "closed"}
       >
         <div className="ds-knowledge">
-          <button
-            className="button ds-rail-button"
+          <Button
+            appearance="subtle"
+            className="ds-rail-button"
             aria-expanded={knowledgeOpen}
             aria-controls="assistant-knowledge"
             onClick={() => setKnowledgeOpen(!knowledgeOpen)}
           >
             <BookOpenText size={18} />
             {t("Knowledge Base", "Base di conoscenza")}
-          </button>
+          </Button>
           <div id="assistant-knowledge" hidden={!knowledgeOpen}>
             {desktop && documents.length > 0 && (
               <details className="ds-bulk">
@@ -189,8 +193,9 @@ export function AssistantWorkbench({
               (f) => inspect({ kind: "folder", folder: f }),
             )}
           </div>
-          <button
-            className="button ds-rail-button"
+          <Button
+            appearance="subtle"
+            className="ds-rail-button"
             aria-controls="assistant-context"
             aria-expanded={panel === "shortcuts"}
             onClick={() =>
@@ -199,37 +204,17 @@ export function AssistantWorkbench({
           >
             <Zap size={18} />
             {shortcuts}
-          </button>
+          </Button>
           {error && <p role="alert">{error}</p>}
         </div>
         {children}
-        <aside
-          className="ds-context"
-          id="assistant-context"
-          hidden={!panel}
-          aria-label={t("Context panel", "Pannello contestuale")}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Escape" &&
-              !(e.target as HTMLElement).closest("dialog[open]")
-            ) {
-              e.stopPropagation();
-              close();
-            }
-          }}
+        <RightPanel
+          italian={italian}
+          open={!!panel}
+          close={close}
+          heading={heading}
+          title={panel === "shortcuts" ? shortcuts : inspector}
         >
-          <div className="section-toolbar">
-            <h2 ref={heading} tabIndex={-1}>
-              {panel === "shortcuts" ? shortcuts : inspector}
-            </h2>
-            <button
-              className="icon-button"
-              aria-label={t("Close panel", "Chiudi pannello")}
-              onClick={close}
-            >
-              <PanelRightClose size={18} />
-            </button>
-          </div>
           <div className="button-row">
             <button
               className="button compact"
@@ -247,7 +232,7 @@ export function AssistantWorkbench({
             </button>
           </div>
           <div hidden={panel !== "shortcuts"} ref={setHost} />
-          <div hidden={panel !== "inspector"}>
+          <div hidden={panel !== "inspector"} className="inspector-info">
             {doc || folder ? (
               <>
                 <h3>
@@ -264,7 +249,16 @@ export function AssistantWorkbench({
                         : doc?.kind.toUpperCase()}
                   </dd>
                   <dt>{t("Status", "Stato")}</dt>
-                  <dd>{doc?.status ?? folder?.status}</dd>
+                  <dd>
+                    {doc
+                      ? {
+                          ready: t("Ready", "Pronto"),
+                          queued: t("Queued", "In coda"),
+                          processing: t("Indexing", "Indicizzazione"),
+                          error: t("Retry needed", "Da riprovare"),
+                        }[doc.status]
+                      : folder?.status}
+                  </dd>
                   {doc?.source_url && (
                     <>
                       <dt>URL</dt>
@@ -279,29 +273,33 @@ export function AssistantWorkbench({
                   )}
                 </dl>
                 {desktop && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      disabled={saving}
-                      checked={
-                        doc
-                          ? (doc.chat_preference ?? doc.enabled) !== false
-                          : folder?.enabled !== false
-                      }
-                      onChange={(e) =>
-                        void apply(
-                          [
-                            doc
-                              ? { kind: "document", id: doc.id }
-                              : { kind: "folder", id: folder!.id },
-                          ],
-                          e.target.checked,
-                        )
-                      }
-                    />{" "}
-                    {t("Use in chat", "Usa in chat")}
-                  </label>
+                  <CapabilitySwitch
+                    label={t("Use in chat", "Usa in chat")}
+                    hint={
+                      saving
+                        ? t("Saving…", "Salvataggio…")
+                        : t(
+                            "Applies immediately to new responses.",
+                            "Si applica subito alle nuove risposte.",
+                          )
+                    }
+                    disabled={saving}
+                    checked={
+                      doc
+                        ? (doc.chat_preference ?? doc.enabled) !== false
+                        : folder?.enabled !== false
+                    }
+                    onChange={(enabled) =>
+                      void apply(
+                        [
+                          doc
+                            ? { kind: "document", id: doc.id }
+                            : { kind: "folder", id: folder!.id },
+                        ],
+                        enabled,
+                      )
+                    }
+                  />
                 )}
                 {doc?.source_id &&
                   doc.chat_preference &&
@@ -363,9 +361,11 @@ export function AssistantWorkbench({
                 )}
               </p>
             )}
-            <div hidden={!showConfig}>{configured && structured(configured)}</div>
+            <div hidden={!showConfig}>
+              {configured && structured(configured)}
+            </div>
           </div>
-        </aside>
+        </RightPanel>
       </div>
     </shortcutContainer.Provider>
   );

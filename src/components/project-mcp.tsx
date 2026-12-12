@@ -1,5 +1,5 @@
 "use client";
-import { Switch } from "@fluentui/react-components";
+import { CapabilitySwitch } from "./settings-controls";
 import { useEffect, useState } from "react";
 import type { Assistant } from "@/lib/catalog";
 
@@ -33,6 +33,8 @@ export function ProjectMcp({
       { server: string; tool: string; digest: string; matched: boolean }[]
     >([]),
     [assigned, setAssigned] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string>();
   const [mode, setMode] = useState("http"),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
@@ -40,6 +42,7 @@ export function ProjectMcp({
   const t = (en: string, it: string) => (italian ? it : en);
   useEffect(() => {
     const c = new AbortController();
+    setLoading(true);
     fetch(url + (assistant ? "?assistant=" + assistant : ""), {
       signal: c.signal,
       cache: "no-store",
@@ -51,10 +54,14 @@ export function ProjectMcp({
           setServers(data.servers);
           setRequested(data.requested);
           setAssigned(data.assignments ?? {});
+          setLoadedFor(assistant);
         }
       })
       .catch(() => {
         if (!c.signal.aborted) setFailed(true);
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [url, assistant, refresh]);
@@ -71,6 +78,8 @@ export function ProjectMcp({
     } catch {
       setFailed(true);
     } finally {
+      setLoadedFor(undefined);
+      setLoading(true);
       setBusy(false);
       setRefresh((n) => n + 1);
     }
@@ -149,6 +158,7 @@ export function ProjectMcp({
         <select
           value={assistant}
           onChange={(e) => {
+            setLoading(true);
             setAssigned({});
             setAssistant(e.target.value);
           }}
@@ -227,35 +237,47 @@ export function ProjectMcp({
             <details key={tool.name}>
               <summary>{tool.name}</summary>
               <p>{tool.description}</p>
-              <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-              <code>
-                /mcp {s.id} {tool.name} {"{}"}
-              </code>
-              <p>
+              <details>
+                <summary>
+                  {t("Schema and chat command", "Schema e comando chat")}
+                </summary>
+                <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
                 <code>{tool.capability}</code>
-              </p>
-              <p>
-                {t("Chat command", "Comando chat")}{" "}
-                <code>{`/mcp ${s.id} ${tool.name} {}`}</code>
-              </p>
-              <Switch
-                  label={t(
+                <p>
+                  <code>{`/mcp ${s.id} ${tool.name} {}`}</code>
+                </p>
+              </details>
+              <CapabilitySwitch
+                label={t(
                   "Available to selected assistant",
                   "Disponibile per l’assistente selezionato",
                 )}
-                  disabled={!assistant}
-                  checked={assigned[tool.capability] === tool.digest}
-                  onChange={(_, data) =>
-                    void apply({
-                      op: "assign",
-                      id: s.id,
-                      assistant,
-                      name: tool.name,
-                      digest: tool.digest,
-                      enabled: data.checked,
-                    })
-                  }
-                />
+                hint={
+                  assistant
+                    ? t(
+                        "Changes apply immediately.",
+                        "Le modifiche sono immediate.",
+                      )
+                    : t(
+                        "Select an assistant to assign this tool.",
+                        "Seleziona un assistente per assegnare lo strumento.",
+                      )
+                }
+                disabled={
+                  !assistant || busy || loading || loadedFor !== assistant
+                }
+                checked={assigned[tool.capability] === tool.digest}
+                onChange={(checked) =>
+                  void apply({
+                    op: "assign",
+                    id: s.id,
+                    assistant,
+                    name: tool.name,
+                    digest: tool.digest,
+                    enabled: checked,
+                  })
+                }
+              />
             </details>
           ))}
         </section>

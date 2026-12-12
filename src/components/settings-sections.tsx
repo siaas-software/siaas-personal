@@ -1,4 +1,6 @@
 "use client";
+import { Button } from "@fluentui/react-components";
+import { SettingsPage } from "./settings-controls";
 import { useState, type ReactNode } from "react";
 
 export function SettingsSections({
@@ -17,25 +19,25 @@ export function SettingsSections({
         }
       >
         {sections.map((s) => (
-          <button
+          <Button
+            appearance={active === s.id ? "secondary" : "subtle"}
             type="button"
-            className="button"
             key={s.id}
             aria-current={active === s.id ? "location" : undefined}
             aria-controls={"settings-" + s.id}
             onClick={() => setActive(s.id)}
           >
             {s.label}
-          </button>
+          </Button>
         ))}
       </nav>
-      <div>
+      <SettingsPage>
         {sections.map((s) => (
           <div id={"settings-" + s.id} key={s.id} hidden={active !== s.id}>
             {s.content}
           </div>
         ))}
-      </div>
+      </SettingsPage>
     </div>
   );
 }
