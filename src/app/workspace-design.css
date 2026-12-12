@@ -525,3 +525,71 @@
 .project-config .ds-entry {border:none;border-top:1px solid var(--line);border-radius:0;padding:var(--s3) 0}
 .project-config .project-settings-danger .resource-delete {color:var(--danger)}
 .ds-context dd {overflow-wrap:anywhere}
+
+/* Resource selection stays separate from inspecting or opening a source. */
+.ds-knowledge .source-help {font-size:.75rem;color:var(--muted);margin:var(--s2) 0}
+.ds-knowledge .source-switch {flex-shrink:0;align-self:start;justify-self:end}
+.ds-knowledge .source-switch .fui-Switch__indicator {margin:var(--s1)}
+.app-shell .ds-knowledge .source-switch input[role=switch] {padding:0;margin:0;width:100%;height:100%;border:0}
+.app-shell .ds-workbench .knowledge-panel :is(.document-row,.web-source,.folder-source) {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;
+ gap:var(--s1);padding:var(--s2) 0;border:none;border-top:1px solid var(--line);border-radius:0;background:transparent
+}
+.ds-knowledge :is(.source-operations,.web-source small,.web-source details,.folder-actions,.folder-source .error) {grid-column:1/-1}
+.ds-knowledge .source-operations {display:flex;justify-content:flex-end;align-items:center;gap:var(--s1)}
+.ds-knowledge :is(.web-source,.folder-source) :is(small,summary,span) {font-size:.78rem;color:var(--muted)}
+.ds-knowledge .folder-source-info .button,.ds-knowledge .web-source-title {min-height:24px;padding:0;border:none;text-align:left;background:none;font-weight:600;color:var(--dark)}
+.ds-knowledge :is(.web-source,.folder-source,.document-info) button:hover {text-decoration:underline}
+.ds-knowledge .web-source a {overflow-wrap:anywhere}
+.app-shell .ds-workbench[data-config=true] {--right: min(500px, 100%)}
+.ds-workbench[data-config=true] .ds-context {container-type:inline-size;container-name:data-panel;padding:var(--s4)}
+.ds-workbench[data-config=true] .ds-context .inspector-info > h3 {display:none}
+.ds-workbench[data-config=true] .ds-context .inspector-info > button {margin:0}
+.ds-context .structured-knowledge {margin:var(--s3) 0 0;padding:0;border:0;min-width:0;font-size:.875rem;overflow-wrap:anywhere}
+.ds-context .structured-knowledge h3 {margin:0;font-size:1.05rem}
+.ds-context .structured-knowledge p,.model-settings .settings-panel p {margin:var(--s1) 0 var(--s2);font-size:.8125rem;line-height:1.45;color:var(--muted)}
+.ds-context .structured-knowledge .error {color:var(--danger)}
+.ds-context .mapping-editor {margin-top:var(--s3)}
+.ds-context .mapping-editor > p[role=status] {color:var(--primary);font-weight:600}
+.ds-context .mapping-editor .settings-row {grid-template-columns:minmax(0,1fr) minmax(94px,120px);min-height:44px}
+.ds-context .structured-knowledge details,.model-settings details {border-top:1px solid var(--line);margin:var(--s2) 0}
+.ds-context .structured-knowledge summary,.model-settings summary {color:var(--dark);padding:var(--s2) 0;font-weight:600;cursor:pointer;font-size:.875rem}
+.ds-context .structured-knowledge .fui-Select,.model-settings .fui-Select {min-width:0;width:100%}
+.ds-context .structured-knowledge .fui-Select select,.model-settings .fui-Select select {padding-inline-end:32px;text-overflow:ellipsis}
+.ds-context .structured-knowledge .fui-Label {display:flex;align-items:center}
+.ds-context .structured-knowledge .fui-Checkbox input,.ds-context .structured-knowledge .fui-Switch input {width:100%;height:100%;margin:0;padding:0;border:0}
+.ds-context .structured-knowledge :is(.column-choice,.relation-side) {display:grid;grid-template-columns:minmax(0,1fr) 116px auto;gap:var(--s2);align-items:center;padding:var(--s2) 0}
+.ds-context .structured-knowledge .column-choice+.column-choice {border-top:1px solid var(--line)}
+.ds-context .column-choice p {font-size:.75rem;margin:0}
+.ds-context .structured-knowledge .relation-side {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);padding:0}
+.ds-context .structured-knowledge :is(.clarify-choice,.relation-choice) {background:var(--subtle);padding:var(--s3);border-radius:var(--radius);margin-block:var(--s2)}
+.ds-context .structured-knowledge :is(.button-row,.settings-actions) {display:flex;flex-wrap:wrap;gap:var(--s2)}
+.ds-context .structured-knowledge .fui-Button {white-space:normal}
+@container data-panel (max-width:415px) {
+ .ds-context .structured-knowledge .column-choice {grid-template-columns:minmax(0,1fr) auto}
+ .column-choice > div:first-child {grid-column:1/-1}
+ .ds-context .structured-knowledge .relation-side {grid-template-columns:minmax(0,1fr)}
+}
+.app-shell .assistant-models,.app-shell .model-settings {min-width:0;grid-template-columns:minmax(0,1fr);gap:var(--s3)}
+.model-settings .settings-panel {overflow-wrap:anywhere;min-width:0}
+.model-settings .settings-panel h3 {font-size:1rem;margin:var(--s4) 0 var(--s1)}
+.model-settings :is(.settings-row,.hardware-models) .fui-Button {justify-self:end}
+.model-settings .model-tag {margin:0;width:fit-content;max-width:100%;white-space:normal;color:var(--dark);background:var(--subtle)}
+.model-settings .hardware-models {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:var(--s3);margin-top:var(--s3)}
+.model-settings .hardware-card {display:flex;flex-direction:column;align-items:start;gap:var(--s1);padding:var(--s3);min-width:0;border:1px solid var(--line);border-radius:var(--radius)}
+.model-settings .hardware-card.chosen {border-color:var(--primary);background:var(--subtle)}
+.model-settings .hardware-card h3 {margin:0;font-size:.95rem}
+.model-settings .hardware-card :is(code,.eyebrow) {color:var(--muted);font-size:.75rem;line-height:1.4;white-space:normal}
+.model-settings .hardware-card .fui-Button {margin-top:auto}
+.model-settings .hardware-card details {order:1;width:100%;margin:0}
+.model-settings .model-catalog-filters {align-items:center;gap:var(--s3)}
+.model-settings .model-catalog-filters .search-field {min-width:min(100%,180px)}
+.model-settings .model-catalog-filters .fui-Switch input {width:100%;height:100%;margin:0}
+.model-settings .hardware-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:var(--s3)}
+.model-settings .hardware-fields label {display:grid;gap:var(--s1)}
+.model-settings .catalog-pagination {gap:var(--s1);flex-wrap:wrap}
+.assistant-models > .button {justify-self:start}
+
+.app-shell .ds-workbench .knowledge-panel .document-row:has(.source-operations > .icon-button:only-child) {grid-template-columns:minmax(0,1fr) auto auto}
+.app-shell .ds-workbench .knowledge-panel .document-row .document-info {min-width:0}
+.ds-knowledge .source-operations:has(> .icon-button:only-child) {grid-column:auto}

@@ -1,12 +1,8 @@
 "use client";
+import { Button, Switch } from "@fluentui/react-components";
+import { useInterfaceLanguage } from "./interface-language";
 import { useEffect, useMemo, useState } from "react";
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Search,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import type { OllamaRuntime } from "@/lib/ollama";
 import type { CatalogModel } from "@/lib/model-catalog";
 
@@ -29,6 +25,8 @@ export function ModelCatalog({
   onDownload: (id: string) => void;
   onSelect?: (id: string) => void;
 }) {
+  const it = useInterfaceLanguage();
+  const t = (en: string, italian: string) => (it ? italian : en);
   const [catalog, setCatalog] = useState<CatalogModel[]>([]);
   const [updatedAt, setUpdatedAt] = useState("");
   const [query, setQuery] = useState("");
@@ -89,15 +87,17 @@ export function ModelCatalog({
   const visible = models.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
   return (
     <section
-      className="panel delivery-panel model-catalog"
+      className="panel delivery-panel settings-panel model-catalog"
       aria-label="Model catalog"
     >
       <div className="section-toolbar">
         <div>
-          <h2>All models</h2>
+          <h2>{t("All models", "Tutti i modelli")}</h2>
           <p className="muted small">
-            Local chat models from Ollama and models installed on this PC. Check
-            the requirements for models outside the recommendations.
+            {t(
+              "Downloads stay on this PC. Assign a model separately.",
+              "I download restano sul PC. Assegna separatamente il modello.",
+            )}
           </p>
         </div>
         <button
@@ -105,16 +105,19 @@ export function ModelCatalog({
           disabled={loading || busy}
           onClick={() => setRefreshKey((n) => n + 1)}
         >
-          Refresh catalog
+          {t("Refresh catalog", "Aggiorna catalogo")}
         </button>
       </div>
       <div className="model-catalog-filters">
         <label className="search-field">
           <Search size={16} />
           <input
-            aria-label="Search models"
+            aria-label={t("Search models", "Cerca modelli")}
             type="search"
-            placeholder="Name, family or size…"
+            placeholder={t(
+              "Name, family or size…",
+              "Nome, famiglia o dimensione…",
+            )}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -122,20 +125,14 @@ export function ModelCatalog({
             }}
           />
         </label>
-        <label>
-          Show
-          <select
-            aria-label="Filter models"
-            value={installedOnly ? "installed" : "all"}
-            onChange={(e) => {
-              setInstalledOnly(e.target.value === "installed");
-              setPage(1);
-            }}
-          >
-            <option value="all">All models</option>
-            <option value="installed">Installed only</option>
-          </select>
-        </label>
+        <Switch
+          label={t("Installed only", "Solo installati")}
+          checked={installedOnly}
+          onChange={(_, x) => {
+            setInstalledOnly(x.checked);
+            setPage(1);
+          }}
+        />
       </div>
       {warning && (
         <p className="notice" role="status">
@@ -144,9 +141,19 @@ export function ModelCatalog({
       )}
       <p className="muted small" role="status">
         {loading
-          ? "Loading catalog…"
-          : `${models.length} ${models.length === 1 ? "modello" : "modelli"} · pagina ${current} di ${pages}`}
-        {updatedAt && ` · catalog from ${updatedAt}`}
+          ? t("Loading catalog…", "Caricamento catalogo…")
+          : models.length +
+            " " +
+            t("models", "modelli") +
+            " · " +
+            t("page", "pagina") +
+            " " +
+            current +
+            " " +
+            t("of", "di") +
+            " " +
+            pages}
+        {updatedAt && " · " + t("Updated", "Aggiornato") + " " + updatedAt}
       </p>
       <div className="hardware-models">
         {visible.map((m) => (
@@ -155,63 +162,71 @@ export function ModelCatalog({
             className={`hardware-card ${selected === `ollama/${m.id}` ? "chosen" : ""}`}
           >
             <span className="eyebrow">
-              {m.installed ? "INSTALLED" : "OLLAMA CATALOG"}
+              {m.installed
+                ? t("INSTALLED", "INSTALLATO")
+                : t("OLLAMA CATALOG", "CATALOGO OLLAMA")}
             </span>
             <h3>{m.name}</h3>
             <ModelHardwareNote
               model={compatibility.find((option) => option.id === m.id)}
             />
-            {(() => {
-              const estimate = compatibility.find(
-                (option) => option.id === m.id,
-              );
-              return estimate ? (
-                <p className="small">
-                  {estimate.sizeB}B · {estimate.quantization}
-                  <br />
-                  {estimate.estimated ? "Estimated" : "Catalog"} download:{" "}
-                  {estimate.downloadGB} GB · RAM budget: {estimate.ramGB} GB ·
-                  runtime: {estimate.memoryGB} GB · free disk: {estimate.diskGB}{" "}
-                  GB
-                </p>
-              ) : (
-                <p className="small">
-                  Parameter size unknown. Check model requirements before
-                  downloading.
-                </p>
-              );
-            })()}
-            <code>{m.id}</code>
-            <a
-              href={`https://ollama.com/${m.family.includes("/") ? "" : "library/"}${m.family}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Details and requirements ↗
-            </a>
-            <button
-              className="button compact"
-              disabled={busy || !runtime.connected || m.installed}
-              onClick={() => onDownload(m.id)}
-            >
-              {m.installed ? <Check size={14} /> : <Download size={14} />}{" "}
-              {m.installed ? "Installed" : "Download model"}
-            </button>
-            {onSelect && (
-              <button
-                className="button compact"
-                disabled={busy || !m.installed || selected === `ollama/${m.id}`}
+            <details>
+              <summary>{t("Requirements", "Requisiti")}</summary>
+              {(() => {
+                const estimate = compatibility.find(
+                  (option) => option.id === m.id,
+                );
+                return estimate ? (
+                  <p className="small">
+                    {estimate.sizeB}B · {estimate.quantization}
+                    <br />
+                    {estimate.estimated
+                      ? "Estimated"
+                      : "Catalog"} download: {estimate.downloadGB} GB · RAM
+                    budget: {estimate.ramGB} GB · runtime: {estimate.memoryGB}{" "}
+                    GB · free disk: {estimate.diskGB} GB
+                  </p>
+                ) : (
+                  <p className="small">
+                    Parameter size unknown. Check model requirements before
+                    downloading.
+                  </p>
+                );
+              })()}
+              <code>{m.id}</code>
+              <a
+                href={`https://ollama.com/${m.family.includes("/") ? "" : "library/"}${m.family}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("Details and requirements ↗", "Dettagli e requisiti ↗")}
+              </a>
+            </details>
+            {!m.installed && (
+              <Button
+                icon={<Download size={14} />}
+                disabled={busy || !runtime.connected}
+                onClick={() => onDownload(m.id)}
+              >
+                {t("Download model", "Scarica modello")}
+              </Button>
+            )}
+            {onSelect && m.installed && (
+              <Button
+                disabled={busy || selected === "ollama/" + m.id}
                 onClick={() => onSelect(m.id)}
               >
-                {selected === `ollama/${m.id}`
-                  ? "Selected"
-                  : "Use for assistant"}
-              </button>
+                {selected === "ollama/" + m.id
+                  ? t("Selected", "Selezionato")
+                  : t("Use for assistant", "Usa per assistente")}
+              </Button>
             )}
           </article>
         ))}
       </div>
-      {!loading && !visible.length && <p>No models match your search.</p>}
+      {!loading && !visible.length && (
+        <p>{t("No models match your search.", "Nessun modello trovato.")}</p>
+      )}
       <nav className="catalog-pagination" aria-label="Model pages">
         <button
           className="button compact"
@@ -219,17 +234,17 @@ export function ModelCatalog({
           onClick={() => setPage(current - 1)}
         >
           <ChevronLeft size={16} />
-          Previous
+          {t("Previous", "Precedente")}
         </button>
         <span>
-          Pagina {current} di {pages}
+          {current} / {pages}
         </span>
         <button
           className="button compact"
           disabled={current === pages}
           onClick={() => setPage(current + 1)}
         >
-          Next
+          {t("Next", "Successiva")}
           <ChevronRight size={16} />
         </button>
       </nav>

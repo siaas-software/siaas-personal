@@ -10,7 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { CapabilitySwitch } from "./settings-controls";
 import { RightPanel } from "./workspace-layout";
-import { Button } from "@fluentui/react-components";
+import { Button, Switch } from "@fluentui/react-components";
 import { BookOpenText, Zap } from "lucide-react";
 import type { DocumentRecord } from "@/lib/catalog";
 
@@ -47,9 +47,10 @@ export function AssistantWorkbench({
   knowledge: (
     inspect: (doc: DocumentRecord) => void,
     inspectFolder: (folder: Folder) => void,
+    useControl: (target: Target, title: string, enabled: boolean) => ReactNode,
   ) => ReactNode;
   children: ReactNode;
-  structured: (documentId: string) => ReactNode;
+  structured: (documentId: string, active: boolean) => ReactNode;
   openDocument: (doc: DocumentRecord) => void;
   changeUse: (targets: Target[], enabled: boolean) => Promise<void>;
 }) {
@@ -107,7 +108,11 @@ export function AssistantWorkbench({
         folder &&
         targets.some((x) => x.kind === "folder" && x.id === folder.id)
       )
-        setSelected({ kind: "folder", folder: { ...folder, enabled } });
+        setSelected((old) =>
+          old?.kind === "folder" && old.folder.id === folder.id
+            ? { kind: "folder", folder: { ...folder, enabled } }
+            : old,
+        );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -119,13 +124,14 @@ export function AssistantWorkbench({
       <div
         className="assistant-workbench ds-workbench"
         data-panel={panel || "closed"}
+        data-config={panel === "inspector" && showConfig}
         data-knowledge={knowledgeOpen ? "open" : "closed"}
       >
         <div className="ds-knowledge">
           <Button
             appearance="subtle"
             className="ds-rail-button"
-            title={t("Knowledge Base","Base di conoscenza")}
+            title={t("Knowledge Base", "Base di conoscenza")}
             aria-expanded={knowledgeOpen}
             aria-controls="assistant-knowledge"
             onClick={() => setKnowledgeOpen(!knowledgeOpen)}
@@ -134,6 +140,14 @@ export function AssistantWorkbench({
             {t("Knowledge Base", "Base di conoscenza")}
           </Button>
           <div id="assistant-knowledge" hidden={!knowledgeOpen}>
+            {desktop && (
+              <p className="source-help">
+                {t(
+                  "Switches apply to new replies immediately.",
+                  "Gli interruttori agiscono subito sulle nuove risposte.",
+                )}
+              </p>
+            )}
             {desktop && documents.length > 0 && (
               <details className="ds-bulk">
                 <summary>
@@ -192,6 +206,15 @@ export function AssistantWorkbench({
             {knowledge(
               (d) => inspect({ kind: "document", id: d.id }),
               (f) => inspect({ kind: "folder", folder: f }),
+              (target, title, enabled) => (
+                <Switch
+                  className="source-switch"
+                  disabled={saving}
+                  aria-label={t("Use in chat · ", "Usa in chat · ") + title}
+                  checked={enabled}
+                  onChange={(_, x) => void apply([target], x.checked)}
+                />
+              ),
             )}
           </div>
           <Button
@@ -241,111 +264,135 @@ export function AssistantWorkbench({
                   {doc?.title ??
                     folder?.path.split(/[/\\]/).filter(Boolean).at(-1)}
                 </h3>
-                <dl>
-                  <dt>{t("Type", "Tipo")}</dt>
-                  <dd>
-                    {folder
-                      ? t("Linked folder", "Cartella collegata")
-                      : doc?.source_url
-                        ? t("Website", "Sito web")
-                        : doc?.kind.toUpperCase()}
-                  </dd>
-                  <dt>{t("Status", "Stato")}</dt>
-                  <dd>
-                    {doc
-                      ? {
-                          ready: t("Ready", "Pronto"),
-                          queued: t("Queued", "In coda"),
-                          processing: t("Indexing", "Indicizzazione"),
-                          error: t("Retry needed", "Da riprovare"),
-                        }[doc.status]
-                      : folder?.status}
-                  </dd>
-                  {doc && (doc.relative_path || doc.storage_path) && <>
-                    <dt>{t("Location","Percorso")}</dt>
-                    <dd>{doc.relative_path || doc.storage_path}</dd>
-                  </>}
+                <div hidden={showConfig}>
+                  <dl>
+                    <dt>{t("Type", "Tipo")}</dt>
+                    <dd>
+                      {folder
+                        ? t("Linked folder", "Cartella collegata")
+                        : doc?.source_url
+                          ? t("Website", "Sito web")
+                          : doc?.kind.toUpperCase()}
+                    </dd>
+                    <dt>{t("Status", "Stato")}</dt>
+                    <dd>
+                      {doc
+                        ? {
+                            ready: t("Ready", "Pronto"),
+                            queued: t("Queued", "In coda"),
+                            processing: t("Indexing", "Indicizzazione"),
+                            error: t("Retry needed", "Da riprovare"),
+                          }[doc.status]
+                        : folder?.status}
+                    </dd>
+                    {doc && (
+                      <>
+                        <dt>{t("Added", "Aggiunto")}</dt>
+                        <dd>
+                          {new Date(doc.created_at).toLocaleDateString(
+                            italian ? "it-IT" : "en-US",
+                          )}{" "}
+                          · {Math.max(1, Math.round(doc.byte_size / 1024))} KB
+                          {doc.chunk_count > 0 && (
+                            <>
+                              {" "}
+                              · {doc.chunk_count} {t("passages", "passaggi")}
+                            </>
+                          )}
+                        </dd>
+                      </>
+                    )}
+                    {doc?.source_url && (
+                      <>
+                        <dt>URL</dt>
+                        <dd>{doc.source_url}</dd>
+                      </>
+                    )}
+                    {folder && (
+                      <>
+                        <dt>{t("Documents", "Documenti")}</dt>
+                        <dd>{folder.document_count}</dd>
+                      </>
+                    )}
+                  </dl>
+                  {doc && (doc.relative_path || doc.storage_path) && (
+                    <details key={doc.id}>
+                      <summary>{t("Location", "Percorso")}</summary>
+                      {doc.relative_path || doc.storage_path}
+                    </details>
+                  )}
+                  {desktop && (
+                    <CapabilitySwitch
+                      label={t("Use in chat", "Usa in chat")}
+                      hint={
+                        saving
+                          ? t("Saving…", "Salvataggio…")
+                          : t(
+                              "Applies immediately to new responses.",
+                              "Si applica subito alle nuove risposte.",
+                            )
+                      }
+                      disabled={saving}
+                      checked={
+                        doc
+                          ? (doc.chat_preference ?? doc.enabled) !== false
+                          : folder?.enabled !== false
+                      }
+                      onChange={(enabled) =>
+                        void apply(
+                          [
+                            doc
+                              ? { kind: "document", id: doc.id }
+                              : { kind: "folder", id: folder!.id },
+                          ],
+                          enabled,
+                        )
+                      }
+                    />
+                  )}
+                  {doc?.source_id &&
+                    doc.chat_preference &&
+                    doc.enabled === false && (
+                      <p>
+                        {t(
+                          "Disabled by the linked folder.",
+                          "Disattivato dalla cartella collegata.",
+                        )}
+                      </p>
+                    )}
+                  {doc && (
+                    <button
+                      className="button"
+                      onClick={() => openDocument(doc)}
+                    >
+                      {doc.source_url || doc.kind === "text"
+                        ? t("Read saved text", "Leggi testo salvato")
+                        : t("Open file", "Apri file")}
+                    </button>
+                  )}
                   {doc?.source_url && (
-                    <>
-                      <dt>URL</dt>
-                      <dd>{doc.source_url}</dd>
-                    </>
+                    <a
+                      className="button"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={doc.source_url}
+                    >
+                      {t("Open website", "Apri sito")}
+                    </a>
                   )}
                   {folder && (
-                    <>
-                      <dt>{t("Documents", "Documenti")}</dt>
-                      <dd>{folder.document_count}</dd>
-                    </>
+                    <button
+                      className="button"
+                      onClick={() =>
+                        void window.siaasDesktop
+                          ?.openKnowledgeFolder(folder.path)
+                          .catch((e: Error) => setError(e.message))
+                      }
+                    >
+                      {t("Open folder", "Apri cartella")}
+                    </button>
                   )}
-                </dl>
-                {desktop && (
-                  <CapabilitySwitch
-                    label={t("Use in chat", "Usa in chat")}
-                    hint={
-                      saving
-                        ? t("Saving…", "Salvataggio…")
-                        : t(
-                            "Applies immediately to new responses.",
-                            "Si applica subito alle nuove risposte.",
-                          )
-                    }
-                    disabled={saving}
-                    checked={
-                      doc
-                        ? (doc.chat_preference ?? doc.enabled) !== false
-                        : folder?.enabled !== false
-                    }
-                    onChange={(enabled) =>
-                      void apply(
-                        [
-                          doc
-                            ? { kind: "document", id: doc.id }
-                            : { kind: "folder", id: folder!.id },
-                        ],
-                        enabled,
-                      )
-                    }
-                  />
-                )}
-                {doc?.source_id &&
-                  doc.chat_preference &&
-                  doc.enabled === false && (
-                    <p>
-                      {t(
-                        "Disabled by the linked folder.",
-                        "Disattivato dalla cartella collegata.",
-                      )}
-                    </p>
-                  )}
-                {doc && (
-                  <button className="button" onClick={() => openDocument(doc)}>
-                    {doc.source_url || doc.kind === "text"
-                      ? t("Read saved text", "Leggi testo salvato")
-                      : t("Open file", "Apri file")}
-                  </button>
-                )}
-                {doc?.source_url && (
-                  <a
-                    className="button"
-                    target="_blank"
-                    rel="noreferrer"
-                    href={doc.source_url}
-                  >
-                    {t("Open website", "Apri sito")}
-                  </a>
-                )}
-                {folder && (
-                  <button
-                    className="button"
-                    onClick={() =>
-                      void window.siaasDesktop
-                        ?.openKnowledgeFolder(folder.path)
-                        .catch((e: Error) => setError(e.message))
-                    }
-                  >
-                    {t("Open folder", "Apri cartella")}
-                  </button>
-                )}
+                </div>
                 {doc && ["xlsx", "csv"].includes(doc.kind) && (
                   <button
                     className="button"
@@ -353,9 +400,17 @@ export function AssistantWorkbench({
                     onClick={() => {
                       setConfigured(doc.id);
                       setShowConfig(!showConfig);
+                      if (!showConfig)
+                        requestAnimationFrame(() => {
+                          const el =
+                            document.getElementById("assistant-context");
+                          if (el) el.scrollTop = 0;
+                        });
                     }}
                   >
-                    {t("Data configuration", "Configurazione dati")}
+                    {showConfig
+                      ? t("Back to resource", "Torna alla risorsa")
+                      : t("Data configuration", "Configurazione dati")}
                   </button>
                 )}
               </>
@@ -368,7 +423,11 @@ export function AssistantWorkbench({
               </p>
             )}
             <div hidden={!showConfig}>
-              {configured && structured(configured)}
+              {configured &&
+                structured(
+                  configured,
+                  panel === "inspector" && showConfig && doc?.id === configured,
+                )}
             </div>
           </div>
         </RightPanel>

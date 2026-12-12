@@ -111,11 +111,12 @@ try {
   await page.getByRole('tab', { name: 'Configuration', exact: true }).click();
   assert.equal(await page.getByRole('region', { name: 'Model catalog' }).count(), 0);
   await page.getByRole('tab', { name: 'Models', exact: true }).click();
+  await page.getByRole("button",{name:"Catalog",exact:true}).click();
   const catalog = page.getByRole('region', { name: 'Model catalog' });
   await until(async () => (await catalog.locator('.hardware-card').count()) === 12);
   // The current advisor groups compatible sizes; catalog notes track manual budgets.
   await page.getByRole('tab', { name: 'Models', exact: true }).click();
-  const advisor = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Find the right model', exact: true }) });
+  const advisor=page.locator("#settings-hardware");
   await catalog.getByLabel('Search models').fill('qwen2.5:');
   assert.equal(await advisor.locator('.hardware-card').count(), 3);
   await until(async () => await catalog.locator('.model-hardware-note').count() > 0);
@@ -125,17 +126,22 @@ try {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: 'test-results/project-flows/assistant-config-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.getByRole("button",{name:"Compatibility",exact:true}).click();
+  await advisor.getByText("Adjust estimates",{exact:true}).click();
   await advisor.getByLabel('Total RAM (GB)', { exact: true }).fill('4');
   await until(async () => await advisor.getByRole('heading', { name: 'No compatible sizes', exact: true }).count() === 3);
+  await page.getByRole("button",{name:"Catalog",exact:true}).click();
   assert.equal(await catalog.locator('.hardware-card').filter({ has: page.locator('code').filter({ hasText: /^qwen2\.5:1\.5b$/ }) }).locator('.model-hardware-note').innerText(), 'Insufficient RAM');
   assert.equal((await api('/api/workspace')).assistants.find(x => x.id === a.id).model_id, null);
+  await page.getByRole("button",{name:"Compatibility",exact:true}).click();
   await advisor.getByLabel('Total RAM (GB)', { exact: true }).fill('16');
+  await page.getByRole("button",{name:"Catalog",exact:true}).click();
   await catalog.getByLabel('Search models').fill('');
   await catalog.getByRole('button', { name: 'Next', exact: true }).click();
-  assert.match(await catalog.innerText(), /pagina 2 di/);
+  assert.match(await catalog.innerText(), /page 2 of/);
   await catalog.getByLabel('Search models').fill('qwen2.5-coder:3b');
   await until(async () => (await catalog.locator('.hardware-card').count()) === 1);
-  assert.match(await catalog.innerText(), /pagina 1 di 1/);
+  assert.match(await catalog.innerText(), /page 1 of 1/);
   await catalog.getByRole('button', { name: 'Use for assistant', exact: true }).click();
   await until(async () => (await api('/api/workspace')).assistants.find(x => x.id === a.id)?.model_id === 'ollama/qwen2.5-coder:3b');
   const updated = (await api('/api/workspace')).assistants.find(x => x.id === a.id);

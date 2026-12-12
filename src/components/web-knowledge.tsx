@@ -1,5 +1,6 @@
 "use client";
 import { useInterfaceLanguage } from "./interface-language";
+import { Switch } from "@fluentui/react-components";
 import { useState } from "react";
 import { Globe, Plus, RefreshCw, Trash2 } from "lucide-react";
 import type { DocumentRecord } from "@/lib/catalog";
@@ -114,7 +115,9 @@ export function WebKnowledge({
         {italian ? "Configurazione siti web" : "Website configuration"}
       </h3>
       <p className="muted small">
-        {italian?"Il testo delle pagine pubbliche viene indicizzato su questo PC.":"Public pages are indexed on this PC."}
+        {italian
+          ? "Pagine indicizzate sul PC. Per consultazioni su richiesta usa Configurazione."
+          : "Indexed on this PC. Use Configuration for on-demand sites."}
       </p>
       <form
         onSubmit={(e) => {
@@ -122,7 +125,9 @@ export function WebKnowledge({
           void save();
         }}
       >
-        <label htmlFor="knowledge-uri">{italian?"Indirizzo web":"Source URI"}</label>
+        <label htmlFor="knowledge-uri">
+          {italian ? "Indirizzo web" : "Source URI"}
+        </label>
         <div className="uri-input">
           <input
             id="knowledge-uri"
@@ -137,7 +142,7 @@ export function WebKnowledge({
           <button
             className="button"
             disabled={busy || !url.trim()}
-            aria-label={italian?"Aggiungi indirizzo":"Add URI"}
+            aria-label={italian ? "Aggiungi indirizzo" : "Add URI"}
           >
             <Plus size={17} />
           </button>
@@ -163,61 +168,70 @@ export function WebKnowledge({
           <button className="web-source-title" onClick={() => onView(doc)}>
             {doc.title}
           </button>
-          <a href={doc.source_url} target="_blank" rel="noreferrer">
-            {doc.source_url}
-          </a>
-          <label className="web-source-toggle">
-            <input
-              type="checkbox"
-              checked={doc.enabled !== false}
-              disabled={busy}
-              onChange={() => void toggle(doc)}
-            />{" "}
-            Use in chat
-          </label>
+          <Switch
+            className="source-switch"
+            aria-label={
+              (italian ? "Usa in chat · " : "Use in chat · ") + doc.title
+            }
+            checked={doc.enabled !== false}
+            disabled={busy}
+            onChange={() => void toggle(doc)}
+          />
           <small>
-            {doc.enabled === false ? "Disabled · " : ""}
-            {doc.status === "ready"
-              ? "Ready for chat"
-              : doc.status === "queued"
-                ? "Waiting for indexing"
-                : doc.status === "error"
-                  ? "Indexing failed"
-                  : "Indexing…"}
-            {doc.fetched_at
-              ? ` · Fetched ${new Date(doc.fetched_at).toLocaleDateString("en-US")}`
-              : ""}
+            {italian ? "Sito · " : "Website · "}
+            {doc.enabled === false
+              ? italian
+                ? "Escluso"
+                : "Excluded"
+              : {
+                  ready: italian ? "Pronto" : "Ready",
+                  queued: italian ? "In coda" : "Queued",
+                  processing: italian ? "Elaborazione" : "Processing",
+                  error: italian ? "Errore" : "Error",
+                }[doc.status]}
           </small>
           {doc.error && <p className="error small">{doc.error}</p>}
-          <div className="button-row">
-            <button
-              className="button compact"
-              disabled={
-                busy || doc.enabled === false || doc.status === "processing"
-              }
-              onClick={() => void save(doc)}
-            >
-              <RefreshCw size={14} />
-              Refresh
-            </button>
-            {doc.status !== "processing" && (
+          <details>
+            <summary>{italian ? "Gestisci sito" : "Manage website"}</summary>
+            <a href={doc.source_url} target="_blank" rel="noreferrer">
+              {doc.source_url}
+            </a>
+            <small>
+              {doc.fetched_at
+                ? ` · Fetched ${new Date(doc.fetched_at).toLocaleDateString("en-US")}`
+                : ""}
+            </small>
+
+            <div className="button-row">
               <button
                 className="button compact"
-                disabled={busy || doc.enabled === false}
-                onClick={() => void index(doc)}
+                disabled={
+                  busy || doc.enabled === false || doc.status === "processing"
+                }
+                onClick={() => void save(doc)}
               >
-                Retry indexing
+                <RefreshCw size={14} />
+                Refresh
               </button>
-            )}
-            <button
-              className="icon-button"
-              aria-label={`Remove web source ${doc.title}`}
-              disabled={busy}
-              onClick={() => onRemove(doc)}
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
+              {doc.status !== "processing" && (
+                <button
+                  className="button compact"
+                  disabled={busy || doc.enabled === false}
+                  onClick={() => void index(doc)}
+                >
+                  Retry indexing
+                </button>
+              )}
+              <button
+                className="icon-button"
+                aria-label={`Remove web source ${doc.title}`}
+                disabled={busy}
+                onClick={() => onRemove(doc)}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          </details>
         </article>
       ))}
     </section>
