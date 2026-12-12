@@ -38,11 +38,9 @@ node="$runtime/bin/node"
 unzip -q "$stage/source.zip" -d "$stage/source"
 export SIAAS_INSTALL_DIR="$install_root"
 env -u NODE_OPTIONS -u NODE_PATH "$node" --input-type=module - "$stage" "$runtime" "$version" "$platform" "$arch" "$name" "$size" "$source_hash" "$source_url" "$node_version" "$node_name" "$node_hash" "$node_url" <<'JS'
-import { writeFileSync, readFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const [stage,folder,version,platform,arch,name,size,sha256,downloadUrl,nv,nn,nh,nu]=process.argv.slice(2);
-const node=join(folder,'bin/node'),npm=join(folder,'lib/node_modules/npm/bin/npm-cli.js');
 writeFileSync(join(stage,'manifest.json'),JSON.stringify({schemaVersion:1,version,platform,arch,name,size:Number(size),sha256,downloadUrl,runtime:{version:nv,name:nn,sha256:nh,url:nu}}));
 JS
 env -u NODE_OPTIONS -u NODE_PATH "$node" "$stage/source/scripts/source-manager.mjs" install --prepared "$stage" --manifest "$stage/manifest.json"

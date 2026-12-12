@@ -58,6 +58,9 @@ function rootPath(root) {
       [
         "current.json",
         "cli-owner.json",
+        "telemetry.sqlite",
+        "telemetry.sqlite-wal",
+        "telemetry.sqlite-shm",
         "siaas.sqlite",
         ".rc71-owner.json",
         leaf,
@@ -100,7 +103,7 @@ function pending(proof) {
     "source-manager.mjs",
     "instance.json",
   ])
-    if (present(join(root, name))) reject();
+    if (present(join(/* turbopackIgnore: true */ root, name))) reject();
 }
 function runtime(root, item) {
   const r = item.runtime;
@@ -143,7 +146,13 @@ function bind(proof, item) {
   fs.mkdirSync(profile, { mode: 0o700 });
   const profileId = identity(profile);
   if (fs.readdirSync(profile).length) reject();
-  const bound = { ...proof, profileId };
+  if (fs.statSync(root).dev !== fs.statSync(profile).dev) reject();
+  const bound = {
+    ...proof,
+    profileId,
+    runtimeId: identity(item.runtime.node, true),
+    npmId: identity(item.runtime.npm, true),
+  };
   item.binding = bound;
   const digest = createHash("sha256")
     .update(JSON.stringify(item))
@@ -194,20 +203,33 @@ function verify(root, profile) {
       reject();
   }
   runtime(root, item);
+  if (
+    identity(item.runtime.node, true) !== b.runtimeId ||
+    identity(item.runtime.npm, true) !== b.npmId
+  )
+    reject();
   for (const n of [
+    "telemetry.sqlite",
+    "telemetry.sqlite-wal",
+    "telemetry.sqlite-shm",
     "siaas.sqlite",
     "siaas.sqlite-wal",
     "siaas.sqlite-shm",
     "siaas.sqlite-journal",
   ])
-    if (present(join(profile, n))) identity(join(profile, n), true);
+    if (present(join(/* turbopackIgnore: true */ profile, n)))
+      identity(join(/* turbopackIgnore: true */ profile, n), true);
   return item;
 }
 function service() {
   const root = process.env.SIAAS_INSTALL_DIR,
     profile = process.env.SIAAS_DATA_DIR;
   const item = verify(root, profile);
-  if (process.versions.node !== runtimeVersion || process.env.SIAAS_INSTALLATION_ID !== item.binding.id) reject();
+  if (
+    process.versions.node !== runtimeVersion ||
+    process.env.SIAAS_INSTALLATION_ID !== item.binding.id
+  )
+    reject();
   return profile;
 }
 module.exports = {

@@ -5,6 +5,7 @@ import {
   writeFileSync,
   renameSync,
   rmSync,
+  rmdirSync,
 } from "node:fs";
 import { join, basename } from "node:path";
 import {
@@ -127,6 +128,9 @@ async function install() {
       previous: snapshot(old),
     };
     if (proof) {
+      if (policy.identity(lock) !== lockId) policy.reject();
+      await verifyRuntime(runtime, policy.runtimeVersion);
+      if (policy.identity(lock) !== lockId) policy.reject();
       if (cliInstallOnly)
         next.attempt = policy.record(join(root, "cli-owner.json")).attempt;
       policy.bind(proof, next);
@@ -185,6 +189,17 @@ try {
       );
   } finally {
     if (!proof) rmSync(stage, { recursive: true, force: true });
+    else if (
+      policy.identity(root) === proof.rootId &&
+      policy.present(current)
+    ) {
+      // Only a successful activation may remove its own empty staging directory.
+      try {
+        rmdirSync(stage);
+      } catch {
+        /* Leave ambiguous contents untouched. */
+      }
+    }
   }
 }
 async function main() {
@@ -195,7 +210,14 @@ async function main() {
       ? null
       : validateManifest(JSON.parse(readFileSync(argv[index + 1], "utf8")));
   const active = installed();
-  if (import.meta.filename.split(/[\\\/]/).includes(policy.leaf) && !import.meta.filename.startsWith(join(root,"versions")+ (process.platform==="win32"?"\\":"/")) && action!=="install-cli") policy.reject();
+  if (
+    import.meta.filename.split(/[\\\/]/).includes(policy.leaf) &&
+    !import.meta.filename.startsWith(
+      join(root, "versions") + (process.platform === "win32" ? "\\" : "/"),
+    ) &&
+    action !== "install-cli"
+  )
+    policy.reject();
   const reserved =
     basename(root).toLowerCase() === policy.leaf ||
     root.split(/[\\/]/).some((part) => part.toLowerCase() === policy.leaf) ||
@@ -384,12 +406,12 @@ async function main() {
     }
     await install();
   } finally {
-    if (
-      !proof ||
-      (policy.identity(root) === proof.rootId &&
-        policy.identity(lock) === lockId)
+    if (!proof) rmSync(lock, { recursive: true, force: true });
+    else if (
+      policy.identity(root) === proof.rootId &&
+      policy.identity(lock) === lockId
     )
-      rmSync(lock, { recursive: true, force: true });
+      rmdirSync(lock);
   }
 }
 main().catch((error) => {
