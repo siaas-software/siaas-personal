@@ -30,7 +30,7 @@ export function datasets(db: LocalDatabase, assistantId: string): Dataset[] {
   initStructured(db);
   return db.sql
     .prepare(
-      "SELECT s.body FROM structured_datasets s JOIN documents d ON d.id=s.document_id WHERE s.assistant_id=? AND d.assistant_id=s.assistant_id AND json_extract(d.body,'$.status')='ready' AND coalesce(json_extract(d.body,'$.enabled'),1)!=0",
+      `SELECT s.body FROM structured_datasets s JOIN documents d ON d.id=s.document_id WHERE s.assistant_id=? AND d.assistant_id=s.assistant_id AND json_extract(d.body,'$.status')='ready' AND coalesce(json_extract(d.body,'$.enabled'),1)!=0 AND ${db.folderAllowsUse}`,
     )
     .all(assistantId)
     .map((r) => JSON.parse(r.body as string));

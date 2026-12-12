@@ -246,15 +246,35 @@ export class LocalDatabase {
       throw e;
     }
   }
+  // RC7 can add a child without an enabled flag while a folder is off.
+  // Compute effective access on read. Do not migrate the stored profile or
+  // erase individual preferences when the folder is later turned back on.
+  readonly folderAllowsUse = `(
+    json_extract(d.body, '$.source_id') IS NULL OR EXISTS (
+      SELECT 1 FROM knowledge_sources f
+      WHERE f.id = json_extract(d.body, '$.source_id')
+        AND f.assistant_id = d.assistant_id
+        AND coalesce(json_extract(f.body, '$.enabled'), 1) != 0
+    )
+  )`;
+  private selectRows(table: Table) {
+    if (table !== "documents") return `SELECT body FROM ${table}`;
+    return `SELECT CASE
+      WHEN coalesce(json_extract(d.body, '$.enabled'), 1) = 0 OR ${this.folderAllowsUse}
+        THEN d.body
+      ELSE json_set(json_insert(d.body, '$.chat_preference', json('true')),
+                    '$.enabled', json('false'))
+      END AS body FROM documents d`;
+  }
   get(table: Table, id: string): Row | null {
     const row = this.sql
-      .prepare(`SELECT body FROM ${table} WHERE id=?`)
+      .prepare(`${this.selectRows(table)} WHERE id=?`)
       .get(id) as { body: string } | undefined;
     return row ? JSON.parse(row.body) : null;
   }
   rows(table: Table): Row[] {
     return this.sql
-      .prepare(`SELECT body FROM ${table}`)
+      .prepare(this.selectRows(table))
       .all()
       .map((r) => JSON.parse(r.body as string));
   }

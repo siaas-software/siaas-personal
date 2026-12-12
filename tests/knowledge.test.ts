@@ -305,3 +305,49 @@ test("folder toggles preserve child choices, new files and transaction ownership
     assert.equal(readLinkedDocument(f.db,child).toString(),"Keep this file");
   } finally {f.close();}
 });
+
+test("RC7 rollback refresh cannot override a disabled folder on return", async () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "later.txt"), "added by older version");
+    writeFileSync(join(f.folder, "excluded.txt"), "pre-existing exclusion");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const docs = f.db.rows("documents");
+    const child = docs.find(d => d.relative_path === "later.txt")!;
+    const excluded = docs.find(d => d.id !== child.id)!;
+    const set = (kind: "document" | "folder", id: string, value: boolean) =>
+      setKnowledgeUse(f.db, f.assistant.id, [{ kind, id }], value);
+    set("document", excluded.id, false);
+    set("folder", source!.id, false);
+    // RC7 refresh stored newly discovered children without either field.
+    f.db.sql.prepare("UPDATE documents SET body=json_remove(body,'$.enabled','$.chat_preference') WHERE id=?").run(child.id);
+    const raw = () => f.db.sql.prepare("SELECT body FROM documents WHERE id=?").get(child.id)!.body;
+    const before = raw();
+    assert.deepEqual(refreshSource(f.db, source!.id).queued, []);
+    assert.equal(f.db.get("documents", child.id)!.enabled, false);
+    const claim = await f.db.rpc("claim_document_local", {target_document: child.id, target_profile: profile});
+    assert.equal(claim.error, null);
+    assert.equal(claim.data, null);
+    assert.equal(raw(), before);
+    set("folder", source!.id, true);
+    assert.equal(f.db.get("documents", child.id)!.enabled, true);
+    assert.equal(f.db.get("documents", excluded.id)!.enabled, false);
+  } finally { f.close(); }
+});
+
+test("structured reads also respect a folder disabled before an RC7 refresh", async () => {
+  const { datasets, importStructured } = await import("../src/lib/structured/store");
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "later.csv"), "Key,Name\n1,Alpha\n2,Beta\n");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const [child] = f.db.rows("documents");
+    assert.equal((await importStructured(f.db, child.id)).ok, true);
+    assert.equal(datasets(f.db, f.assistant.id).length, 1);
+    setKnowledgeUse(f.db, f.assistant.id, [{kind: "folder", id: source!.id}], false);
+    f.db.sql.prepare("UPDATE documents SET body=json_remove(body,'$.enabled','$.chat_preference') WHERE id=?").run(child.id);
+    assert.equal(datasets(f.db, f.assistant.id).length, 0);
+    setKnowledgeUse(f.db, f.assistant.id, [{kind: "folder", id: source!.id}], true);
+    assert.equal(datasets(f.db, f.assistant.id).length, 1);
+  } finally { f.close(); }
+});
