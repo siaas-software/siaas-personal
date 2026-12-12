@@ -4,30 +4,6 @@ Original SIAAS Personal code is licensed under the [MIT License](LICENSE).
 Third-party software, dependencies and model weights retain their own licenses;
 the root MIT license does not replace those terms.
 
-- **Morphic research adapter (Advanced Web Research):** the SIAAS-specific
-  adaptation in `services/morphic` is based on
-  [miurla/morphic](https://github.com/miurla/morphic) at
-  `62e0816b019c5543ccc280c40ec1f020d5af4669`, by Yoshiki Miura and
-  contributors. The upstream work is Apache-2.0; the adapted files preserve
-  its copyright and modification notice. See the distributed
-  [Apache-2.0 license](services/morphic/LICENSE) and
-  [adaptation notice](services/morphic/NOTICE). This is a local Node adapter,
-  not the full upstream application or an official Morphic API. Its optional
-  search backend is a separate SearXNG Docker service.
-- **Laya (Advanced Reasoning):** `services/laya/app.py` is SIAAS's own
-  adapter that imports the unmodified `laya==0.4.6` Python package while
-  building a local Docker image. Upstream:
-  [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya), developed by
-  Convai Innovations and contributors, Apache-2.0. The corresponding
-  [license text](services/laya/LICENSE) is included with the service image.
-  Its multilingual model checkpoint is downloaded from
-  [convaiinnovations/laya](https://huggingface.co/convaiinnovations/laya)
-  on first use; the published model card identifies Apache-2.0. Preserve
-  package, checkpoint and dependency notices when redistributing an image
-  containing them.
-- **SearXNG:** the optional research stack uses a separately deployed SearXNG
-  service under its upstream AGPL license. Preserve its notices and satisfy the
-  applicable source obligations when modifying or distributing that component.
 - **Ollama model weights:** their respective authors' terms remain applicable.
 - **Node.js, Electron, Ollama and package dependencies:** preserve the notices
   provided with their distributions. Desktop packaging includes the official
@@ -37,13 +13,9 @@ This is a record of the main bundled and optional components, not a replacement
 for their license texts or a complete dependency audit.
 
 The independent SIAAS Personal project is not sponsored, endorsed or officially
-affiliated with these upstream projects. Apache-2.0 redistribution requires
-retaining applicable license and copyright notices, marking modified files,
-and carrying upstream NOTICE attribution when an upstream NOTICE exists.
-Neither integrated upstream revision contains a root NOTICE file; the Laya
-0.4.6 wheel also contains no NOTICE. The Morphic NOTICE shipped here is SIAAS
-modification attribution, not a copied upstream NOTICE. The optional Morphic
-Docker image retains LICENSE and NOTICE beside the bundled service.
+affiliated with these upstream projects.
+
+Historical RC7 service attributions remain available with the [immutable release source](https://github.com/siaas-software/siaas-personal/tree/v1.1.0-rc.7/services).
 
 See the dated [license verification record](docs/license-verification.md) for
 exact revisions, artifact hashes, inspected sources and remaining uncertainty.
@@ -53,7 +25,7 @@ Later upstream license changes do not retroactively determine these versions.
 
 See the [dated audit](docs/licensing/audit-2026-10-24.md),
 [application lock inventory](docs/licensing/dependency-inventory.json) and
-[optional Morphic inventory](docs/licensing/morphic-dependency-inventory.json).
+[historical RC7 Morphic inventory](docs/licensing/morphic-dependency-inventory.json).
 These include development tools and platform alternatives; they are not a bill
 of materials for every final executable.
 
@@ -62,9 +34,7 @@ in `docs/licensing/notices/`. Lucide 1.49.0 includes ISC and Feather MIT attribu
 both are retained there. Sharp/libvips native distributions carry additional
 LGPL and component-specific obligations. AI model weights retain their own terms.
 
-Structured Data Analysis remains draft PR #4. Its ExcelJS, Papa Parse, Decimal.js
-and Yauzl additions are MIT, but the audit flags unresolved transitive package
-provenance and artifact-specific redistribution checks. The application MIT
+The dated audit flags transitive package provenance and artifact-specific redistribution checks. The application MIT
 license neither resolves those findings nor grants rights to third-party assets.
 
 ## Structured Data Analysis dependencies
@@ -90,3 +60,25 @@ The standalone desktop server includes the original license texts for
 under its licenses directory. All three use MIT. JSZip 3.10.2 is used under
 its MIT option. Its original dual-license text accompanies the parser under
 scripts/structured-licenses/node_modules_jszip/LICENSE.markdown.
+
+## RC7.1 distribution
+
+The desktop build copies upstream notices beside traced packages. The server’s licenses directory also carries notices from installed production dependencies that the bundler can inline. The bundled Ollama installer helper carries its tar notice in helpers/tar-LICENSE.md. The platform-specific libvips package provides a component list and versions. See its README and versions.json under the packaged server's node_modules/@img directory. The Electron distribution includes LICENSE.electron.txt and LICENSES.chromium.html on Linux. The private Node runtime has its own LICENSE.
+
+SDXS model weights and the stable-diffusion.cpp executable are acquired separately. The application does not relicense these components. FFmpeg and ffprobe used for deterministic media operations are system executables. The license of an FFmpeg build depends on its configuration. The application team must review the specific artifact and applicable terms before redistribution. See the [RC7.1 component register](docs/rc7.1/licensing.md).
+
+## Fluent UI React v9 and styling dependencies
+
+The desktop UI uses Microsoft Fluent UI React Components 9.75.3 and Griffel
+React 1.7.8 (MIT). Installed upstream license texts accompany the desktop
+server, including notices for JavaScript incorporated into Next.js chunks.
+The application keeps its existing local fonts and Lucide icons. The Fluent UI dependency graph also includes Fluent System Icons.
+Tabster 8.9.0 uses tslib 2.9.1 (0BSD).
+
+Four installed MIT packages omit the license file from their npm archives.
+The following original notices are included under `docs/licensing/notices/`.
+
+| Package and version | Included notice | Upstream source |
+| --- | --- | --- |
+| @fluentui/react-icons 2.0.348 | fluent-system-icons-2.0.348-LICENSE | [Microsoft Fluent System Icons](https://github.com/microsoft/fluentui-system-icons/blob/953b27cf2619d09f10a700ab48f11f423140e1aa/LICENSE) |
+| embla-carousel, embla-carousel-autoplay and embla-carousel-fade 8.6.0 | embla-carousel-8.6.0-LICENSE | [Embla Carousel](https://github.com/davidjerleke/embla-carousel/blob/0fe65834136f1aa35e4c1a4a477e5ccb4bb5ee54/LICENSE) |

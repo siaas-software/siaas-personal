@@ -145,3 +145,15 @@ test('explicit RC versions validate while stable discovery rejects prereleases',
  const m=await resolveManifest('linux','x64',request);m.version='1.1.0-rc.1';m.name='SIAAS-Personal-'+m.version+'-source.zip';m.downloadUrl='https://github.com/'+REPOSITORY+'/releases/download/v'+m.version+'/'+m.name;assert.equal(validateManifest(m,'linux','x64'),m);
  await assert.rejects(resolveManifest('linux','x64',async(url,opts)=>url.endsWith('/releases/latest')?new Response(JSON.stringify({...release,tag_name:'v1.1.0-rc.1',prerelease:true})):request(url,opts)),/No valid stable/);
 });
+
+test("RC maintenance revisions preserve numeric ordering and stable isolation", () => {
+  const versions = ["1.1.0-rc.7", "1.1.0-rc.7.0", "1.1.0-rc.7.1",
+    "1.1.0-rc.7.10", "1.1.0-rc.8", "1.1.0"];
+  for (const [i, version] of versions.entries()) {
+    assert(releaseVersion(version));
+    for (const [j, other] of versions.entries()) assert.equal(compareVersions(version, other), Math.sign(i-j));
+  }
+  for (const invalid of ["rc.7.01", "rc.07.1", "rc.7.", "rc.7.1.0", "rc.7../"]) {
+    assert.equal(releaseVersion("1.1.0-"+invalid), false);
+  }
+});

@@ -9,6 +9,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { useInterfaceLanguage } from "./interface-language";
 import type {
   InferenceRecord,
   ModelState,
@@ -38,8 +39,8 @@ function bytes(value: number | null | undefined) {
   if (value >= 1024 ** 2) return `${number.format(value / 1024 ** 2)} MB`;
   return `${number.format(value / 1024)} KB`;
 }
-function when(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleString("en-US") : "Not detected";
+function when(value: string | null | undefined, italian = false) {
+  return value ? new Date(value).toLocaleString(italian ? "it-IT" : "en-US") : (italian ? "Non rilevato" : "Not detected");
 }
 function seconds(value: number | null) {
   return value === null ? "Not detected" : `${number.format(value / 1000)} s`;
@@ -293,6 +294,7 @@ function ModelDetail({
   );
 }
 export function Overview({ onAssistant, onProject }: Props) {
+  const italian = useInterfaceLanguage();
   const [snapshot, setSnapshot] = useState<OverviewSnapshot | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
@@ -414,8 +416,8 @@ export function Overview({ onAssistant, onProject }: Props) {
         <span
           className={`overview-dot ${snapshot?.connected && !error ? "connected" : ""}`}
         />
-        Refreshes automatically every 5 seconds
-        <span>Ultimo controllo: {when(snapshot?.checkedAt)}</span>
+        {italian ? "Aggiornamento automatico ogni 5 secondi" : "Refreshes automatically every 5 seconds"}
+        <span>{italian ? "Ultimo controllo" : "Last checked"} · {when(snapshot?.checkedAt, italian)}</span>
       </div>
       {error && (
         <div className="notice error" role="alert">
@@ -473,7 +475,7 @@ export function Overview({ onAssistant, onProject }: Props) {
       </div>
       <div className="overview-section-heading">
         <h2>Computer resources</h2>
-        <span>Carico complessivo · {when(resources?.sampledAt)}</span>
+        <span>{italian ? "Carico complessivo" : "System load"} · {when(resources?.sampledAt, italian)}</span>
       </div>
       <div className="overview-resources">
         <Resource
@@ -542,12 +544,12 @@ export function Overview({ onAssistant, onProject }: Props) {
       </p>
       <div className="overview-section-heading">
         <h2>
-          Modelli locali{" "}
+          {italian ? "Modelli locali" : "Local models"}{" "}
           <span className="overview-muted">
             {snapshot?.modelsUpdatedAt ? models.length : ""}
           </span>
         </h2>
-        <span>Elenco aggiornato: {when(snapshot?.modelsUpdatedAt)}</span>
+        <span>{italian ? "Elenco aggiornato" : "List refreshed"} · {when(snapshot?.modelsUpdatedAt, italian)}</span>
       </div>
       <div className="overview-filters">
         <label className="overview-search">
@@ -632,16 +634,16 @@ export function Overview({ onAssistant, onProject }: Props) {
           </p>
         )}
       <div className="overview-table-scroll">
-        <table className="overview-table">
+        <table className="overview-table" hidden={!filtered.length}>
           <thead>
             <tr>
-              <th>Model</th>
-              <th>Size</th>
-              <th>Status</th>
-              <th>SIAAS Personal activity</th>
-              <th>Assistants</th>
-              <th>Projects</th>
-              <th>Recent usage</th>
+              <th scope="col">Model</th>
+              <th scope="col">Size</th>
+              <th scope="col">Status</th>
+              <th scope="col">SIAAS Personal activity</th>
+              <th scope="col">Assistants</th>
+              <th scope="col">Projects</th>
+              <th scope="col">Recent usage</th>
             </tr>
           </thead>
           <tbody>

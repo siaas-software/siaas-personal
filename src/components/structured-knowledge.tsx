@@ -6,10 +6,31 @@ import type {
 } from "@/lib/structured/store";
 import type { Relationship, Mapping, ColumnType } from "@/lib/structured/types";
 import type { AnalysisResult } from "@/lib/structured/engine";
-type Inspection = ReturnType<typeof inspectDatasets>[number];
+import {
+  Button,
+  Checkbox,
+  Field,
+  Select,
+  Radio,
+  RadioGroup,
+  SpinButton,
+  Switch,
+} from "@fluentui/react-components";
+import { useInterfaceLanguage } from "./interface-language";
+import { CapabilitySwitch, SettingsRow } from "./settings-controls";
+import { isPartitionName } from "@/lib/structured/import-review";
+type Inspection = Omit<
+  ReturnType<typeof inspectDatasets>[number],
+  "rows" | "rawPreview"
+>;
+function useText() {
+  const it = useInterfaceLanguage();
+  return (en: string, italian: string) => (it ? italian : en);
+}
+
 async function request(assistantId: string, body?: object) {
   const response = await fetch(
-    `/api/local/structured?assistant=${encodeURIComponent(assistantId)}`,
+    `/api/local/structured?assistant=${encodeURIComponent(assistantId)}&view=configuration`,
     body
       ? {
           method: "POST",
@@ -23,373 +44,21 @@ async function request(assistantId: string, body?: object) {
     throw new Error(result.error ?? "Structured analysis failed.");
   return result;
 }
-function ImportSummary({
-  dataset,
-  count,
-  busy,
-  clarify,
-}: {
-  dataset: Inspection;
-  count: number;
-  busy: boolean;
-  clarify: (value: {
-    kind: string;
-    column?: string;
-    value: string | number;
-  }) => void;
-}) {
-  const [header, setHeader] = useState(dataset.mapping.headerRow);
-  return (
-    <article className="structured-import-summary">
-      <strong>{dataset.filename}</strong>
-      <p role="status">
-        {dataset.mapping.confirmed
-          ? "Ready for analysis · Ask a question in Chat"
-          : "Clarification needed before analysis"}
-      </p>
-      <p className="muted small">
-        {count} {count === 1 ? "dataset" : "datasets"} in file ·{" "}
-        {dataset.worksheet} · {dataset.rowCount} rows · {dataset.columnCount}{" "}
-        columns
-      </p>
-      {dataset.questions.map((question, i) => (
-        <div
-          key={`${question.kind}-${question.column ?? i}`}
-          className="structured-clarification"
-        >
-          <p>{question.label}</p>
-          {question.kind === "header" && (
-            <>
-              <label>
-                Column names row
-                <select
-                  value={header}
-                  onChange={(e) => setHeader(Number(e.target.value))}
-                >
-                  <option value={0}>No header</option>
-                  {dataset.rawPreview.map((row, index) => (
-                    <option key={index} value={index + 1}>
-                      Row {index + 1}:{" "}
-                      {row
-                        .map((c) => String(c.value ?? ""))
-                        .join(" · ")
-                        .slice(0, 110)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() => clarify({ kind: "header", value: header })}
-              >
-                Use this row
-              </button>
-            </>
-          )}
-          {question.kind === "date" && (
-            <div className="button-row">
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() =>
-                  clarify({
-                    kind: "date",
-                    column: question.column,
-                    value: "DMY",
-                  })
-                }
-              >
-                Day / month / year
-              </button>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() =>
-                  clarify({
-                    kind: "date",
-                    column: question.column,
-                    value: "MDY",
-                  })
-                }
-              >
-                Month / day / year
-              </button>
-            </div>
-          )}
-          {(question.kind === "date" || question.kind === "mixed") && (
-            <button
-              className="button"
-              disabled={busy}
-              onClick={() =>
-                clarify({
-                  kind: question.kind,
-                  column: question.column,
-                  value: "text",
-                })
-              }
-            >
-              Keep this column as text
-            </button>
-          )}
-          {question.kind === "formula" && !dataset.missingCached && (
-            <button
-              className="button"
-              disabled={busy}
-              onClick={() => clarify({ kind: "formula", value: "accept" })}
-            >
-              Use saved formula results
-            </button>
-          )}
-        </div>
-      ))}
-      {dataset.warnings
-        .filter((w) => !w.includes("Review and confirm"))
-        .map((warning, i) => (
-          <p className="muted small" key={i}>
-            {warning}
-          </p>
-        ))}
-      <details>
-        <summary>Data preview</summary>
-        <div className="structured-scroll">
-          <table>
-            <thead>
-              <tr>
-                {dataset.columns.map((c) => (
-                  <th key={c.id}>{c.name}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {dataset.rows.slice(0, 5).map((row) => (
-                <tr key={row.sourceRow}>
-                  {dataset.columns.map((c) => (
-                    <td key={c.id}>{String(row.values[c.id] ?? "∅")}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </article>
-  );
-}
-function DatasetCard({
-  dataset,
-  busy,
-  save,
-  remove,
-}: {
-  dataset: Inspection;
-  busy: boolean;
-  save: (mapping: Mapping) => void;
-  remove: () => void;
-}) {
-  const [mapping, setMapping] = useState<Mapping>(dataset.mapping);
-  useEffect(
-    () =>
-      setMapping({
-        ...dataset.mapping,
-        types: Object.fromEntries(dataset.columns.map((c) => [c.id, c.type])),
-        partitionColumns: [
-          ...new Set([
-            ...dataset.mapping.partitionColumns,
-            ...dataset.columns
-              .filter((c) =>
-                /currency|valuta|unit.*measure|unità|^uom$/i.test(c.name),
-              )
-              .map((c) => c.id),
-          ]),
-        ],
-      }),
-    [dataset],
-  );
-  return (
-    <details className="structured-dataset">
-      <summary>
-        {dataset.filename} · {dataset.worksheet} · {dataset.rowCount} rows ×{" "}
-        {dataset.columnCount} columns ·{" "}
-        {dataset.mapping.confirmed ? "Confirmed" : "Review mapping"}
-      </summary>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save({ ...mapping, confirmed: true });
-        }}
-      >
-        <label>
-          Dataset name
-          <input
-            maxLength={100}
-            required
-            value={mapping.name}
-            onChange={(e) => setMapping({ ...mapping, name: e.target.value })}
-          />
-        </label>
-        <label>
-          Header row (0 = no header)
-          <input
-            type="number"
-            min={0}
-            max={50000}
-            required
-            value={mapping.headerRow}
-            onChange={(e) =>
-              setMapping({
-                ...mapping,
-                headerRow: Number(e.target.value),
-                confirmed: false,
-              })
-            }
-          />
-        </label>
-        <button
-          className="button"
-          type="button"
-          disabled={busy}
-          onClick={() => save({ ...mapping, types: {}, confirmed: false })}
-        >
-          Apply header and infer types
-        </button>
-        <div className="structured-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Column</th>
-                <th>Type</th>
-                <th>Missing / invalid</th>
-                <th>Distinct</th>
-                <th>Unit / currency partition</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dataset.columns.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    {c.id}: {c.name}
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`Type for ${c.name}`}
-                      value={mapping.types[c.id] ?? c.type}
-                      onChange={(e) =>
-                        setMapping({
-                          ...mapping,
-                          types: {
-                            ...mapping.types,
-                            [c.id]: e.target.value as ColumnType,
-                          },
-                        })
-                      }
-                    >
-                      {["text", "number", "date", "boolean"].map((t) => (
-                        <option key={t}>{t}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    {c.missing} / {c.invalid}
-                  </td>
-                  <td>{c.distinct}</td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Partition ${c.name}`}
-                      checked={mapping.partitionColumns.includes(c.id)}
-                      onChange={(e) =>
-                        setMapping({
-                          ...mapping,
-                          partitionColumns: e.target.checked
-                            ? [...mapping.partitionColumns, c.id]
-                            : mapping.partitionColumns.filter(
-                                (id) => id !== c.id,
-                              ),
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="muted small">
-          Text preserves identifiers and leading zeros. Dates require
-          YYYY-MM-DD. Mark currency and unit columns as partitions to prevent
-          incompatible totals. Saving a mapping removes its relationships for
-          review.
-        </p>
-        <label>
-          <input
-            type="checkbox"
-            checked={mapping.useCachedFormulas}
-            onChange={(e) =>
-              setMapping({ ...mapping, useCachedFormulas: e.target.checked })
-            }
-          />{" "}
-          I accept that cached formula results may be stale. Use available
-          cached values.
-        </label>
-        <div className="button-row">
-          <button className="button primary" disabled={busy}>
-            Confirm mapping
-          </button>
-          <button
-            type="button"
-            className="button"
-            disabled={busy}
-            onClick={remove}
-          >
-            Remove dataset
-          </button>
-        </div>
-      </form>
-      <ul>
-        {dataset.warnings.map((w, i) => (
-          <li key={i}>{w}</li>
-        ))}
-      </ul>
-      <h4>Data preview (first 20 records)</h4>
-      <div className="structured-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Source row</th>
-              {dataset.columns.map((c) => (
-                <th key={c.id}>
-                  {c.name} ({c.id})
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {dataset.rows.map((r) => (
-              <tr key={r.sourceRow}>
-                <td>{r.sourceRow}</td>
-                {dataset.columns.map((c) => (
-                  <td key={c.id}>{String(r.values[c.id] ?? "∅")}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <details>
-        <summary>Original cells and formula metadata (first 10 rows)</summary>
-        <pre>{JSON.stringify(dataset.rawPreview, null, 2)}</pre>
-      </details>
-    </details>
-  );
-}
 export function StructuredKnowledge({
+  documentId,
   assistantId,
+  active,
   revision,
 }: {
   assistantId: string;
+  documentId: string;
+  active: boolean;
   revision: number;
 }) {
+  const t = useText();
+  const [sheet, setSheet] = useState("");
+  const [visited, visit] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [data, setData] = useState<{
     datasets: Inspection[];
     relationships: Relationship[];
@@ -406,20 +75,39 @@ export function StructuredKnowledge({
     useState<Relationship["cardinality"]>("many-to-one");
   const [plan, setPlan] = useState(""),
     [result, setResult] = useState<AnalysisResult | null>(null);
-  const load = useCallback(
-    async () => setData(await request(assistantId)),
-    [assistantId],
-  );
+  const load = useCallback(async () => {
+    setData(await request(assistantId));
+    setLoaded(true);
+  }, [assistantId]);
   useEffect(() => {
-    void load().catch((e) => setError(e.message));
-  }, [load, revision]);
+    if (!active) return;
+    let cancelled = false;
+    void request(assistantId)
+      .then((next) => {
+        if (!cancelled) {
+          setData(next);
+          setLoaded(true);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, assistantId, revision]);
   async function run(body: object) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const value = await request(assistantId, body);
-      await load();
+      if ("action" in body && body.action !== "query") {
+        await load();
+        setResult(null);
+        if (body.action === "mapping" || body.action === "clarify")
+          setNotice(t("Configuration saved.", "Configurazione salvata."));
+      }
       return value;
     } catch (e) {
       setError((e as Error).message);
@@ -428,19 +116,121 @@ export function StructuredKnowledge({
       setBusy(false);
     }
   }
-  if (!data.datasets.length && !error) return null;
-  const l = data.datasets.find((d) => d.id === left),
-    r = data.datasets.find((d) => d.id === right);
+  if (!loaded && !error)
+    return (
+      <p role="status">
+        {t("Reading configuration…", "Lettura configurazione…")}
+      </p>
+    );
+  const selectedDatasets = data.datasets.filter(
+    (dataset) => dataset.documentId === documentId,
+  );
+  const current =
+    selectedDatasets.find((d) => d.id === sheet) ?? selectedDatasets[0];
+  if (!current)
+    return (
+      <p role="status">
+        {error ||
+          t(
+            "Process the file to detect its structure.",
+            "Elabora il file per rilevarne la struttura.",
+          )}
+      </p>
+    );
+  const confirmed = data.datasets.filter((d) => d.mapping.confirmed);
+  const choices = data.candidates.filter((c) =>
+    [c.leftDataset, c.rightDataset].includes(current.id),
+  );
+  const links = data.relationships.filter((c) =>
+    [c.leftDataset, c.rightDataset].includes(current.id),
+  );
+  function describe(id: string, col: string) {
+    const d = data.datasets.find((d) => d.id === id);
+    return [
+      d?.filename,
+      d?.worksheet,
+      d?.columns.find((c) => c.id === col)?.name,
+    ].join(" · ");
+  }
+  function side(first: boolean) {
+    const id = first ? left : right;
+    const dataset = confirmed.find((d) => d.id === id);
+    const setId = first ? setLeft : setRight,
+      setCol = first ? setLeftColumn : setRightColumn;
+    return (
+      <div className="relation-side">
+        <Field
+          label={
+            first
+              ? t("Left dataset", "Dati a sinistra")
+              : t("Right dataset", "Dati a destra")
+          }
+        >
+          <Select
+            required
+            value={id}
+            onChange={(_, x) => {
+              setId(x.value);
+              setCol("");
+            }}
+          >
+            <option value="">{t("Choose…", "Scegli…")}</option>
+            {confirmed.map((d) => (
+              <option
+                disabled={d.id === (first ? right : left)}
+                key={d.id}
+                value={d.id}
+              >
+                {d.filename} · {d.worksheet} · {d.mapping.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label={
+            first
+              ? t("Left key", "Chiave sinistra")
+              : t("Right key", "Chiave destra")
+          }
+        >
+          <Select
+            required
+            disabled={!dataset}
+            value={first ? leftColumn : rightColumn}
+            onChange={(_, x) => setCol(x.value)}
+          >
+            <option value="">{t("Choose…", "Scegli…")}</option>
+            {dataset?.columns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+    );
+  }
+  function chooseSheet(id: string) {
+    visit((old) => Array.from(new Set([...old, current.id])));
+    setSheet(id);
+    setError("");
+    setNotice("");
+    setPlan("");
+    setResult(null);
+    setLeft("");
+    setRight("");
+    setLeftColumn("");
+    setRightColumn("");
+  }
   return (
     <section
-      className="structured-knowledge"
-      aria-label="Structured Data Analysis"
+      className="structured-knowledge settings-page"
+      aria-label={t("Structured Data Analysis", "Analisi dati strutturati")}
     >
-      <h3>Structured Data Analysis</h3>
-      <p className="muted small">
-        Upload a spreadsheet, then ask questions in Chat. Clear files are ready
-        automatically. If something is ambiguous, answer only the clarification
-        below.
+      <h3>{t("Structured Data Analysis", "Analisi dati strutturati")}</h3>
+      <p className="sheet-identity">
+        <strong>{current.filename} · {current.worksheet}</strong> · {current.rowCount} {t("rows", "righe")} ·{" "}
+        {current.columnCount} {t("columns", "colonne")}
       </p>
       {error && (
         <p className="error" role="alert">
@@ -448,67 +238,102 @@ export function StructuredKnowledge({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      {data.datasets.map((d) => (
-        <ImportSummary
-          key={`${d.id}-${d.revision}`}
-          dataset={d}
-          count={
-            data.datasets.filter((other) => other.documentId === d.documentId)
-              .length
-          }
-          busy={busy}
-          clarify={(value) => {
-            void run({ action: "clarify", id: d.id, value });
-          }}
-        />
-      ))}
-      {data.candidates.length > 0 && (
-        <details>
-          <summary>Connect related files (optional)</summary>
-          <p>
-            Each file can already be analysed separately. Confirm only when the
-            named fields represent the same entity.
-          </p>
-          {data.candidates.map(({ label, ...candidate }) => (
-            <div
-              key={`${candidate.leftDataset}-${candidate.rightDataset}-${candidate.leftColumn}-${candidate.rightColumn}`}
+      {selectedDatasets.length > 1 && (
+        <Field label={t("Worksheet", "Foglio di lavoro")}>
+          {selectedDatasets.length <= 5 ? (
+            <RadioGroup
+              aria-label={t("Worksheet", "Foglio di lavoro")}
+              value={current.id}
+              disabled={busy}
+              onChange={(_, x) => chooseSheet(x.value)}
+              style={{
+                display: "grid",
+                gridTemplateColumns:
+                  "repeat(auto-fit,minmax(min(185px,100%),1fr))",
+              }}
             >
-              <p>{label}</p>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() => {
-                  void run({ action: "relationship", value: candidate });
-                }}
-              >
-                Yes, connect these fields
-              </button>
-            </div>
-          ))}
-        </details>
+              {selectedDatasets.map((d) => (
+                <Radio
+                  key={d.id}
+                  value={d.id}
+                  label={
+                    d.worksheet +
+                    " · " +
+                    (d.mapping.confirmed
+                      ? t("Ready", "Pronto")
+                      : t("Review", "Da verificare"))
+                  }
+                />
+              ))}
+            </RadioGroup>
+          ) : (
+            <Select
+              disabled={busy}
+              value={current.id}
+              onChange={(_, x) => chooseSheet(x.value)}
+            >
+              {selectedDatasets.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.worksheet} ·{" "}
+                  {d.mapping.confirmed
+                    ? t("Ready", "Pronto")
+                    : t("Review", "Da verificare")}
+                </option>
+              ))}
+            </Select>
+          )}{" "}
+        </Field>
       )}
-      <details className="structured-advanced">
-        <summary>Advanced Settings</summary>
-        {data.datasets.map((d) => (
-          <DatasetCard
-            key={d.id}
-            dataset={d}
-            busy={busy}
-            save={(mapping) => {
-              void run({ action: "mapping", id: d.id, value: mapping });
-            }}
-            remove={() => {
-              if (
-                window.confirm(
-                  "Remove this derived dataset and its relationships? The original file is kept.",
-                )
-              )
-                void run({ action: "deleteDataset", id: d.id });
-            }}
-          />
+      {selectedDatasets.map((d) => (
+        <div key={d.id} hidden={d.id !== current.id}>
+          {(d.id === current.id || visited.includes(d.id)) && (
+            <MappingEditor
+              key={JSON.stringify(d.mapping)}
+              dataset={d}
+              busy={busy}
+              run={run}
+              linked={data.relationships.some((r) =>
+                [r.leftDataset, r.rightDataset].includes(d.id),
+              )}
+            />
+          )}
+        </div>
+      ))}
+      <details className="relationships" key={current.id}>
+        <summary>
+          {t("Relationships", "Relazioni")} · {links.length}{" "}
+          {t("saved", "salvate")} · {choices.length}{" "}
+          {t("suggested", "suggerite")}
+        </summary>
+        {!current.mapping.confirmed && (
+          <p>
+            {t("Confirm the worksheet first.", "Conferma prima il foglio.")}
+          </p>
+        )}
+        {choices.map((c) => (
+          <div
+            key={c.leftDataset + c.leftColumn + c.rightDataset + c.rightColumn}
+            className="relation-choice"
+          >
+            <p>
+              {describe(c.leftDataset, c.leftColumn)} →{" "}
+              {describe(c.rightDataset, c.rightColumn)}
+            </p>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setLeft(c.leftDataset);
+                setLeftColumn(c.leftColumn);
+                setRight(c.rightDataset);
+                setRightColumn(c.rightColumn);
+                setCardinality(c.cardinality);
+              }}
+            >
+              {t("Use suggestion", "Usa suggerimento")}
+            </Button>
+          </div>
         ))}
-        <details>
-          <summary>Relationships ({data.relationships.length})</summary>
+        {current.mapping.confirmed && (
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -524,131 +349,98 @@ export function StructuredKnowledge({
               });
               if (saved)
                 setNotice(
-                  `Relationship saved. ${saved.unmatchedLeftRows} left rows have missing or unmatched keys.`,
+                  t(
+                    "Relationship saved. Unmatched rows",
+                    "Relazione salvata. Righe senza corrispondenza",
+                  ) +
+                    " · " +
+                    saved.unmatchedLeftRows,
                 );
             }}
           >
-            <label>
-              Left dataset
-              <select
-                required
-                value={left}
-                onChange={(e) => {
-                  setLeft(e.target.value);
-                  setLeftColumn("");
-                }}
-              >
-                <option value="">Choose…</option>
-                {data.datasets.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.mapping.name} · {d.filename}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Left key
-              <select
-                required
-                value={leftColumn}
-                onChange={(e) => setLeftColumn(e.target.value)}
-              >
-                <option value="">Choose…</option>
-                {l?.columns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.id})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Right dataset
-              <select
-                required
-                value={right}
-                onChange={(e) => {
-                  setRight(e.target.value);
-                  setRightColumn("");
-                }}
-              >
-                <option value="">Choose…</option>
-                {data.datasets.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.mapping.name} · {d.filename}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Right key
-              <select
-                required
-                value={rightColumn}
-                onChange={(e) => setRightColumn(e.target.value)}
-              >
-                <option value="">Choose…</option>
-                {r?.columns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.id})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Expected key cardinality
-              <select
+            {side(true)}
+            {side(false)}
+            <Field label={t("Cardinality", "Cardinalità")}>
+              <Select
                 value={cardinality}
-                onChange={(e) =>
-                  setCardinality(e.target.value as Relationship["cardinality"])
+                onChange={(_, x) =>
+                  setCardinality(x.value as Relationship["cardinality"])
                 }
               >
-                {[
-                  "one-to-one",
-                  "many-to-one",
-                  "one-to-many",
-                  "many-to-many",
-                ].map((v) => (
-                  <option key={v}>{v}</option>
+                {Object.entries({
+                  "one-to-one": "1 → 1",
+                  "many-to-one": "N → 1",
+                  "one-to-many": "1 → N",
+                  "many-to-many": "N → N",
+                }).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
                 ))}
-              </select>
-            </label>
-            <p className="muted small">
-              Verify that these identifiers represent the same entities.
-              Many-to-many joins can multiply quantities; aggregate
-              deliberately.
+              </Select>
+            </Field>
+            <p>
+              {t(
+                "Confirm only matching entities. Many-to-many joins can multiply totals.",
+                "Conferma solo entità corrispondenti. Le relazioni molti a molti possono moltiplicare i totali.",
+              )}
             </p>
-            <button disabled={busy} className="button">
-              Confirm relationship
-            </button>
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                !leftColumn ||
+                !rightColumn ||
+                ![left, right].includes(current.id)
+              }
+              appearance="primary"
+            >
+              {t("Confirm relationship", "Conferma relazione")}
+            </Button>
           </form>
-          {data.relationships.map((rel) => (
-            <div key={rel.id}>
-              <p>
-                {
-                  data.datasets.find((d) => d.id === rel.leftDataset)?.mapping
-                    .name
-                }
-                .{rel.leftColumn} →{" "}
-                {
-                  data.datasets.find((d) => d.id === rel.rightDataset)?.mapping
-                    .name
-                }
-                .{rel.rightColumn} ({rel.cardinality})
-              </p>
-              <button
-                className="button"
-                disabled={busy}
-                onClick={() =>
-                  void run({ action: "deleteRelationship", id: rel.id })
-                }
-              >
-                Remove relationship
-              </button>
-            </div>
-          ))}
-        </details>
+        )}
+        {links.map((rel) => (
+          <div key={rel.id}>
+            <p>
+              {describe(rel.leftDataset, rel.leftColumn)} →{" "}
+              {describe(rel.rightDataset, rel.rightColumn)} · {rel.cardinality}
+            </p>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run({ action: "deleteRelationship", id: rel.id })
+              }
+            >
+              {t("Remove relationship", "Rimuovi relazione")}
+            </Button>
+          </div>
+        ))}
+      </details>
+      <details className="structured-advanced" key={"advanced-" + current.id}>
+        <summary>{t("Advanced Settings", "Impostazioni avanzate")}</summary>
+        <Button
+          disabled={busy}
+          onClick={() => {
+            if (
+              window.confirm(
+                t(
+                  "Remove this dataset and its relationships? The original file is kept.",
+                  "Rimuovere i dati derivati e le relazioni? Il file originale rimane invariato.",
+                ),
+              )
+            )
+              void run({ action: "deleteDataset", id: current.id });
+          }}
+        >
+          {t("Remove dataset", "Rimuovi dati derivati")}
+        </Button>
         <details>
-          <summary>Query editor and downloadable results</summary>
+          <summary>
+            {t(
+              "Query editor and downloadable results",
+              "Editor di interrogazioni ed esportazione",
+            )}
+          </summary>
           <p>
             Use Chat for natural-language planning, or execute a validated JSON
             plan here without an AI model. No SQL or code is accepted.
@@ -656,7 +448,7 @@ export function StructuredKnowledge({
           <button
             className="button"
             onClick={() => {
-              const d = data.datasets[0];
+              const d = current;
               if (d)
                 setPlan(
                   JSON.stringify(
@@ -671,10 +463,10 @@ export function StructuredKnowledge({
                 );
             }}
           >
-            Load preview query
+            {t("Load preview query", "Prepara query di esempio")}
           </button>
           <label>
-            Query plan
+            {t("Query plan", "Piano di interrogazione")}
             <textarea
               rows={12}
               maxLength={60000}
@@ -694,10 +486,15 @@ export function StructuredKnowledge({
               }
             }}
           >
-            Run read-only query
+            {t("Run read-only query", "Esegui in sola lettura")}
           </button>
           <details>
-            <summary>Dataset and relationship identifiers</summary>
+            <summary>
+              {t(
+                "Dataset and relationship identifiers",
+                "Identificatori di dati e relazioni",
+              )}
+            </summary>
             <pre>
               {JSON.stringify(
                 {
@@ -758,7 +555,10 @@ export function StructuredKnowledge({
                   setTimeout(() => URL.revokeObjectURL(url), 1000);
                 }}
               >
-                Download result and evidence
+                {t(
+                  "Download result and evidence",
+                  "Scarica risultato ed evidenze",
+                )}
               </button>
               <pre>{JSON.stringify(result.warnings, null, 2)}</pre>
             </>
@@ -766,5 +566,358 @@ export function StructuredKnowledge({
         </details>
       </details>
     </section>
+  );
+}
+
+function MappingEditor({
+  dataset: d,
+  busy,
+  run,
+  linked,
+}: {
+  dataset: Inspection;
+  busy: boolean;
+  run: (body: object) => Promise<unknown>;
+  linked: boolean;
+}) {
+  const t = useText();
+  const [mapping, set] = useState(d.mapping);
+  const [page, setPage] = useState(0);
+  const [accept, ack] = useState(false);
+  const changed = mapping.headerRow !== d.mapping.headerRow;
+  const dirty = JSON.stringify(mapping) !== JSON.stringify(d.mapping);
+  const headerQuestion = d.questions.some((q) => q.kind === "header");
+  const formulaQuestion = d.questions.some((q) => q.kind === "formula");
+  const maxRow = Math.min(50000, d.rowCount + d.mapping.headerRow);
+  const [message, notify] = useState("");
+  const clarify = async (
+    kind: string,
+    value: string | number,
+    column?: string,
+  ) => {
+    if (
+      await run({ action: "clarify", id: d.id, value: { kind, value, column } })
+    )
+      notify(t("Answer saved.", "Risposta salvata."));
+  };
+  const patch = (values: Partial<Mapping>) => {
+    set({ ...mapping, ...values });
+    notify("");
+  };
+  const submit = async (infer = false) => {
+    if (
+      linked &&
+      !window.confirm(
+        t(
+          "Saving removes the existing relationships for review. Continue?",
+          "Il salvataggio rimuove le relazioni da verificare. Continuare?",
+        ),
+      )
+    )
+      return;
+    if (infer && headerQuestion) {
+      await clarify("header", mapping.headerRow);
+      return;
+    }
+    const value = infer
+      ? {
+          ...mapping,
+          types: {},
+          headerReviewed: true,
+          reviewedColumns: [],
+          dateFormats: {},
+          confirmed: false,
+        }
+      : { ...mapping, confirmed: true };
+    if (await run({ action: "mapping", id: d.id, value }))
+      notify(t("Mapping saved.", "Configurazione salvata."));
+  };
+  return (
+    <fieldset disabled={busy} className="mapping-editor">
+      <p role="status">
+        {d.mapping.confirmed
+          ? t("Ready for analysis", "Pronto per l’analisi")
+          : t("Review before analysis", "Verifica prima dell’analisi")}
+      </p>
+      <CapabilitySwitch
+        label={t("Header row", "Riga di intestazione")}
+        hint={
+          t("Current setting", "Configurazione corrente") +
+          " · " +
+          (d.mapping.headerRow || t("No header", "Nessuna intestazione"))
+        }
+        checked={mapping.headerRow > 0}
+        disabled={busy || !maxRow}
+        onChange={(v) => patch({ headerRow: v ? d.mapping.headerRow || 1 : 0 })}
+      />
+      {mapping.headerRow > 0 && (
+        <SettingsRow
+          label={t("Column names row", "Riga dei nomi")}
+          htmlFor={"header-" + d.id}
+        >
+          <SpinButton
+            id={"header-" + d.id}
+            min={1}
+            max={maxRow}
+            value={mapping.headerRow}
+            onChange={(_, x) => {
+              const n = Number(x.value ?? x.displayValue);
+              if (Number.isInteger(n) && n >= 1 && n <= maxRow)
+                patch({ headerRow: n });
+            }}
+          />
+        </SettingsRow>
+      )}
+      {(changed || headerQuestion) && (
+        <>
+          <p>
+            {t(
+              "Recheck column names and types after changing the header.",
+              "Verifica nomi e tipi dopo la modifica dell’intestazione.",
+            )}
+          </p>
+          <Button onClick={() => void submit(true)}>
+            {t(
+              "Apply header and infer types",
+              "Applica intestazione e rileva tipi",
+            )}
+          </Button>
+        </>
+      )}
+      {!changed && !headerQuestion && (
+        <>
+          {d.questions.map((q, i) => {
+            const name = d.columns.find((c) => c.id === q.column)?.name;
+            if (q.kind === "formula" || q.kind === "header") return null;
+            if (q.kind === "empty")
+              return (
+                <p key={i}>
+                  {t(
+                    "Correct empty records or Excel errors in the file and import again.",
+                    "Correggi i dati mancanti o gli errori Excel e importa di nuovo.",
+                  )}
+                </p>
+              );
+            return (
+              <div key={i} className="clarify-choice">
+                <strong>{name}</strong>
+                <p>
+                  {q.kind === "date"
+                    ? t("Choose the date order.", "Scegli l’ordine della data.")
+                    : t(
+                        "Mixed values detected. Keep as text or correct the column type.",
+                        "Valori misti. Mantieni come testo o correggi il tipo.",
+                      )}
+                </p>
+                <div className="button-row">
+                  {q.kind === "date" && (
+                    <>
+                      <Button
+                        disabled={dirty}
+                        onClick={() => void clarify("date", "DMY", q.column)}
+                      >
+                        {t("Day / month / year", "Giorno / mese / anno")}
+                      </Button>
+                      <Button
+                        disabled={dirty}
+                        onClick={() => void clarify("date", "MDY", q.column)}
+                      >
+                        {t("Month / day / year", "Mese / giorno / anno")}
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    disabled={dirty}
+                    onClick={() => void clarify(q.kind, "text", q.column)}
+                  >
+                    {t("Keep as text", "Mantieni testo")}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          {d.formulas > 0 && (
+            <div className="clarify-choice">
+              <strong>
+                {t("Formula results", "Risultati formule")} · {d.formulas}
+              </strong>
+              <p>
+                {t(
+                  "Formulas are never executed. Saved results may be stale.",
+                  "Le formule non vengono eseguite. I risultati salvati possono essere obsoleti.",
+                )}
+              </p>
+              {d.missingCached > 0 ? (
+                <p>
+                  {t(
+                    "Missing results. Recalculate, save and import again.",
+                    "Risultati mancanti. Ricalcola, salva e importa di nuovo.",
+                  )}
+                </p>
+              ) : (
+                <>
+                  <Checkbox
+                    label={t(
+                      "I accept the risk of stale results",
+                      "Accetto il rischio di risultati obsoleti",
+                    )}
+                    checked={
+                      formulaQuestion ? accept : mapping.useCachedFormulas
+                    }
+                    onChange={(_, x) =>
+                      formulaQuestion
+                        ? ack(x.checked === true)
+                        : patch({ useCachedFormulas: x.checked === true })
+                    }
+                  />
+                  {formulaQuestion && (
+                    <Button
+                      disabled={!accept || dirty}
+                      onClick={() => void clarify("formula", "accept")}
+                    >
+                      {t(
+                        "Use saved formula results",
+                        "Usa i risultati salvati",
+                      )}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <details className="column-options">
+            <summary>
+              {t("Column types and partitions", "Tipi e partizioni")} ·{" "}
+              {d.columnCount}
+            </summary>
+            <p>
+              {t(
+                "Text preserves leading zeros. Partition by currency or unit to keep totals separate.",
+                "Il testo conserva gli zeri iniziali. Separa i totali per valuta o unità.",
+              )}
+            </p>
+            {d.columns.slice(page * 6, page * 6 + 6).map((c) => (
+              <div key={c.id} className="column-choice">
+                <div>
+                  <strong>{c.name}</strong>
+                  <p>
+                    {t("Missing", "Mancanti")} {c.missing} ·{" "}
+                    {t("Invalid", "Non validi")} {c.invalid} ·{" "}
+                    {t("Distinct", "Distinti")} {c.distinct}
+                  </p>
+                </div>
+                <Select
+                  aria-label={t("Type for ", "Tipo di ") + c.name}
+                  value={mapping.types[c.id] ?? c.type}
+                  onChange={(_, x) =>
+                    patch({
+                      types: {
+                        ...mapping.types,
+                        [c.id]: x.value as ColumnType,
+                      },
+                    })
+                  }
+                >
+                  {Object.entries({
+                    text: t("Text", "Testo"),
+                    number: t("Number", "Numero"),
+                    date: t("Date", "Data"),
+                    boolean: t("Boolean", "Booleano"),
+                  }).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+                <Switch
+                  label={t("Partition", "Partizione")}
+                  aria-label={t("Partition ", "Partizione ") + c.name}
+                  disabled={busy || isPartitionName(c.name)}
+                  checked={mapping.partitionColumns.includes(c.id)}
+                  onChange={(_, x) =>
+                    patch({
+                      partitionColumns: x.checked
+                        ? [...mapping.partitionColumns, c.id]
+                        : mapping.partitionColumns.filter((id) => id !== c.id),
+                    })
+                  }
+                />
+              </div>
+            ))}
+            {d.columns.length > 6 && (
+              <div className="button-row">
+                <Button disabled={!page} onClick={() => setPage(page - 1)}>
+                  {t("Previous", "Precedenti")}
+                </Button>
+                <Button
+                  disabled={(page + 1) * 6 >= d.columns.length}
+                  onClick={() => setPage(page + 1)}
+                >
+                  {t("Next", "Successive")}
+                </Button>
+              </div>
+            )}
+          </details>
+          <details>
+            <summary>
+              {t("Dataset name and checks", "Nome e controlli")}
+            </summary>
+            <label>
+              {t("Dataset name", "Nome dei dati")}
+              <input
+                value={mapping.name}
+                required
+                maxLength={100}
+                onChange={(e) => patch({ name: e.target.value })}
+              />
+            </label>
+            {d.warnings.map((w, i) => (
+              <p key={i}>{w}</p>
+            ))}
+          </details>
+        </>
+      )}
+      {linked && (
+        <p>
+          {t(
+            "Saving removes relationships for review.",
+            "Salvando dovrai ricreare le relazioni.",
+          )}
+        </p>
+      )}
+      <div className="settings-actions">
+        <span role="status" className="save-status">
+          {busy
+            ? t("Saving…", "Salvataggio…")
+            : dirty
+              ? t("Unsaved changes", "Modifiche da salvare")
+              : message}
+        </span>
+        <Button
+          disabled={!dirty && !accept}
+          onClick={() => {
+            set(d.mapping);
+            ack(false);
+            notify("");
+          }}
+        >
+          {t("Cancel", "Annulla")}
+        </Button>
+        <Button
+          appearance="primary"
+          disabled={
+            !mapping.name.trim() ||
+            changed ||
+            headerQuestion ||
+            d.questions.some((q) => q.kind === "empty" || q.kind === "date") ||
+            !!d.missingCached ||
+            (formulaQuestion && accept)
+          }
+          onClick={() => void submit()}
+        >
+          {t("Confirm mapping", "Conferma configurazione")}
+        </Button>
+      </div>
+    </fieldset>
   );
 }

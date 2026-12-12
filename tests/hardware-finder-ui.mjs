@@ -142,10 +142,12 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${origin}/?assistant=${a.id}`);
   await page.getByRole("tab", { name: "Models", exact: true }).click();
+  await page.getByRole("button",{name:"Compatibility",exact:true}).click();
+  await page.getByText("Adjust estimates",{exact:true}).click();
   await page
     .getByRole("heading", { name: "Find the right model", exact: true })
     .waitFor();
-  await page.getByText(/RAM libera al rilevamento/).waitFor();
+  await page.getByText(/Free RAM/).waitFor();
   assert.equal(
     Number(await page.getByLabel("Total RAM (GB)").inputValue()),
     detected.hardware.ram,
@@ -188,9 +190,11 @@ try {
       },
     }),
   );
+  await page.getByRole("button",{name:"Catalog",exact:true}).click();
   await page
     .getByRole("button", { name: "Refresh catalog", exact: true })
     .click();
+  await page.getByRole("button",{name:"Compatibility",exact:true}).click();
   await finder.getByRole("heading", { name: "7B", exact: true }).waitFor();
   await finder.getByText(/CPU · slower response/).waitFor();
   await page.getByLabel("Graphics processor").selectOption("dedicated");
@@ -210,6 +214,7 @@ try {
       .model_id,
     a.model_id,
   );
+  await page.getByRole("button",{name:"Catalog",exact:true}).click();
   await page.getByLabel("Search models").fill("testfamily");
   const card = page
     .locator(".model-catalog .hardware-card")
@@ -217,7 +222,7 @@ try {
   await card
     .getByRole("button", { name: "Download model", exact: true })
     .click();
-  await card.getByRole("button", { name: "Installed", exact: true }).waitFor();
+  await card.getByText("INSTALLED",{exact:true}).waitFor();
   assert.equal(pulls, 1);
   assert.equal(
     (await api("/api/workspace")).assistants.find((item) => item.id === a.id)
@@ -247,6 +252,8 @@ try {
   });
   await page.reload();
   await page.getByRole("tab", { name: "Models", exact: true }).click();
+  await page.getByRole("button",{name:"Compatibility",exact:true}).click();
+  await page.getByText("Adjust estimates",{exact:true}).click();
   await page.getByLabel("Total RAM (GB)").fill("12");
   await page.waitForTimeout(1300);
   assert.equal(await page.getByLabel("Total RAM (GB)").inputValue(), "12");

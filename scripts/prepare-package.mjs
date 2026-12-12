@@ -19,11 +19,6 @@ await mkdir(".desktop/app", { recursive: true });
 await cp("desktop", ".desktop/app/desktop", { recursive: true });
 await cp("LICENSE", ".desktop/app/LICENSE");
 await cp("THIRD_PARTY_NOTICES.md", ".desktop/app/THIRD_PARTY_NOTICES.md");
-await mkdir(".desktop/app/services/morphic", { recursive: true });
-await cp("services/morphic/LICENSE", ".desktop/app/services/morphic/LICENSE");
-await cp("services/morphic/NOTICE", ".desktop/app/services/morphic/NOTICE");
-await mkdir(".desktop/app/services/laya", { recursive: true });
-await cp("services/laya/LICENSE", ".desktop/app/services/laya/LICENSE");
 await writeFile(
   ".desktop/app/package.json",
   JSON.stringify(
@@ -103,6 +98,7 @@ const helperBuild = await build({
 // Inventory the actual bundled dependency inputs, not merely production npm edges.
 const tarInputs = Object.keys(helperBuild.metafile.inputs).filter(path => path.startsWith("node_modules/tar/"));
 if (!tarInputs.length) throw new Error("Missing bundled tar dependency evidence.");
+await cp("node_modules/tar/LICENSE.md", ".desktop/resources/helpers/tar-LICENSE.md");
 const tarPackage = JSON.parse(await readFile("node_modules/tar/package.json", "utf8"));
 await writeFile(".desktop/resources/helpers/dependencies.json", JSON.stringify({
   tar: { version: tarPackage.version, inputs: tarInputs.sort() },

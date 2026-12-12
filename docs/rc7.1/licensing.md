@@ -1,0 +1,15 @@
+# RC7.1 distribution inventory
+
+The [lock inventory](lock-inventory.tsv) compares each RC7 root and nested npm lock entry with its disposition. A package path can occur in both locks. Deleting the service lock removes its installation path, even when a separately retained root dependency shares a name. The root lock includes build tools and platform alternatives. Exact installed file inventories remain necessary for each platform.
+
+| Component | RC7 acquisition and obligations | RC7.1 disposition and checks |
+| --- | --- | --- |
+| Morphic adaptation and nested JS packages | Source, Apache-2.0 adaptation notice and separate lock, installed only for optional research | Removed with package, service runner and packaging paths. Historical license and modification notice remain in the immutable RC7 archive. |
+| Laya 0.4.6 and checkpoint | Docker build fetched Python dependencies and first start could fetch model weights; RC7 notice identifies Apache-2.0 | Removed Dockerfile, Python integration and lifecycle. Existing external images, volumes, checkpoints and user records stay on the user's system. |
+| SearXNG | RC7 compose referenced a separately acquired image; RC7 records AGPL obligations | Removed compose and service config. No SearXNG image is an RC7.1 release asset. Existing distributions retain their own obligations. |
+| Wan2.1 / UMT5 / VAE | Engineering recipes and fixtures, no qualified video generation | Keep in Git for engineering; exclude worker sources, fixtures and dedicated recipes from ZIP and standalone tracing. Retain the application's refusal and existing media artifacts. |
+| SDXS Q8_0 and stable-diffusion.cpp | User-acquired components validated by length/hash. Model SHA-256 409ab23582ee074c6b9d5395784fc0741b0599fb9d138686c69087c71678eb6a. The pinned conversion card declares openrail++. | Qualified application integration retained. Neither weights nor backend archives are intended release payloads. Maintainer review of derivative/base terms and notices remains open before any redistribution. [Pinned model](https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/tree/3144d898d61492f8382ffcabec055733fc5b2a0e) |
+| FFmpeg/ffprobe | Application executes system tools for deterministic processing; licensing depends on the specific build and codecs | Retain system-tool integration. Inventory Electron's separately bundled multimedia libraries with the Electron artifact. [Upstream information](https://ffmpeg.org/legal.html) |
+| Electron, Node, Ollama, models, npm dependencies, bundled parser, fonts, icons | Multiple independent licenses; root MIT covers original SIAAS code. Node runtime license, bundled notices and managed-download attribution are required | Retain source notices, verify offline viewer and actual staged licenses. Check platform-native components including Sharp/libvips and Electron's third-party licenses before qualification. |
+
+This technical register records package metadata, acquisition boundaries and remaining review. The previous release and its redistribution record remain available at the RC7 tag.

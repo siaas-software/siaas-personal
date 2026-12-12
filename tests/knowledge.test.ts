@@ -21,6 +21,7 @@ import {
   readLinkedDocument,
   refreshSource,
   removeLocalDocument,
+  setKnowledgeUse,
   saveImportedFile,
   scanFolder,
 } from "../src/lib/local/knowledge";
@@ -278,4 +279,75 @@ test("folder boundaries reject overlap, managed data, traversal and symbolic lin
   } finally {
     f.close();
   }
+});
+
+test("folder toggles preserve child choices, new files and transaction ownership", () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "first.txt"), "Keep this file");
+    const folder = connectFolder(f.db, f.assistant.id, f.folder, false).source!;
+    const child = f.db.rows("documents")[0];
+    const toggle = (kind:"document"|"folder",id:string,enabled:boolean) =>
+      setKnowledgeUse(f.db,f.assistant.id,[{kind,id}],enabled);
+    toggle("document", child.id, false);
+    toggle("folder", folder.id, false);
+    writeFileSync(join(f.folder,"second.txt"), "Keep this too");
+    refreshSource(f.db,folder.id);
+    const second = f.db.rows("documents").find(doc=>doc.title === "second.txt")!;
+    assert.equal(second.enabled,false);
+    toggle("folder", folder.id, true);
+    assert.equal(f.db.get("documents",child.id)?.enabled,false);
+    assert.equal(f.db.get("documents",second.id)?.enabled,true);
+    const other = f.db.put("assistants",{tenant_id:LOCAL_USER_ID,project_id:f.project.id,name:"Other"});
+    const foreign = f.db.put("documents",{tenant_id:LOCAL_USER_ID,assistant_id:other.id,title:"Private"});
+    assert.throws(()=>setKnowledgeUse(f.db,f.assistant.id,[{kind:"document",id:second.id},{kind:"document",id:foreign.id}],false),/outside/);
+    assert.equal(f.db.get("documents",second.id)?.enabled,true);
+    assert.equal(readLinkedDocument(f.db,child).toString(),"Keep this file");
+  } finally {f.close();}
+});
+
+test("RC7 rollback refresh cannot override a disabled folder on return", async () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "later.txt"), "added by older version");
+    writeFileSync(join(f.folder, "excluded.txt"), "pre-existing exclusion");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const docs = f.db.rows("documents");
+    const child = docs.find(d => d.relative_path === "later.txt")!;
+    const excluded = docs.find(d => d.id !== child.id)!;
+    const set = (kind: "document" | "folder", id: string, value: boolean) =>
+      setKnowledgeUse(f.db, f.assistant.id, [{ kind, id }], value);
+    set("document", excluded.id, false);
+    set("folder", source!.id, false);
+    // RC7 refresh stored newly discovered children without either field.
+    f.db.sql.prepare("UPDATE documents SET body=json_remove(body,'$.enabled','$.chat_preference') WHERE id=?").run(child.id);
+    const raw = () => f.db.sql.prepare("SELECT body FROM documents WHERE id=?").get(child.id)!.body;
+    const before = raw();
+    assert.deepEqual(refreshSource(f.db, source!.id).queued, []);
+    assert.equal(f.db.get("documents", child.id)!.enabled, false);
+    const claim = await f.db.rpc("claim_document_local", {target_document: child.id, target_profile: profile});
+    assert.equal(claim.error, null);
+    assert.equal(claim.data, null);
+    assert.equal(raw(), before);
+    set("folder", source!.id, true);
+    assert.equal(f.db.get("documents", child.id)!.enabled, true);
+    assert.equal(f.db.get("documents", excluded.id)!.enabled, false);
+  } finally { f.close(); }
+});
+
+test("structured reads also respect a folder disabled before an RC7 refresh", async () => {
+  const { datasets, importStructured } = await import("../src/lib/structured/store");
+  const f = fixture();
+  try {
+    writeFileSync(join(f.folder, "later.csv"), "Key,Name\n1,Alpha\n2,Beta\n");
+    const { source } = connectFolder(f.db, f.assistant.id, f.folder, false);
+    const [child] = f.db.rows("documents");
+    assert.equal((await importStructured(f.db, child.id)).ok, true);
+    assert.equal(datasets(f.db, f.assistant.id).length, 1);
+    setKnowledgeUse(f.db, f.assistant.id, [{kind: "folder", id: source!.id}], false);
+    f.db.sql.prepare("UPDATE documents SET body=json_remove(body,'$.enabled','$.chat_preference') WHERE id=?").run(child.id);
+    assert.equal(datasets(f.db, f.assistant.id).length, 0);
+    setKnowledgeUse(f.db, f.assistant.id, [{kind: "folder", id: source!.id}], true);
+    assert.equal(datasets(f.db, f.assistant.id).length, 1);
+  } finally { f.close(); }
 });

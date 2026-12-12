@@ -27,13 +27,7 @@ information you need for everyday work.
 
 ## Main features
 
-This README describes the current `develop` branch. **Release availability is
-separate:** the stable installer selects the latest stable release. Structured
-Data Analysis and automatic spreadsheet preparation are available in the published
-release candidate; the six-template catalog and semantic palettes were integrated
-after that candidate and currently require a development build. Check the
-[release notes](https://github.com/siaas-software/siaas-personal/releases) for the
-features included in the version you install.
+This branch tracks RC7.1 development. See the [official releases](https://github.com/siaas-software/siaas-personal/releases) for published functionality.
 
 | Feature | What you can do |
 | --- | --- |
@@ -45,10 +39,7 @@ features included in the version you install.
 | Templates | Start with prepared assistants, then personalize the project and select suitable models. |
 | Models and Overview | Choose and download local models, see which are loaded, and inspect available computer resource readings. |
 
-**Advanced Reasoning (Beta)** and **Advanced Web Research (Beta)** are independent,
-optional modules, off by default. Their supported stacks require Docker; web
-discovery also requires consent for the individual assistant. See the
-[research guide](docs/research-en.md) before enabling them.
+Configured public websites can be consulted on demand within each assistant’s saved scope, page budget and consent.
 
 AI answers can be wrong. Review cited sources, data assumptions and important
 conclusions; local execution does not guarantee answer quality.

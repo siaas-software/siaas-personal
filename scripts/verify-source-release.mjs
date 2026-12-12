@@ -5,14 +5,14 @@ import { readFile, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { validateManifest, stableVersion } from "./lib/distribution.mjs";
+import { validateManifest, releaseVersion, stableVersion } from "./lib/distribution.mjs";
 const directory =
   process.argv.find((a) => a.startsWith("--directory="))?.slice(12) ||
   "dist-source";
 const published = process.argv.includes("--published");
 const { version } = JSON.parse(await readFile("package.json", "utf8"));
 assert(
-  /^\d+\.\d+\.\d+-rc\.\d+$/.test(version),
+  releaseVersion(version) && !stableVersion(version),
   "This verifier requires an RC version",
 );
 const repository = "siaas-software/siaas-personal";

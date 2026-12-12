@@ -12,6 +12,19 @@ const helper=await readFile(join(root,'helpers/install-ollama.cjs'));
 assert(helper.includes(Buffer.from('node_modules/tar/')));
 assert(!helper.includes(Buffer.from('node_modules/app-builder-lib/')));
 assert(!helper.includes(Buffer.from('node_modules/node-gyp/')));
+for (const [packaged, upstream] of [
+  ['server/licenses/zod/LICENSE', 'node_modules/zod/LICENSE'],
+  ['server/licenses/react-markdown/license', 'node_modules/react-markdown/license'],
+  ['server/licenses/@langchain/core/LICENSE', 'node_modules/@langchain/core/LICENSE'],
+  ['server/licenses/@fluentui/react-components/LICENSE', 'node_modules/@fluentui/react-components/LICENSE'],
+  ['server/licenses/@griffel/react/LICENSE.md', 'node_modules/@griffel/react/LICENSE.md'],
+  ...['fluent-system-icons-2.0.348-LICENSE', 'embla-carousel-8.6.0-LICENSE'].map(file => [
+    'server/docs/licensing/notices/' + file, 'docs/licensing/notices/' + file,
+  ]),
+  ['helpers/tar-LICENSE.md', 'node_modules/tar/LICENSE.md'],
+]) {
+  assert.deepEqual(await readFile(join(root, packaged)), await readFile(upstream), packaged);
+}
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){
@@ -34,7 +47,7 @@ if (process.argv.includes('--managed')) {
  assert.deepEqual(files, [
    'LICENSE','THIRD_PARTY_NOTICES.md','desktop/main.cjs','desktop/ollama-assets.json',
    'desktop/ollama-manager.cjs','desktop/preload.cjs','desktop/safe-zip.cjs','desktop/updates.cjs',
-   'package.json','services/laya/LICENSE','services/morphic/LICENSE','services/morphic/NOTICE'
+   'package.json'
  ], 'Unexpected selection in installed application archive');
  assert.deepEqual(vulnerable, [], 'Managed server must exclude build tools and compiler archive parser');
  const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');

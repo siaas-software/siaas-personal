@@ -50,7 +50,7 @@ export function createSourceState() {
   function cleanup(item) {
     const keep = new Set([item.folder, item.previous?.folder]);
     for (const name of readdirSync(versions))
-      if (/^\d+\.\d+\.\d+(?:-rc\.\d+)?-\d+$/.test(name) && !keep.has(name)) {
+      if (/^\d+\.\d+\.\d+(?:-rc\.\d+(?:\.\d+)?)?-\d+$/.test(name) && !keep.has(name)) {
         try {
           rmSync(join(versions, name), { recursive: true, force: true });
         } catch {}

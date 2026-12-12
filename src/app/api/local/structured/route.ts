@@ -15,9 +15,25 @@ export async function GET(req: Request) {
   try {
     const { db } = await localWorkspace();
     const id = uuid.parse(new URL(req.url).searchParams.get("assistant"));
+    const inspections = inspectDatasets(db, id);
+    // Keep the existing inspection response for analysis callers. The configuration
+    // surface only needs schema, counts and review flags, never cell samples.
+    const metadata =
+      new URL(req.url).searchParams.get("view") === "configuration";
     return Response.json(
       {
-        datasets: inspectDatasets(db, id),
+        datasets: metadata
+          ? inspections.map(
+              ({ rows, rawPreview, columns, questions, ...info }) => ({
+                ...info,
+                columns: columns.map(({ min, max, ...column }) => column),
+                questions: questions.map(({ kind, column }) => ({
+                  kind,
+                  column,
+                })),
+              }),
+            )
+          : inspections,
         relationships: relations(db, id),
         candidates: relationshipCandidates(db, id),
       },

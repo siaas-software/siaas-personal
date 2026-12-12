@@ -32,6 +32,9 @@ try {
   });
   assert(project.id);
   await page.getByRole("button",{name:"Settings",exact:true}).click();
+  const settings = page.getByRole("navigation", { name: "Settings sections" });
+  assert.equal(await settings.getByRole("button", { name: "About", exact: true }).getAttribute("aria-current"), "location");
+  await settings.getByRole("button", { name: "Updates", exact: true }).click();
   await page.getByRole("heading",{name:"Application updates"}).waitFor();
   assert.equal(await page.getByLabel("Password",{exact:true}).count(),0);
   const workspace=await page.evaluate(async()=>(await(await fetch('/api/workspace')).json()));

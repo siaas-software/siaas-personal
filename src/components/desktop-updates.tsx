@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import {Button} from "@fluentui/react-components";
 import type { DesktopUpdateState } from "@/desktop";
 
 export function DesktopUpdatesPanel() {
@@ -46,23 +47,23 @@ export function DesktopUpdatesPanel() {
         </p>
       )}
       <div className="update-actions">
-        <button
+        <Button
           className="button"
           disabled={!update || busy}
           onClick={() => void action(() => window.siaasDesktop!.checkUpdate())}
         >
           {italian ? "Verifica aggiornamenti" : "Check for updates"}
-        </button>
+        </Button>
         {update?.phase === "available" && (
-          <button
-            className="button primary"
+          <Button
+            appearance="primary" className="button primary"
             disabled={busy}
             onClick={() =>
               void action(() => window.siaasDesktop!.installUpdate())
             }
           >
             {italian ? "Aggiorna ora" : "Update now"}
-          </button>
+          </Button>
         )}
       </div>
       {error && (

@@ -20,11 +20,17 @@ try {
   await page.addInitScript(()=>{
     window.siaasDesktop={updateState:async()=>({version:'1.2.0',phase:'idle',supported:true,message:''}),checkUpdate:async()=>({version:'1.2.0',phase:'current',supported:true,message:'Up to date'}),onUpdateState:()=>()=>{}};
   });
+  await page.goto(origin+'/app');await page.locator('.fui-FluentProvider .app-shell').waitFor();
+  await page.goto(origin+'/external');await page.locator('.fui-FluentProvider .quote-demo').waitFor();
+  await page.getByRole('button',{name:'Calculate estimate'}).click();
   await page.goto(origin);await page.getByRole('heading',{name:'Your projects.'}).waitFor();
   assert.equal((await fetch(origin+'/api/workspace')).status,403);
   const created=await page.evaluate(async()=>{const r=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Guest persists',description:'',color:'#ffffff'})});return {status:r.status,body:await r.json()};});
   assert.equal(created.status,201);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  const settings = page.getByRole("navigation", { name: "Settings sections" });
+  assert.equal(await settings.getByRole("button", { name: "About", exact: true }).getAttribute("aria-current"), "location");
+  await settings.getByRole("button", { name: "Updates", exact: true }).click();
   await page.getByRole('heading',{name:'Application updates'}).waitFor();
   await page.getByRole('button',{name:'Check for updates',exact:true}).click();
   assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);

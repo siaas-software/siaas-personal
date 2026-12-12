@@ -1,4 +1,6 @@
 "use client";
+import { Button, Checkbox } from "@fluentui/react-components";
+import { AdvancedDisclosure, CapabilitySwitch } from "./settings-controls";
 import { useEffect, useState } from "react";
 import type { Assistant } from "@/lib/catalog";
 
@@ -32,6 +34,8 @@ export function ProjectMcp({
       { server: string; tool: string; digest: string; matched: boolean }[]
     >([]),
     [assigned, setAssigned] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string>();
   const [mode, setMode] = useState("http"),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
@@ -39,6 +43,7 @@ export function ProjectMcp({
   const t = (en: string, it: string) => (italian ? it : en);
   useEffect(() => {
     const c = new AbortController();
+    setLoading(true);
     fetch(url + (assistant ? "?assistant=" + assistant : ""), {
       signal: c.signal,
       cache: "no-store",
@@ -50,10 +55,14 @@ export function ProjectMcp({
           setServers(data.servers);
           setRequested(data.requested);
           setAssigned(data.assignments ?? {});
+          setLoadedFor(assistant);
         }
       })
       .catch(() => {
         if (!c.signal.aborted) setFailed(true);
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [url, assistant, refresh]);
@@ -70,84 +79,94 @@ export function ProjectMcp({
     } catch {
       setFailed(true);
     } finally {
+      setLoadedFor(undefined);
+      setLoading(true);
       setBusy(false);
       setRefresh((n) => n + 1);
     }
   }
   return (
-    <fieldset disabled={busy}>
+    <fieldset className="ds-project-settings" disabled={busy}>
       <legend>{t("MCP connections", "Connessioni MCP")}</legend>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          void apply({
-            op: "save",
-            name: data.get("name"),
-            config:
-              mode === "http"
-                ? {
-                    transport: mode,
-                    endpoint: data.get("endpoint"),
-                    allowLoopback: data.has("loopback"),
-                  }
-                : {
-                    transport: mode,
-                    executable: data.get("executable"),
-                    sha256: data.get("sha256"),
-                  },
-          });
-        }}
-      >
-        <label>
-          {t("Connection name", "Nome connessione")}
-          <input
-            name="name"
-            required
-            pattern="[A-Za-z][A-Za-z0-9 _\-]{0,79}"
-            maxLength={80}
-          />
-        </label>
-        <label>
-          {t("Transport", "Trasporto")}
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="http">Streamable HTTP</option>
-            <option value="stdio">stdio</option>
-          </select>
-        </label>
-        {mode === "http" ? (
-          <>
-            <label>
-              Endpoint
-              <input name="endpoint" type="url" required />
-            </label>
-            <label>
-              <input type="checkbox" name="loopback" />
-              {t(
-                "Allow this local 127.0.0.1 endpoint",
-                "Autorizza questo endpoint locale 127.0.0.1",
-              )}
-            </label>
-          </>
-        ) : (
-          <>
-            <label>
-              {t("Standalone executable path", "Percorso eseguibile autonomo")}
-              <input name="executable" required />
-            </label>
-            <label>
-              SHA-256
-              <input name="sha256" pattern="[0-9a-f]{64}" required />
-            </label>
-          </>
-        )}
-        <button>{t("Save connection", "Salva connessione")}</button>
-      </form>
+      <AdvancedDisclosure title={t("Add connection", "Aggiungi connessione")}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            void apply({
+              op: "save",
+              name: data.get("name"),
+              config:
+                mode === "http"
+                  ? {
+                      transport: mode,
+                      endpoint: data.get("endpoint"),
+                      allowLoopback: data.has("loopback"),
+                    }
+                  : {
+                      transport: mode,
+                      executable: data.get("executable"),
+                      sha256: data.get("sha256"),
+                    },
+            });
+          }}
+        >
+          <label>
+            {t("Connection name", "Nome connessione")}
+            <input
+              name="name"
+              required
+              pattern="[A-Za-z][A-Za-z0-9 _\-]{0,79}"
+              maxLength={80}
+            />
+          </label>
+          <label>
+            {t("Transport", "Trasporto")}
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="http">Streamable HTTP</option>
+              <option value="stdio">stdio</option>
+            </select>
+          </label>
+          {mode === "http" ? (
+            <>
+              <label>
+                Endpoint
+                <input name="endpoint" type="url" required />
+              </label>
+              <Checkbox
+                name="loopback"
+                label={t(
+                  "Allow this local 127.0.0.1 endpoint",
+                  "Autorizza questo endpoint locale 127.0.0.1",
+                )}
+              />
+            </>
+          ) : (
+            <>
+              <label>
+                {t(
+                  "Standalone executable path",
+                  "Percorso eseguibile autonomo",
+                )}
+                <input name="executable" required />
+              </label>
+              <label>
+                SHA-256
+                <input name="sha256" pattern="[0-9a-f]{64}" required />
+              </label>
+            </>
+          )}
+          <Button appearance="primary" type="submit">
+            {t("Save connection", "Salva connessione")}
+          </Button>
+        </form>
+      </AdvancedDisclosure>
       <label>
         {t("Assign tools to assistant", "Assegna strumenti all’assistente")}
         <select
           value={assistant}
           onChange={(e) => {
+            setLoading(true);
             setAssigned({});
             setAssistant(e.target.value);
           }}
@@ -180,7 +199,7 @@ export function ProjectMcp({
         </section>
       )}
       {servers.map((s) => (
-        <section key={s.id}>
+        <section className="ds-entry" key={s.id}>
           <h4>{s.name}</h4>
           <p>
             {s.config.endpoint ?? s.config.executable} · {s.status}
@@ -226,38 +245,47 @@ export function ProjectMcp({
             <details key={tool.name}>
               <summary>{tool.name}</summary>
               <p>{tool.description}</p>
-              <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-              <code>
-                /mcp {s.id} {tool.name} {"{}"}
-              </code>
-              <p>
+              <details>
+                <summary>
+                  {t("Schema and chat command", "Schema e comando chat")}
+                </summary>
+                <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
                 <code>{tool.capability}</code>
-              </p>
-              <p>
-                {t("Chat command", "Comando chat")}{" "}
-                <code>{`/mcp ${s.id} ${tool.name} {}`}</code>
-              </p>
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={!assistant}
-                  checked={assigned[tool.capability] === tool.digest}
-                  onChange={(e) =>
-                    void apply({
-                      op: "assign",
-                      id: s.id,
-                      assistant,
-                      name: tool.name,
-                      digest: tool.digest,
-                      enabled: e.target.checked,
-                    })
-                  }
-                />
-                {t(
+                <p>
+                  <code>{`/mcp ${s.id} ${tool.name} {}`}</code>
+                </p>
+              </details>
+              <CapabilitySwitch
+                label={t(
                   "Available to selected assistant",
                   "Disponibile per l’assistente selezionato",
                 )}
-              </label>
+                hint={
+                  assistant
+                    ? t(
+                        "Changes apply immediately.",
+                        "Le modifiche sono immediate.",
+                      )
+                    : t(
+                        "Select an assistant to assign this tool.",
+                        "Seleziona un assistente per assegnare lo strumento.",
+                      )
+                }
+                disabled={
+                  !assistant || busy || loading || loadedFor !== assistant
+                }
+                checked={assigned[tool.capability] === tool.digest}
+                onChange={(checked) =>
+                  void apply({
+                    op: "assign",
+                    id: s.id,
+                    assistant,
+                    name: tool.name,
+                    digest: tool.digest,
+                    enabled: checked,
+                  })
+                }
+              />
             </details>
           ))}
         </section>

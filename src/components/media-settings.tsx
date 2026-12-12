@@ -1,4 +1,5 @@
 "use client";
+import { CapabilitySwitch } from "./settings-controls";
 import { useEffect, useState } from "react";
 import { mediaJob, videoInputs } from "@/lib/local/media/plan";
 import type { Assistant } from "@/lib/catalog";
@@ -99,7 +100,12 @@ export function MediaSettings({
   return (
     <section className="panel settings-panel media-settings">
       <h2>Media Engine</h2>
-      <p>{t("RC7 supports deterministic video processing with FFmpeg. Generative video is disabled on all hardware.", "RC7 supporta l’elaborazione video deterministica con FFmpeg. La generazione video è disattivata su tutti i profili hardware.")}</p>
+      <p>
+        {t(
+          "RC7 supports deterministic video processing with FFmpeg. Generative video is disabled on all hardware.",
+          "RC7 supporta l’elaborazione video deterministica con FFmpeg. La generazione video è disattivata su tutti i profili hardware.",
+        )}
+      </p>
       {deterministic && (
         <p>
           {t(
@@ -118,36 +124,40 @@ export function MediaSettings({
                 )
               : t("CPU processing", "Elaborazione CPU")}
           </legend>
-          <label>
-            <input
-              type="checkbox"
-              checked={config.enabled}
-              disabled={!qualification && !config.ffmpeg && !config.enabled}
-              onChange={(e) => {
-                const enabled = e.target.checked;
-                void change(() =>
-                  fetch("/api/local/media", {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      enabled,
-                      generation: enabled && config.generation,
-                      threads: config.threads,
-                    }),
+          <CapabilitySwitch
+            label={
+              qualification
+                ? t(
+                    "Enable the local Media Engine for testing",
+                    "Abilita il Media Engine locale per la prova",
+                  )
+                : t(
+                    "Enable local CPU processing",
+                    "Abilita elaborazione CPU locale",
+                  )
+            }
+            hint={t(
+              "Applies immediately. Turning this off also disables image generation.",
+              "Si applica subito. Disattivando questa opzione si disabilita anche la generazione di immagini.",
+            )}
+            checked={config.enabled}
+            disabled={
+              busy || (!qualification && !config.ffmpeg && !config.enabled)
+            }
+            onChange={(enabled) => {
+              void change(() =>
+                fetch("/api/local/media", {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    enabled,
+                    generation: enabled && config.generation,
+                    threads: config.threads,
                   }),
-                );
-              }}
-            />
-            {qualification
-              ? t(
-                  "Enable the local Media Engine for testing",
-                  "Abilita il Media Engine locale per la prova",
-                )
-              : t(
-                  "Enable local CPU processing",
-                  "Abilita elaborazione CPU locale",
-                )}
-          </label>
+                }),
+              );
+            }}
+          />
           {!qualification && !config.ffmpeg && (
             <p>
               {t(
@@ -253,40 +263,43 @@ export function MediaSettings({
                   )}
                 </form>
               ))}
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={
-                    !config.components.model ||
-                    !config.components.backend ||
-                    !config.enabled
-                  }
-                  checked={config.generation}
-                  onChange={(e) => {
-                    const generation = e.target.checked;
-                    void change(() =>
-                      fetch("/api/local/media", {
-                        method: "PUT",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          enabled: config.enabled,
-                          threads: config.threads,
-                          generation,
-                        }),
+              <CapabilitySwitch
+                label={
+                  qualification
+                    ? t(
+                        "Allow a 256 × 256 Vulkan image test",
+                        "Consenti una prova immagine Vulkan di 256 × 256 pixel",
+                      )
+                    : t(
+                        "Enable CPU image generation",
+                        "Abilita generazione immagini su CPU",
+                      )
+                }
+                hint={t(
+                  "Applies immediately. Requires the local model and engine.",
+                  "Si applica subito. Richiede il modello e il motore locali.",
+                )}
+                disabled={
+                  busy ||
+                  !config.components.model ||
+                  !config.components.backend ||
+                  !config.enabled
+                }
+                checked={config.generation}
+                onChange={(generation) => {
+                  void change(() =>
+                    fetch("/api/local/media", {
+                      method: "PUT",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        enabled: config.enabled,
+                        threads: config.threads,
+                        generation,
                       }),
-                    );
-                  }}
-                />
-                {qualification
-                  ? t(
-                      "Allow a 256 × 256 Vulkan image test",
-                      "Consenti una prova immagine Vulkan di 256 × 256 pixel",
-                    )
-                  : t(
-                      "Enable CPU image generation",
-                      "Abilita generazione immagini su CPU",
-                    )}
-              </label>
+                    }),
+                  );
+                }}
+              />
               {config.enabled &&
                 config.generation &&
                 config.components.backend &&

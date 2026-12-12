@@ -1,4 +1,5 @@
 "use client";
+import { Switch } from "@fluentui/react-components";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Assistant, Project, Source } from "@/lib/catalog";
 import type { ProjectOrchestrationConfig } from "@/lib/project-orchestration";
@@ -205,21 +206,17 @@ export function ProjectChat({
       </div>
       {showSettings && (
         <div className="panel" style={{ marginTop: 12, padding: 16 }}>
-          <label style={{ display: "block", marginBottom: 10 }}>
-            <input
-              type="checkbox"
-              checked={config.enabled}
-              onChange={(event) =>
-                setConfig((value) => ({
-                  ...value,
-                  enabled: event.target.checked,
-                }))
-              }
-            />{" "}
-            {it
-              ? "Abilita orchestrazione nel progetto"
-              : "Enable project orchestration"}
-          </label>
+          <Switch
+            label={
+              it
+                ? "Abilita orchestrazione nel progetto"
+                : "Enable project orchestration"
+            }
+            checked={config.enabled}
+            onChange={(_, data) =>
+              setConfig((v) => ({ ...v, enabled: data.checked }))
+            }
+          />
           <p className="muted small">
             {it
               ? "Modalità iniziale: esecuzione sequenziale nell'ordine selezionato, senza pianificatore LLM di progetto."
@@ -302,21 +299,17 @@ export function ProjectChat({
               )}
             </select>
           </label>
-          <label style={{ display: "block", marginTop: 12 }}>
-            <input
-              type="checkbox"
-              checked={config.share_results}
-              onChange={(event) =>
-                setConfig((value) => ({
-                  ...value,
-                  share_results: event.target.checked,
-                }))
-              }
-            />{" "}
-            {it
-              ? "Consenti il passaggio dei risultati testuali tra assistenti selezionati"
-              : "Share text results between selected assistants"}
-          </label>
+          <Switch
+            label={
+              it
+                ? "Consenti il passaggio dei risultati testuali tra assistenti selezionati"
+                : "Share text results between selected assistants"
+            }
+            checked={config.share_results}
+            onChange={(_, data) =>
+              setConfig((v) => ({ ...v, share_results: data.checked }))
+            }
+          />
           <p className="muted small">
             {it
               ? "La condivisione non autorizza ad accedere direttamente ai file o alle URL degli altri assistenti."
@@ -400,7 +393,15 @@ export function ProjectChat({
                           · {step.status}
                         </p>
                         <div className="message-text">
-                          <ChatMarkdown content={step.text} mediaAssistant={step.execution_path==="media" || step.execution_path==="native-action"?step.assistant_id:undefined}/>
+                          <ChatMarkdown
+                            content={step.text}
+                            mediaAssistant={
+                              step.execution_path === "media" ||
+                              step.execution_path === "native-action"
+                                ? step.assistant_id
+                                : undefined
+                            }
+                          />
                         </div>
                         {!!step.sources?.length && (
                           <details className="sources">
@@ -487,7 +488,13 @@ export function ProjectChat({
               </option>
             </select>
           </label>
-          {desktop && <ApprovalRequests projectId={project.id} assistants={assistants} italian={it} />}
+          {desktop && (
+            <ApprovalRequests
+              projectId={project.id}
+              assistants={assistants}
+              italian={it}
+            />
+          )}
           <ChatComposer
             id="project-chat-input"
             label={it ? "Richiesta al progetto" : "Project request"}

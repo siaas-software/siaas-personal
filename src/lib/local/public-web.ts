@@ -66,6 +66,7 @@ export async function readPublicPage(
   raw: string,
   signal: AbortSignal,
   sites?: Website[],
+  enabled?: (url: string) => boolean,
 ) {
   let next = raw;
   for (let redirects = 0; redirects <= 3; redirects++) {
@@ -76,6 +77,7 @@ export async function readPublicPage(
       AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     );
     signal.throwIfAborted();
+    if (enabled?.(url.href) === false) throw new Error("Fonte disattivata.");
     // Resolve once and pin the connection, including every redirect (DNS rebinding).
     const result = await new Promise<{
       status: number;

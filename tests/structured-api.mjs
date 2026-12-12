@@ -465,13 +465,12 @@ try {
       })
       .locator(".assistant-card")
       .click();
-    await page
-      .getByRole("heading", { name: "Structured Data Analysis", exact: true })
-      .waitFor();
-    const { verifyRc2Visuals } = await import("./rc2-visual-checks.mjs");
+    const { verifyRc2Visuals, openDataConfiguration } = await import("./rc2-visual-checks.mjs");
     await verifyRc2Visuals(page, api, projects[0], production, projects[1], finance);
+    await openDataConfiguration(page);
     await page.getByText("Advanced Settings", { exact: true }).click();
-    await page.locator(".structured-dataset summary").first().click();
+    await page.locator(".column-options summary").click();
+    assert.equal(await page.locator(".structured-knowledge table").count(),0);
     await page
       .getByRole("button", { name: "Confirm mapping", exact: true })
       .first()
