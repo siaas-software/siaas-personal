@@ -702,12 +702,12 @@
       "total": 15
     },
     "dependencies": {
-      "prod": 338,
+      "prod": 423,
       "dev": 272,
       "optional": 105,
       "peer": 13,
       "peerOptional": 0,
-      "total": 644
+      "total": 729
     }
   }
 }

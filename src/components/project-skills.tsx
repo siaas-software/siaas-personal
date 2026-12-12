@@ -203,6 +203,7 @@ export function ProjectSkills({
           ))}
         </select>
       </label>
+      {items.length > 0 && <p className="settings-hint">{text("Selection changes apply immediately.","Le modifiche alla selezione si applicano subito.")}</p>}
       {items.map((i) => (
         <div className="ds-entry" key={i.id}>
           <label>

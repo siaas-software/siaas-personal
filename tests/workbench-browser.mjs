@@ -68,7 +68,7 @@ export async function verifyWorkbench({ page, origin, headers }) {
   await use.click();
   assert((await persisted).ok());
   await page.waitForFunction(
-    () => !document.querySelector("[role=switch]").checked,
+    () => !document.querySelector("#assistant-context [role=switch]").checked,
   );
   await capture("inspector");
   await panel.getByRole("button", { name: "Close panel" }).focus();

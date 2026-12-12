@@ -1,4 +1,5 @@
 "use client";
+import { useInterfaceLanguage } from "./interface-language";
 import { useCallback, useEffect, useState } from "react";
 import {
   FileText,
@@ -84,15 +85,22 @@ export function LocalStoragePanel() {
 }
 export function LocalKnowledge({
   onInspect,
+  useControl,
   assistantId,
   revision,
   onChanged,
 }: {
   onInspect: (folder: FolderSource) => void;
+  useControl: (
+    target: { kind: "folder"; id: string },
+    title: string,
+    enabled: boolean,
+  ) => React.ReactNode;
   assistantId: string;
   revision: number;
   onChanged: () => Promise<void>;
 }) {
+  const italian = useInterfaceLanguage();
   const [sources, setSources] = useState<FolderSource[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -161,18 +169,22 @@ export function LocalKnowledge({
     setFormOpen(true);
   }
   return (
-    <section className="local-knowledge" aria-label="Linked folders">
+    <section
+      className="local-knowledge"
+      aria-label={italian ? "Cartelle collegate" : "Linked folders"}
+    >
       <div className="section-toolbar">
         <div>
-          <h3>Linked folders</h3>
+          <h3>{italian ? "Cartelle collegate" : "Linked folders"}</h3>
           <p className="muted small">
-            Files stay in place. Changes are checked when you open the project
-            or select Refresh now.
+            {italian
+              ? "I file restano nella cartella originale."
+              : "Files stay in their original folder."}
           </p>
         </div>
         <button className="button" disabled={busy} onClick={() => edit()}>
           <FolderSymlink size={17} />
-          Link folder
+          {italian ? "Collega cartella" : "Link folder"}
         </button>
       </div>
       {error && (
@@ -317,93 +329,122 @@ export function LocalKnowledge({
       <div className="folder-source-list">
         {sources.map((source) => (
           <article className="folder-source" key={source.id}>
-            <FolderSymlink size={24} />
             <div className="folder-source-info">
-              <button type="button" className="button compact" onClick={()=>onInspect(source)}>{source.path.split(/[/\\]/).filter(Boolean).at(-1) || source.path}</button>
+              <button
+                type="button"
+                className="button compact"
+                onClick={() => onInspect(source)}
+              >
+                {source.path.split(/[/\\]/).filter(Boolean).at(-1) ||
+                  source.path}
+              </button>
               <span>
                 {source.status === "connected"
-                  ? "Connected"
-                  : "Folder unavailable"}{" "}
-                · {source.document_count} documents
-                {source.recursive ? " · Includes subfolders" : ""}
+                  ? italian
+                    ? "Collegata"
+                    : "Connected"
+                  : italian
+                    ? "Cartella non disponibile"
+                    : "Folder unavailable"}{" "}
+                · {source.document_count} {italian ? "documenti" : "documents"}
+                {source.recursive
+                  ? italian
+                    ? " · Sottocartelle"
+                    : " · Includes subfolders"
+                  : ""}
               </span>
+            </div>
+            {useControl(
+              { kind: "folder", id: source.id },
+              source.path.split(/[/\\]/).filter(Boolean).at(-1) || source.path,
+              source.enabled !== false,
+            )}
+            <details className="folder-actions">
+              <summary>
+                {italian ? "Gestisci cartella" : "Manage folder"}
+              </summary>
               <small>
-                Ultimo controllo:{" "}
+                {italian ? "Ultimo controllo" : "Last check"} ·{" "}
                 {source.checked_at
-                  ? new Date(source.checked_at).toLocaleString("en-US")
-                  : "Never"}
+                  ? new Date(source.checked_at).toLocaleString(
+                      italian ? "it-IT" : "en-US",
+                    )
+                  : "—"}
               </small>
               {!!source.skipped && (
-                <small>
-                  {source.skipped} elementi non supportati o esclusi
-                </small>
+                <p>
+                  {source.skipped}{" "}
+                  {italian ? "elementi esclusi" : "items skipped"}
+                </p>
               )}
-              {source.error && <p className="error">{source.error}</p>}
-            </div>
-            <div className="button-row">
-              <button
-                className="button compact"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await index(
-                      await request({
-                        action: "refresh",
-                        assistant_id: assistantId,
-                        source_id: source.id,
-                      }),
-                    );
-                  })
-                }
-              >
-                <RefreshCw size={14} />
-                Refresh now
-              </button>
-              <button
-                className="button compact"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    if (!window.siaasDesktop)
-                      throw new Error("Open the path in your file manager.");
-                    await window.siaasDesktop.openKnowledgeFolder(source.path);
-                  })
-                }
-              >
-                <FolderOpen size={14} />
-                Open folder
-              </button>
-              <button
-                className="button compact"
-                disabled={busy}
-                onClick={() => edit(source)}
-              >
-                Change path
-              </button>
-              <button
-                className="button compact"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Unlink this folder? Its documents and index will be removed from this assistant. Original files stay on your PC.",
-                    )
-                  )
+              <div className="button-row">
+                <button
+                  className="button compact"
+                  disabled={busy}
+                  onClick={() =>
                     void run(async () => {
-                      await request(
-                        { assistant_id: assistantId, source_id: source.id },
-                        "DELETE",
+                      await index(
+                        await request({
+                          action: "refresh",
+                          assistant_id: assistantId,
+                          source_id: source.id,
+                        }),
                       );
-                      setNotice(
-                        "Folder unlinked. Original files remain in place.",
+                    })
+                  }
+                >
+                  <RefreshCw size={14} />
+                  Refresh now
+                </button>
+                <button
+                  className="button compact"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      if (!window.siaasDesktop)
+                        throw new Error("Open the path in your file manager.");
+                      await window.siaasDesktop.openKnowledgeFolder(
+                        source.path,
                       );
-                    });
-                }}
-              >
-                <Unplug size={14} />
-                Unlink
-              </button>
-            </div>
+                    })
+                  }
+                >
+                  <FolderOpen size={14} />
+                  Open folder
+                </button>
+                <button
+                  className="button compact"
+                  disabled={busy}
+                  onClick={() => edit(source)}
+                >
+                  Change path
+                </button>
+                <button
+                  className="button compact"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Unlink this folder? Its documents and index will be removed from this assistant. Original files stay on your PC.",
+                      )
+                    )
+                      void run(async () => {
+                        await request(
+                          { assistant_id: assistantId, source_id: source.id },
+                          "DELETE",
+                        );
+                        setNotice(
+                          "Folder unlinked. Original files remain in place.",
+                        );
+                      });
+                  }}
+                >
+                  <Unplug size={14} />
+                  Unlink
+                </button>
+              </div>
+            </details>
+            {source.error && <p className="error">{source.error}</p>}
           </article>
         ))}
       </div>
