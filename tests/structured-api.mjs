@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real standalone HTTP routes, bundled parser and SQLite; only Ollama is a local fixture.
 // Optional --ui requires a runnable Playwright Chromium installation.
 // SIAAS_TEST_SERVER_ROOT / SIAAS_TEST_NODE also exercise an unpacked distribution.
@@ -140,7 +141,7 @@ try {
         SIAAS_DESKTOP_DEV: "0",
         SIAAS_DESKTOP_KEY: key,
         SIAAS_DESKTOP_ORIGIN: origin,
-        SIAAS_DATA_DIR: join(directory, "profile"),
+        ...fixtureEnv(directory),
         OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
         VERCEL: "0",
         NEXT_TELEMETRY_DISABLED: "1",

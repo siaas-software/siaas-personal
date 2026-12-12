@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real standalone desktop routes and SQLite, isolated from the user's workspace.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -23,7 +24,7 @@ const headers = { 'Content-Type': 'application/json', origin, 'x-siaas-desktop-k
 let logs = '';
 const server = spawn(process.execPath, [resolve('.next/standalone/server.js')], {
   env: { ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port), SIAAS_RUNTIME: 'desktop',
-    SIAAS_DESKTOP_DEV: '1', SIAAS_DESKTOP_KEY: key, SIAAS_DESKTOP_ORIGIN: origin, SIAAS_DATA_DIR: directory,
+    SIAAS_DESKTOP_DEV: '1', SIAAS_DESKTOP_KEY: key, SIAAS_DESKTOP_ORIGIN: origin, ...fixtureEnv(directory),
     VERCEL: '0', OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`, NEXT_TELEMETRY_DISABLED: '1', }, stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stdout.on('data', d => logs += d); server.stderr.on('data', d => logs += d);

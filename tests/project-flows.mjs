@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Acceptance test against the real standalone desktop HTTP server and SQLite.
 // Only Ollama model discovery is simulated; no personal data or installed app is used.
 import { chromium } from 'playwright';
@@ -48,7 +49,7 @@ async function start() {
   server = spawn(process.execPath, [resolve('.next/standalone/server.js')], {
     env: { ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port),
       SIAAS_RUNTIME: 'desktop', SIAAS_DESKTOP_DEV: '1', SIAAS_DESKTOP_KEY: key,
-      SIAAS_DESKTOP_ORIGIN: origin, SIAAS_DATA_DIR: join(directory, 'data'), VERCEL: '0',
+      SIAAS_DESKTOP_ORIGIN: origin, ...fixtureEnv(directory), VERCEL: '0',
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`, NEXT_TELEMETRY_DISABLED: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

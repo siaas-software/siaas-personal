@@ -38,7 +38,7 @@ for (const directory of ["dist", "dist-source"])
 cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });
 if (existsSync("public"))
   cpSync("public", ".next/standalone/public", { recursive: true });
-console.log("SIAAS Personal desktop pronto. Avvia con npm run desktop.");
+console.log("RC7.1 desktop build prepared for a verified installation.");
 
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();
@@ -67,3 +67,10 @@ for (const [path, metadata] of Object.entries(packages)) {
   }
 }
 cpSync("docs/licensing/notices", join(standalone, "docs/licensing/notices"), {recursive:true});
+
+// Validate the same installation before starting the loopback listener.
+const { renameSync, writeFileSync } = await import("node:fs");
+cpSync("scripts/lib/rc71.cjs", join(standalone, "rc71.cjs"));
+renameSync(join(standalone, "server.js"), join(standalone, "server-bound.js"));
+writeFileSync(join(standalone, "server.js"),
+  'import("./rc71.cjs").then(({default: policy}) => { policy.service(); return import("./server-bound.js"); });\n');

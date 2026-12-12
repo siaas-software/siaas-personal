@@ -6,6 +6,7 @@ if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f
 case "$(uname -s)" in Darwin) platform=darwin;; Linux) platform=linux;; *) fail 'Use install.ps1 on Windows.';; esac
 case "$(uname -m)" in x86_64|amd64) arch=x64;; arm64|aarch64) arch=arm64;; *) fail 'Supported architectures: x64 and arm64.';; esac
 if [[ "$platform" == darwin && "$(sysctl -in sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then arch=arm64; fi
+[[ -z "${SIAAS_INSTALL_DIR:-}" ]] || fail 'Stable installer refuses installation path overrides.'
 install_root="${SIAAS_INSTALL_DIR:-$HOME/.local/share/siaas-personal-source}"
 case "$install_root" in /*) ;; *) fail 'SIAAS_INSTALL_DIR must be an absolute path.';; esac
 stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT

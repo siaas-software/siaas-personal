@@ -26,6 +26,7 @@ export async function buildSource({
   source,
   runtime,
   emit,
+  guard = () => {},
 }) {
   const archive = prepared
     ? join(resolve(prepared), "source.zip")
@@ -65,20 +66,31 @@ export async function buildSource({
     "installing",
     "Installing application dependencies with the managed runtime",
   );
-  const npm = (args) =>
+  const npm = (args) => {
+    guard();
     run(
       runtime.node,
       [runtime.npm, "--prefix", source, "--global=false", ...args],
       source,
       runtime,
     );
-  run(runtime.node, [
-    join(source, "scripts", "verified-ci.mjs"), runtime.npm, source,
-    join(dirname(stage), "build-home", "verified-archives"),
-  ], source, runtime);
+  };
+  guard();
+  run(
+    runtime.node,
+    [
+      join(source, "scripts", "verified-ci.mjs"),
+      runtime.npm,
+      source,
+      join(dirname(stage), "build-home", "verified-archives"),
+    ],
+    source,
+    runtime,
+  );
   emit("building", "Building SIAAS Personal");
   npm(["run", "desktop:build"]);
   npm(["run", "desktop:prepare"]);
+  guard();
   run(
     runtime.node,
     [

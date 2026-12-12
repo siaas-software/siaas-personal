@@ -1,3 +1,4 @@
+import policy from "./rc71.cjs";
 // Internal legacy launcher registration and automatic application startup.
 import { spawn } from "node:child_process";
 import {
@@ -17,12 +18,19 @@ export function executable(path) {
     throw Error(
       "The installed application is incomplete. Rerun the installer.",
     );
+  const isolated = path.includes(policy.leaf);
   const suffix =
     process.platform === "win32"
-      ? "SIAAS Personal.exe"
+      ? isolated
+        ? "SIAAS Personal RC7.1.exe"
+        : "SIAAS Personal.exe"
       : process.platform === "darwin"
-        ? "SIAAS Personal.app/Contents/MacOS/SIAAS Personal"
-        : "siaas";
+        ? isolated
+          ? "SIAAS Personal RC7.1.app/Contents/MacOS/SIAAS Personal RC7.1"
+          : "SIAAS Personal.app/Contents/MacOS/SIAAS Personal"
+        : isolated
+          ? "siaas-rc71"
+          : "siaas";
   const match = readdirSync(base, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => join(base, e.name, suffix))
@@ -81,11 +89,26 @@ export function createSourceDesktop({ root, installed, folder }) {
     else
       body = `[Desktop Entry]\nType=Application\nName=SIAAS Personal\nExec=env -u NODE_OPTIONS -u NODE_PATH ${desktop("SIAAS_INSTALL_DIR=" + root)} ${desktop(node)} ${desktop(manager)} launch\nTerminal=false\nCategories=Office;\n`;
     mkdirSync(dirname(launcherFile()), { recursive: true });
-    writeFileSync(launcherFile(), body, { mode: 0o755 });
-    writeFileSync(join(root, "runtime-path"), node + "\n");
+    writeFileSync(launcherFile(), body, {
+      mode: 0o755,
+      flag: item.binding ? "wx" : "w",
+    });
+    writeFileSync(join(root, "runtime-path"), node + "\n", {
+      flag: item.binding ? "wx" : "w",
+    });
   }
   async function launch(item) {
     if (!item) throw Error("SIAAS Personal is not installed.");
+    const recheck = () => {
+      if (item.version !== policy.version && !item.binding) return;
+      if (
+        JSON.stringify(policy.verify(root, item.profile)) !==
+        JSON.stringify(item)
+      )
+        policy.reject();
+      policy.identity(executable(folder(item)), true);
+    };
+    recheck();
     let locked = false,
       releaseLock = true;
     if (item.cliManaged === 1) {
@@ -94,6 +117,7 @@ export function createSourceDesktop({ root, installed, folder }) {
     }
     try {
       await verifyRuntime(item.runtime, item.runtime?.version);
+      recheck();
       const manager = join(folder(item), "scripts", "source-manager.mjs");
       const child = spawn(
         executable(folder(item)),
@@ -105,6 +129,7 @@ export function createSourceDesktop({ root, installed, folder }) {
             ...runtimeEnv(item.runtime.node),
             SIAAS_INSTALL_DIR: root,
             SIAAS_SOURCE_MANAGER: manager,
+            ...(item.binding ? { SIAAS_INSTALLATION_ID: item.binding.id } : {}),
           },
           windowsHide: false,
         },

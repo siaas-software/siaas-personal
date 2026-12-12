@@ -1,6 +1,6 @@
 module.exports = {
-  appId: "it.siaas.desktop",
-  productName: "SIAAS Personal",
+  appId: "it.siaas.desktop.rc71",
+  productName: "SIAAS Personal RC7.1",
   copyright: "Copyright © 2026 Davide Abbatiello",
   directories: { app: ".desktop/app", output: "dist", buildResources: "build" },
   files: [
@@ -20,7 +20,7 @@ module.exports = {
   nsis: {
     oneClick: false,
     perMachine: false,
-    allowToChangeInstallationDirectory: true,
+    allowToChangeInstallationDirectory: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     deleteAppDataOnUninstall: false,
@@ -39,7 +39,7 @@ module.exports = {
     category: "Office",
     syncDesktopName: true,
     icon: "build/icon.png",
-    executableName: "siaas",
+    executableName: "siaas-rc71",
     maintainer: "Davide Abbatiello",
   },
 };

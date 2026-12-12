@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Opt-in: actual standalone app + installed local >=8B tool model, no simulator.
 // Run: OLLAMA_BASE_URL=http://127.0.0.1:11434 node --import tsx tests/real-structured-api.mjs
 import assert from 'node:assert/strict';
@@ -34,7 +35,7 @@ const server = spawn(process.execPath, [join(serverRoot, 'server.js')], {
   cwd: serverRoot,
   env: { ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port),
     SIAAS_RUNTIME: 'desktop', SIAAS_DESKTOP_DEV: '0', SIAAS_DESKTOP_KEY: key,
-    SIAAS_DESKTOP_ORIGIN: origin, SIAAS_DATA_DIR: directory, OLLAMA_BASE_URL: base,
+    SIAAS_DESKTOP_ORIGIN: origin, ...fixtureEnv(directory), OLLAMA_BASE_URL: base,
     VERCEL: '0', NEXT_TELEMETRY_DISABLED: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });

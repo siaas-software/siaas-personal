@@ -7,6 +7,8 @@ const { runInNewContext } = require("node:vm");
 function startIdentity(profile = "", platform = "linux") {
   const events = [];
   const app = {
+    isPackaged: true,
+    getVersion: () => "1.1.0-rc.7.1",
     commandLine: { getSwitchValue: () => profile },
     getPath: (name) => {
       assert.equal(name, "appData");
@@ -21,8 +23,21 @@ function startIdentity(profile = "", platform = "linux") {
   runInNewContext(
     readFileSync(join(__dirname, "../desktop/main.cjs"), "utf8"),
     {
-      process: { platform },
+      process: {
+        platform,
+        env: { SIAAS_INSTALL_DIR: "/install", SIAAS_INSTALLATION_ID: "owned" },
+        execPath: "/install/versions/current/dist/siaas-rc71",
+      },
       require: (name) => {
+        if (name === "../scripts/lib/rc71.cjs")
+          return {
+            version: "1.1.0-rc.7.1",
+            identity: () => {},
+            verify: (root, path) => {
+              if (path !== "/isolated-profile") throw Error("unbound");
+              return { binding: { root, id: "owned" }, folder: "current" };
+            },
+          };
         if (name === "electron") return { app };
         if (name === "node:path") return require("node:path");
         if (name === "node:fs")
@@ -34,27 +49,24 @@ function startIdentity(profile = "", platform = "linux") {
   return events;
 }
 
-test("renaming the app preserves the existing workspace directory", () => {
-  assert.deepEqual(startIdentity(), [
-    ["mkdir", "/existing-profile/SIAAS"],
-    ["userData", "/existing-profile/SIAAS"],
-    ["name", "SIAAS Personal"],
-  ]);
+test("no implicit stable profile or unverified override", () => {
+  assert.throws(() => startIdentity(), /unbound/);
+  assert.throws(() => startIdentity("/existing-profile/SIAAS"), /unbound/);
 });
 
 test("an explicit Electron profile stays isolated from existing user data", () => {
   assert.deepEqual(startIdentity("/isolated-profile"), [
-    ["mkdir", "/isolated-profile"],
     ["userData", "/isolated-profile"],
-    ["name", "SIAAS Personal"],
+    ["sessionData", "/isolated-profile"],
+    ["name", "SIAAS Personal RC7.1"],
   ]);
 });
 
 test("Windows uses the packaged application identity without changing the data profile", () => {
   assert.deepEqual(startIdentity("/isolated-profile", "win32"), [
-    ["mkdir", "/isolated-profile"],
     ["userData", "/isolated-profile"],
-    ["name", "SIAAS Personal"],
-    ["appId", "it.siaas.desktop"],
+    ["sessionData", "/isolated-profile"],
+    ["name", "SIAAS Personal RC7.1"],
+    ["appId", "it.siaas.desktop.rc71"],
   ]);
 });

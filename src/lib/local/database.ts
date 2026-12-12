@@ -13,7 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import policy from "../../../scripts/lib/rc71.cjs";
 import { join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { removeEmptyLegacyDirectories } from "./legacy-cleanup";
@@ -60,10 +60,9 @@ const relations: Record<Table, Record<string, Table>> = {
   },
 };
 export function dataDirectory() {
-  return resolve(
-    /* turbopackIgnore: true */ process.env.SIAAS_DATA_DIR ||
-      join(homedir(), ".siaas"),
-  );
+  const profile = policy.service();
+  if (!profile) throw Error("Missing verified profile.");
+  return profile;
 }
 export class LocalDatabase {
   readonly sql: DatabaseSync;

@@ -23,9 +23,9 @@ await writeFile(
   ".desktop/app/package.json",
   JSON.stringify(
     {
-      name: pkg.name,
-      productName: "SIAAS Personal",
-      desktopName: "siaas.desktop",
+      name: "siaas-personal-rc71",
+      productName: "SIAAS Personal RC7.1",
+      desktopName: "siaas-rc71.desktop",
       version: pkg.version,
       description: pkg.description,
       author: pkg.author,

@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real browser -> compiled desktop API -> temporary SQLite; deterministic Ollama.
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
@@ -25,7 +26,7 @@ const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));c
 const origin=`http://127.0.0.1:${port}`,key='workbench-test-key-'.repeat(4);
 const headers={'x-siaas-desktop-key':key,origin,'Content-Type':'application/json'};
 let logs='';
-const server=spawn(process.execPath,[resolve('.next/standalone/server.js')],{env:{...process.env,PORT:String(port),HOSTNAME:'127.0.0.1',NODE_ENV:'production',VERCEL:'0',SIAAS_RUNTIME:'desktop',SIAAS_DESKTOP_DEV:'0',SIAAS_DESKTOP_KEY:key,SIAAS_DESKTOP_ORIGIN:origin,SIAAS_DATA_DIR:dir,OLLAMA_BASE_URL:`http://127.0.0.1:${ollama.address().port}`},stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,[resolve('.next/standalone/server.js')],{env:{...process.env,PORT:String(port),HOSTNAME:'127.0.0.1',NODE_ENV:'production',VERCEL:'0',SIAAS_RUNTIME:'desktop',SIAAS_DESKTOP_DEV:'0',SIAAS_DESKTOP_KEY:key,SIAAS_DESKTOP_ORIGIN:origin,...fixtureEnv(dir),OLLAMA_BASE_URL:`http://127.0.0.1:${ollama.address().port}`},stdio:['ignore','pipe','pipe']});
 server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);
 let browser;
 async function api(path,method='GET',body){const r=await fetch(origin+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();assert(r.ok,`${path}: ${r.status} ${JSON.stringify(data)} ${logs}`);return data;}

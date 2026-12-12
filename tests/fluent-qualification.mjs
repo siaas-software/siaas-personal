@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -44,7 +45,7 @@ const take = async () => {
         SIAAS_DESKTOP_DEV: "1",
         SIAAS_DESKTOP_ORIGIN: origin,
         SIAAS_DESKTOP_KEY: key,
-        SIAAS_DATA_DIR: tmp,
+        ...fixtureEnv(tmp),
         NEXT_TELEMETRY_DISABLED: "1",
       },
       stdio: "ignore",

@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Compiled desktop API + SQLite + local Ollama and configured website fixtures.
 // No browser, Docker daemon, real Internet search or model download is used.
 // Run after desktop:build: node --import tsx tests/research-e2e.mjs
@@ -123,7 +124,7 @@ try {
       cwd: resolve(".next/standalone"),
       env: {
         ...process.env,
-        SIAAS_DATA_DIR: directory,
+        ...fixtureEnv(directory),
         SIAAS_RUNTIME: "desktop",
         VERCEL: "0",
         SIAAS_DESKTOP_KEY: key,
@@ -154,7 +155,7 @@ try {
       ),
     );
   const project = await api("/api/projects", { name: "Unified" });
-  db = new LocalDatabase(directory);
+  db = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
   const assistants = [];
   for (const mode of ["documents", "sites", "web"]) {
     const a = await api("/api/assistants", {
@@ -217,7 +218,7 @@ try {
   assert(message.sources.some(s=>s.kind==="website"));
   assert(message.sources.every(s=>s.kind!=="web"));
   assert.equal(permanentKnowledge(),before);
-  const persisted = new LocalDatabase(directory);
+  const persisted = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
   try {
     assert.deepEqual(persisted.get("assistants",a.id).research,legacy);
     assert.deepEqual(persisted.get("workspaces",LOCAL_USER_ID).experimental_features,{advancedWebResearch:true,advancedReasoning:true});

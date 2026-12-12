@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real browser -> compiled desktop API -> temporary SQLite; deterministic Ollama.
 import { chromium } from "playwright";
 import { createServer } from "node:http";
@@ -87,7 +88,7 @@ const server = spawn(
       SIAAS_DESKTOP_DEV: "0",
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
-      SIAAS_DATA_DIR: dir,
+      ...fixtureEnv(dir),
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
     },
     stdio: ["ignore", "pipe", "pipe"],

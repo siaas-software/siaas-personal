@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Compiled app, real SQLite and unreachable Ollama.
 // No fake Docker executable, fetch override or model/service fixture is used.
 // Run after desktop:build.
@@ -12,7 +13,7 @@ import { join, resolve } from "node:path";
 import { LocalDatabase } from "../src/lib/local/database.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "siaas-missing-docker-"));
-const data = join(directory, "data"),
+const data = fixtureEnv(directory).SIAAS_DATA_DIR,
   home = join(directory, "home");
 await mkdir(home);
 // Reserve a closed port as the unavailable Ollama target; never contact a user's model.
@@ -59,7 +60,7 @@ async function start() {
       ...process.env,
       HOME: home,
       USERPROFILE: home,
-      SIAAS_DATA_DIR: data,
+      ...fixtureEnv(directory),
       SIAAS_RUNTIME: "desktop",
       SIAAS_DESKTOP_DEV: "0",
       VERCEL: "0",

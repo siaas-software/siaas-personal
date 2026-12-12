@@ -23,6 +23,13 @@ try {
     $nodeName = "node-v$($m.runtime.version)-win-$arch.zip"
     $nodeUrl = "https://nodejs.org/dist/v$($m.runtime.version)/$nodeName"
     if ($m.name -cne $name -or $m.downloadUrl -cne $sourceUrl -or $m.runtime.name -cne $nodeName -or $m.runtime.url -cne $nodeUrl -or $m.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.runtime.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.size -lt 1 -or $m.size -gt 500000000 -or [math]::Floor($m.size) -ne $m.size) { throw 'Invalid asset URL or integrity metadata.' }
+    if ($m.version -cne '1.1.0-rc.7.1' -or $m.runtime.version -cne '24.22.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC7.1 requires its pinned runtime and no path overrides.' }
+    $homeDir = [Environment]::GetFolderPath('UserProfile')
+    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.7.1'
+    for ($parent = Get-Item -Force -LiteralPath $homeDir; $parent; $parent = $parent.Parent) {
+        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse points are unsupported.' }
+    }
+    if (Test-Path -LiteralPath $root) { throw 'Unused RC7.1 root required. Preserve existing files.' }
     $stage = Join-Path ([IO.Path]::GetTempPath()) ('siaas-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $sourceZip = Join-Path $stage 'source.zip'
@@ -38,18 +45,8 @@ try {
     $extracted = Join-Path $stage ([IO.Path]::GetFileNameWithoutExtension($nodeName))
     $env:NODE_OPTIONS = $null; $env:NODE_PATH = $null
     if ((& (Join-Path $extracted 'node.exe') --version) -cne "v$($m.runtime.version)" -or $LASTEXITCODE -ne 0) { throw 'The runtime is incompatible with this computer.' }
-    $root = if ($env:SIAAS_INSTALL_DIR) { $env:SIAAS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'SIAAS Personal RC Source' }
-    if (-not [IO.Path]::IsPathRooted($root)) { throw 'SIAAS_INSTALL_DIR must be an absolute path.' }
-    $runtime = Join-Path $root "runtimes/node-v$($m.runtime.version)-win32-$arch"
-    New-Item -ItemType Directory -Force -Path (Split-Path $runtime) | Out-Null
-    if (Test-Path $runtime) {
-        $existing = Join-Path $runtime 'node.exe'
-        if (-not (Test-Path $existing) -or (Get-FileHash $existing -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $extracted 'node.exe') -Algorithm SHA256).Hash) { throw "Close SIAAS Personal, rename the damaged runtime at $runtime, and rerun the installer. Your data is preserved." }
-    } else { Move-Item -LiteralPath $extracted -Destination $runtime }
-    $node = Join-Path $runtime 'node.exe'
-    $record = @{folder=$runtime;node=$node;npm=(Join-Path $runtime 'node_modules/npm/bin/npm-cli.js');version=$m.runtime.version;binarySha256=(Get-FileHash $node -Algorithm SHA256).Hash.ToLowerInvariant()}
+    $node = Join-Path $extracted 'node.exe'
     $utf8 = New-Object System.Text.UTF8Encoding $false
-    [IO.File]::WriteAllText((Join-Path $runtime 'runtime.json'), ($record | ConvertTo-Json), $utf8)
     [IO.File]::WriteAllText((Join-Path $stage 'manifest.json'), ($m | ConvertTo-Json -Depth 10), $utf8)
     Expand-Archive -LiteralPath $sourceZip -DestinationPath (Join-Path $stage 'source')
     $env:SIAAS_INSTALL_DIR = $root

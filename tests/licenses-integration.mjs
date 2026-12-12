@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Run after npm run desktop:build. Only temporary server/profile data is used.
 import assert from "node:assert/strict";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
@@ -98,7 +99,7 @@ const server = spawn(
       SIAAS_RUNTIME: "desktop",
       SIAAS_DESKTOP_ORIGIN: origin,
       SIAAS_DESKTOP_KEY: key,
-      SIAAS_DATA_DIR: dir,
+      ...fixtureEnv(dir),
     },
     stdio: ["ignore", "pipe", "pipe"],
   },

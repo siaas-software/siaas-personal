@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Browser + compiled local server + SQLite. The Electron bridge is a UI fixture.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -9,7 +10,7 @@ import assert from 'node:assert/strict';
 const dir=await mkdtemp(join(tmpdir(),'siaas-guest-ui-'));
 const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
 const origin=`http://127.0.0.1:${port}`,key='guest-test-key-'.repeat(4);
-const server=spawn(process.execPath,[resolve('.next/standalone/server.js')],{env:{...process.env,PORT:String(port),HOSTNAME:'127.0.0.1',NODE_ENV:'production',VERCEL:'0',SIAAS_RUNTIME:'desktop',SIAAS_DESKTOP_DEV:'0',SIAAS_DESKTOP_KEY:key,SIAAS_DESKTOP_ORIGIN:origin,SIAAS_DATA_DIR:dir},stdio:'ignore'});
+const server=spawn(process.execPath,[resolve('.next/standalone/server.js')],{env:{...process.env,PORT:String(port),HOSTNAME:'127.0.0.1',NODE_ENV:'production',VERCEL:'0',SIAAS_RUNTIME:'desktop',SIAAS_DESKTOP_DEV:'0',SIAAS_DESKTOP_KEY:key,SIAAS_DESKTOP_ORIGIN:origin,...fixtureEnv(dir)},stdio:'ignore'});
 let browser;
 try {
   for(let i=0;i<80;i++){try{if((await fetch(origin,{headers:{'x-siaas-desktop-key':key}})).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}

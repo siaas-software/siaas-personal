@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real compiled desktop HTTP + SQLite; Ollama is a deterministic local fixture.
 // Run after npm run desktop:build. No real-model quality or Docker claim.
 import assert from "node:assert/strict";
@@ -131,7 +132,7 @@ async function start() {
       NODE_ENV: "production",
       VERCEL: "0",
       SIAAS_RUNTIME: "desktop",
-      SIAAS_DATA_DIR: directory,
+      ...fixtureEnv(directory),
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
       OLLAMA_BASE_URL: ollamaURL,

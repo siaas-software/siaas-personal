@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real packaged HTTP routes + SQLite/filesystem, deterministic local Ollama fixture.
 // Run after npm run desktop:build. Uses temporary data only.
 import { createServer } from "node:http";
@@ -16,7 +17,7 @@ import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 const root = await mkdtemp(join(tmpdir(), "siaas-knowledge-api-")),
   folder = join(root, "manuals"),
-  dataDir = join(root, "data");
+  dataDir = fixtureEnv(root).SIAAS_DATA_DIR;
 await mkdir(folder);
 await writeFile(
   join(folder, "manual.txt"),
@@ -86,7 +87,7 @@ try {
       SIAAS_DESKTOP_DEV: "0",
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
-      SIAAS_DATA_DIR: dataDir,
+      ...fixtureEnv(root),
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
       VERCEL: "0",
     },

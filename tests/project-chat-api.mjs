@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 import { RequestScope } from "./request-scope.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkApprovalLayouts } from "./approval-visibility.mjs";
@@ -12,7 +13,7 @@ import { LocalDatabase } from "../src/lib/local/database.ts";
 import { LOCAL_USER_ID } from "../src/lib/runtime.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "siaas-project-api-"));
-const db = new LocalDatabase(directory);
+const db = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
 let calls = 0,
   generating = 0,
   aborted = 0;
@@ -98,7 +99,7 @@ const server = spawn(
       SIAAS_DESKTOP_DEV: "0",
       SIAAS_DESKTOP_KEY: headers["x-siaas-desktop-key"],
       SIAAS_DESKTOP_ORIGIN: origin,
-      SIAAS_DATA_DIR: directory,
+      ...fixtureEnv(directory),
       OLLAMA_BASE_URL: "http://127.0.0.1:" + ollama.address().port,
       VERCEL: "0",
       NEXT_TELEMETRY_DISABLED: "1",
@@ -852,7 +853,7 @@ try {
     true,
   );
   assert.equal((await fetch(origin + report, { headers })).status, 404);
-  const reopened = new LocalDatabase(directory);
+  const reopened = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
