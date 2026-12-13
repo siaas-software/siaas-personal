@@ -42,7 +42,7 @@ The installer detects the OS/architecture, verifies artifacts, builds locally an
 
 ## Application-managed Node.js
 
-The distribution pins **Node.js 24.22.0 LTS**. The application's desktop packager requires Node 24's Zstandard support; the version is recorded in `runtime.json` and the per-release installation specification. Official runtime archives cover Windows/macOS/Linux x64 and arm64. The Linux x64 runtime and application build have been exercised here; Windows, macOS and arm64 still require native acceptance testing.
+The distribution pins **Node.js 24.24.0 LTS**. The application's desktop packager requires Node 24's Zstandard support; the version is recorded in `runtime.json` and the per-release installation specification. Official runtime archives cover Windows/macOS/Linux x64 and arm64. The Linux x64 runtime and application build have been exercised here; Windows, macOS and arm64 still require native acceptance testing.
 
 Default application installation roots:
 

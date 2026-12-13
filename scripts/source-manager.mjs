@@ -82,7 +82,7 @@ async function install() {
   if (proof && cliInstallOnly)
     policy.runtime(root, {
       runtime: policy.record(
-        join(root, "runtimes", "node-v24.22.0-linux-x64", "runtime.json"),
+        join(root, "runtimes", `node-v${policy.runtimeVersion}-linux-x64`, "runtime.json"),
       ),
     });
   const runtime = await provisionRuntime(

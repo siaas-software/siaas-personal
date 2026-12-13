@@ -19,7 +19,7 @@ import { create } from "tar";
 test(
   "pinned npm installs authenticated bytes and rejects bad inputs before ci",
   {
-    skip: process.versions.node !== "24.22.0" && "requires the release runtime",
+    skip: process.versions.node !== "24.24.0" && "requires the release runtime",
   },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "rc7-npm-ci-"));

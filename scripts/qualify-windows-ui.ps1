@@ -36,7 +36,7 @@ try {
     $env:TMP = $work.FullName
     $env:NEXT_TELEMETRY_DISABLED = '1'
     $nodeVersion = (Get-Content -Raw runtime.json | ConvertFrom-Json).nodeVersion
-    if ($nodeVersion -ne '24.22.0') { throw 'Unexpected candidate runtime pin.' }
+    if ($nodeVersion -ne '24.24.0') { throw 'Unexpected candidate runtime pin.' }
     $nodeArchive = "node-v$nodeVersion-win-x64.zip"
     $sums = (Invoke-WebRequest "https://nodejs.org/dist/v$nodeVersion/SHASUMS256.txt").Content
     $nodeHash = (($sums -split "`n" | Where-Object { $_.Trim().EndsWith(" $nodeArchive") }) -split '\s+')[0]
@@ -50,7 +50,7 @@ try {
     $env:PATH = "$nodeHome;$env:PATH"
     if ((& $node -p 'process.versions.node') -ne $nodeVersion) { throw 'Node runtime differs.' }
     & $node --version | Set-Content (Join-Path $EvidenceDir 'versions.txt')
-    if ((& $node $npm --version) -ne '11.19.1') { throw 'npm version differs.' }
+    if ((& $node $npm --version) -ne '11.21.3') { throw 'npm version differs.' }
     & $node $npm --version | Add-Content (Join-Path $EvidenceDir 'versions.txt')
     $PSVersionTable.PSVersion.ToString() | Add-Content (Join-Path $EvidenceDir 'versions.txt')
     if (!$UiRetest) {

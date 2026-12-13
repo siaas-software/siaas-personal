@@ -23,7 +23,7 @@ try {
     $nodeName = "node-v$($m.runtime.version)-win-$arch.zip"
     $nodeUrl = "https://nodejs.org/dist/v$($m.runtime.version)/$nodeName"
     if ($m.name -cne $name -or $m.downloadUrl -cne $sourceUrl -or $m.runtime.name -cne $nodeName -or $m.runtime.url -cne $nodeUrl -or $m.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.runtime.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.size -lt 1 -or $m.size -gt 500000000 -or [math]::Floor($m.size) -ne $m.size) { throw 'Invalid asset URL or integrity metadata.' }
-    if ($m.version -cne '1.1.0-rc.7.1' -or $m.runtime.version -cne '24.22.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC7.1 requires its pinned runtime and no path overrides.' }
+    if ($m.version -cne '1.1.0-rc.7.1' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC7.1 requires its pinned runtime and no path overrides.' }
     $homeDir = [Environment]::GetFolderPath('UserProfile')
     $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.7.1'
     for ($parent = Get-Item -Force -LiteralPath $homeDir; $parent; $parent = $parent.Parent) {

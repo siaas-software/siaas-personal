@@ -1,3 +1,4 @@
+import { NODE_VERSION } from "./lib/distribution.mjs";
 import {
   cp,
   mkdir,
@@ -10,9 +11,10 @@ import {
 import { join } from "node:path";
 import { build } from "esbuild";
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
-if (Number(process.versions.node.split(".")[0]) < 24)
+const runtimePin = JSON.parse(await readFile("runtime.json", "utf8"));
+if (process.versions.node !== NODE_VERSION || runtimePin.nodeVersion !== NODE_VERSION)
   throw new Error(
-    "Packaging requires Node 24+ (private runtime with Zstandard support).",
+    "Packaging requires the exact private Node version in runtime.json.",
   );
 await rm(".desktop", { recursive: true, force: true });
 await mkdir(".desktop/app", { recursive: true });

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { join, dirname, resolve, basename, isAbsolute } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
 const version = "1.1.0-rc.7.1",
-  runtimeVersion = "24.22.0";
+  runtimeVersion = "24.24.0";
 const leaf = ".siaas-personal-" + version;
 const reject = () => {
   throw Error(

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export const REPOSITORY = "siaas-software/siaas-personal";
-export const NODE_VERSION = "24.22.0";
+export const NODE_VERSION = "24.24.0";
 export const stableVersion = (v) =>
   typeof v === "string" && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v);
 export const releaseVersion = (v) =>

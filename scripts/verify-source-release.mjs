@@ -5,7 +5,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { validateManifest, releaseVersion, stableVersion } from "./lib/distribution.mjs";
+import { NODE_VERSION, validateManifest, releaseVersion, stableVersion } from "./lib/distribution.mjs";
 const directory =
   process.argv.find((a) => a.startsWith("--directory="))?.slice(12) ||
   "dist-source";
@@ -83,6 +83,8 @@ const lock = JSON.parse(
 assert.equal(lock.version, version);
 assert.equal(lock.packages[""].version, version);
 const runtime = JSON.parse(await readFile("runtime.json", "utf8"));
+assert.equal(runtime.nodeVersion, NODE_VERSION);
+assert.equal(process.versions.node, NODE_VERSION);
 assert.deepEqual(JSON.parse(bytes[`SIAAS-Personal-${version}-install.json`]), {
   schemaVersion: 1,
   version,
