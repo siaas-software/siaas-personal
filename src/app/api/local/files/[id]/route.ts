@@ -6,6 +6,7 @@ export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  let discardEmptyDraft: (() => void) | undefined;
   try {
     if (!isDesktop()) throw new HttpError(404, "Solo desktop.");
     await localWorkspace(req);
@@ -13,6 +14,10 @@ export async function PUT(
     const db = localDatabase(),
       { doc, revision } = db.documentSnapshot(uuid.parse((await params).id));
     if (!doc?.storage_path) throw new HttpError(404, "File non trovato.");
+    const { discardEmptyUpload, saveImportedFile, KnowledgeError } =
+      await import("@/lib/local/knowledge");
+    if (new URL(req.url).searchParams.get("discardEmptyDraft") === "true")
+      discardEmptyDraft = () => discardEmptyUpload(db, doc.id, revision!);
     const reader = req.body?.getReader();
     if (!reader) throw new HttpError(400, "File vuoto.");
     let size = 0;
@@ -29,11 +34,24 @@ export async function PUT(
     }
     if (size !== doc.byte_size || !size)
       throw new HttpError(400, "File incompleto.");
-    const { saveImportedFile } = await import("@/lib/local/knowledge");
-    return Response.json(
-      saveImportedFile(db, doc.id, Buffer.concat(parts), revision!),
-    );
+    // Only transport failures may discard a draft. Never attempt cleanup
+    // after a save conflict or a partially committed filesystem write.
+    discardEmptyDraft = undefined;
+    try {
+      return Response.json(
+        saveImportedFile(db, doc.id, Buffer.concat(parts), revision!),
+      );
+    } catch (error) {
+      if (error instanceof KnowledgeError)
+        throw new HttpError(409, error.message);
+      throw error;
+    }
   } catch (error) {
+    try {
+      discardEmptyDraft?.();
+    } catch (cleanupError) {
+      return fail(cleanupError);
+    }
     return fail(error);
   }
 }

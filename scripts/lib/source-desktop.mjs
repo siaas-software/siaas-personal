@@ -16,7 +16,9 @@ export function executable(path) {
   const base = join(path, "dist");
   if (!existsSync(base))
     throw Error(
-      "The installed application is incomplete. Rerun the installer.",
+      path.includes(policy.leaf)
+        ? "Incomplete RC7.1 installation. Preserve the directory for manual recovery."
+        : "The installed application is incomplete. Rerun the installer.",
     );
   const isolated = path.includes(policy.leaf);
   const suffix =

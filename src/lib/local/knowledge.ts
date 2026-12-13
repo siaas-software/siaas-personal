@@ -420,6 +420,94 @@ export function disconnectFolder(db: LocalDatabase, id: string) {
   });
   db.syncKnowledgeFiles(source.assistant_id);
 }
+// A failed hash update can leave bytes on disk despite SQLite rollback.
+// A fresh upload has never created its dedicated document directory.
+function unusedUploadPath(db: LocalDatabase, doc: Row) {
+  try {
+    const path = db.managedPath(doc.assistant_id, doc.id, doc.title, doc.kind);
+    if (path !== doc.storage_path) return false;
+    let parent = db.directory;
+    if (!lstatSync(parent).isDirectory()) return false;
+    for (const part of path.split("/").slice(0, -1)) {
+      parent = join(parent, part);
+      // Only ENOENT proves absence. A dangling link is an existing entry.
+      const stat = lstatSync(parent, { throwIfNoEntry: false });
+      if (!stat) return true;
+      if (!stat.isDirectory()) return false;
+    }
+  } catch {
+    // Invalid layout, inaccessible storage or other uncertainty.
+  }
+  return false;
+}
+
+// Called inside BEGIN IMMEDIATE for both first writes and implicit disposal.
+// The revision includes the assistant, its project and their generations.
+function uploadDraft(db: LocalDatabase, id: string, revision?: string) {
+  const snapshot = db.documentSnapshot(id);
+  const doc = snapshot.doc;
+  if (
+    !doc ||
+    doc.id !== id ||
+    doc.tenant_id !== LOCAL_USER_ID ||
+    !doc.input_revision ||
+    (revision !== undefined && snapshot.revision !== revision) ||
+    (doc.enabled !== undefined && doc.enabled !== true) ||
+    doc.status !== "queued" ||
+    doc.attempts !== 0 ||
+    doc.error !== null ||
+    doc.lease_token !== null ||
+    doc.lease_until !== null ||
+    doc.lease_revision != null ||
+    doc.lease_profile != null ||
+    doc.source_id != null ||
+    doc.relative_path != null ||
+    doc.source_url != null ||
+    doc.binding_revision != null ||
+    doc.resolved_url != null ||
+    doc.fetched_at != null ||
+    doc.raw_text != null ||
+    doc.content_hash != null ||
+    doc.import_revision != null ||
+    doc.chunk_count !== 0 ||
+    doc.embedding_model !== "pending-local" ||
+    !unusedUploadPath(db, doc)
+  )
+    return null;
+  if (
+    db.sql
+      .prepare("SELECT 1 FROM document_chunks WHERE document_id=? LIMIT 1")
+      .get(id)
+  )
+    return null;
+  // Structured tables are lazy. Every mapping and relationship depends on
+  // a dataset, including those hidden from normal ready-only queries.
+  if (
+    db.sql
+      .prepare("SELECT 1 FROM sqlite_schema WHERE name='structured_datasets'")
+      .get() &&
+    db.sql
+      .prepare("SELECT 1 FROM structured_datasets WHERE document_id=? LIMIT 1")
+      .get(id)
+  )
+    return null;
+  return doc;
+}
+
+export function discardEmptyUpload(
+  db: LocalDatabase,
+  id: string,
+  revision: string,
+) {
+  const owner = db.transaction(() => {
+    const draft = uploadDraft(db, id, revision);
+    if (!draft) return;
+    db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
+    return draft.assistant_id;
+  });
+  if (owner) db.syncKnowledgeFiles(owner);
+}
+
 export function saveImportedFile(
   db: LocalDatabase,
   id: string,
@@ -427,28 +515,28 @@ export function saveImportedFile(
   expectedRevision?: string,
 ) {
   const result = db.transaction(() => {
-  const doc = db.get("documents", id);
-  if (!doc || doc.enabled === false || (expectedRevision && db.documentRevision(doc) !== expectedRevision))
-    throw new KnowledgeError("Document changed during upload.");
-  if (!doc?.storage_path || doc.source_id)
-    throw new KnowledgeError("File non trovato.");
-  const hash = fingerprint(bytes);
-  const duplicate = db.rows("documents").find((d) => {
-    if (d.id === id || d.assistant_id !== doc.assistant_id || !d.storage_path)
-      return false;
-    if (d.content_hash) return d.content_hash === hash;
-    return (
-      existsSync(db.filePath(d.storage_path)) &&
-      fingerprint(readFileSync(db.filePath(d.storage_path))) === hash
-    );
-  });
-  if (duplicate) {
-    db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
-    return { id: duplicate.id, duplicate: true, owner: doc.assistant_id };
-  }
-  db.saveFile(doc.storage_path, bytes);
-  db.put("documents", { ...doc, content_hash: hash }, true);
-  return { id, duplicate: false, owner: doc.assistant_id };
+    const doc = uploadDraft(db, id, expectedRevision);
+    if (!doc)
+      throw new KnowledgeError("File already imported or draft changed.");
+    if (!bytes.length || bytes.length !== doc.byte_size)
+      throw new KnowledgeError("File incompleto.");
+    const hash = fingerprint(bytes);
+    const duplicate = db.rows("documents").find((d) => {
+      if (d.id === id || d.assistant_id !== doc.assistant_id || !d.storage_path)
+        return false;
+      if (d.content_hash) return d.content_hash === hash;
+      return (
+        existsSync(db.filePath(d.storage_path)) &&
+        fingerprint(readFileSync(db.filePath(d.storage_path))) === hash
+      );
+    });
+    if (duplicate) {
+      db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
+      return { id: duplicate.id, duplicate: true, owner: doc.assistant_id };
+    }
+    db.saveFile(doc.storage_path, bytes);
+    db.put("documents", { ...doc, content_hash: hash }, true);
+    return { id, duplicate: false, owner: doc.assistant_id };
   });
   db.syncKnowledgeFiles(result.owner);
   return { id: result.id, duplicate: result.duplicate };

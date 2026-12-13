@@ -51,7 +51,7 @@ try {
     Expand-Archive -LiteralPath $sourceZip -DestinationPath (Join-Path $stage 'source')
     $env:SIAAS_INSTALL_DIR = $root
     & $node (Join-Path $stage 'source/scripts/source-manager.mjs') install --prepared $stage --manifest (Join-Path $stage 'manifest.json')
-    if ($LASTEXITCODE -ne 0) { throw 'Installation did not complete. The previous version and user data are preserved. Review the error above and retry.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Installation did not complete. Preserve the RC7.1 directory and logs for manual recovery. Do not retry or remove an existing installation.' }
 } catch {
     Write-Host ('SIAAS: ' + $_.Exception.Message) -ForegroundColor Red
     $global:LASTEXITCODE = 1

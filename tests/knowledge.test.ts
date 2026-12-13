@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  chmodSync,
+  lstatSync,
+  readdirSync,
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -18,6 +21,7 @@ import { LOCAL_USER_ID } from "../src/lib/runtime";
 import {
   connectFolder,
   disconnectFolder,
+  discardEmptyUpload,
   readLinkedDocument,
   refreshSource,
   removeLocalDocument,
@@ -87,6 +91,31 @@ async function ready(db: LocalDatabase, id: string) {
     null,
   );
 }
+test("duplicate upload retry cannot discard a document indexed during transfer", async () => {
+  const f = fixture();
+  const peer = new LocalDatabase(f.db.directory);
+  try {
+    const first = draft(f, "first.txt", "aaaa");
+    const other = draft(f, "other.txt", "bbbb");
+    saveImportedFile(f.db, first.id, Buffer.from("aaaa"));
+    saveImportedFile(f.db, other.id, Buffer.from("bbbb"));
+    const { revision } = f.db.documentSnapshot(first.id);
+    await ready(peer, first.id);
+    const before = peer.get("documents", first.id);
+    const chunks = peer.rows("document_chunks");
+    assert.equal(chunks.length, 1);
+    assert.throws(
+      () => saveImportedFile(f.db, first.id, Buffer.from("bbbb"), revision!),
+      /already imported/,
+    );
+    assert.deepEqual(peer.get("documents", first.id), before);
+    assert.deepEqual(peer.rows("document_chunks"), chunks);
+    assert.equal(readFileSync(f.db.filePath(first.storage_path), "utf8"), "aaaa");
+  } finally {
+    peer.close();
+    f.close();
+  }
+});
 test("managed copies retain originals, avoid collisions, deduplicate content and distinguish removal from deletion", () => {
   const f = fixture();
   try {
@@ -599,4 +628,192 @@ test("revoked web refresh and upload never modify the new generation", async()=>
     assert.throws(()=>saveImportedFile(db,file.id,Buffer.from("stale"),revision));
     assert(!existsSync(db.filePath(file.storage_path)));
   }finally{f.close()}
+});
+
+test("first write, duplicate and cleanup require the same untouched draft", async () => {
+  const f = fixture();
+  const peer = new LocalDatabase(f.db.directory);
+  try {
+    const original = draft(f, "first.txt", "same");
+    saveImportedFile(f.db, original.id, Buffer.from("same"));
+    const refuse = (
+      id: string,
+      revision = f.db.documentSnapshot(id).revision!,
+    ) => {
+      const row = peer.get("documents", id);
+      assert(row);
+      for (const body of ["same", "diff"])
+        assert.throws(
+          () => saveImportedFile(f.db, id, Buffer.from(body), revision),
+          /draft changed/,
+        );
+      discardEmptyUpload(f.db, id, revision);
+      assert.deepEqual(peer.get("documents", id), row);
+      assert(!existsSync(f.db.filePath(row.storage_path)));
+    };
+    const pending = draft(f, "processing.txt", "same");
+    const revision = f.db.documentRevision(pending);
+    const claim = await peer.rpc("claim_document_local", {
+      target_document: pending.id,
+      target_profile: profile,
+    });
+    assert(claim.data);
+    refuse(pending.id, revision);
+    for (const change of [
+      { status: "ready" },
+      { status: "error" },
+      { attempts: 1 },
+      { enabled: false },
+      { lease_until: "2001-01-01T00:00:00Z" },
+      { lease_token: "residual" },
+      { chunk_count: 1 },
+      { raw_text: "stored" },
+      { content_hash: "stored" },
+      { import_revision: randomUUID() },
+      { source_id: randomUUID() },
+    ]) {
+      const row = draft(f, "ineligible.txt", "same");
+      peer.put("documents", { ...row, ...change }, true);
+      refuse(row.id);
+    }
+    const indexed = draft(f, "indexed.txt", "same");
+    const chunk = peer.put("document_chunks", {
+      tenant_id: LOCAL_USER_ID,
+      assistant_id: f.assistant.id,
+      document_id: indexed.id,
+      content: "keep",
+    });
+    refuse(indexed.id);
+    assert.deepEqual(peer.get("document_chunks", chunk.id), chunk);
+    const { initStructured } = await import("../src/lib/structured/store");
+    initStructured(peer);
+    const csv = draft(f, "dataset.txt", "same");
+    peer.sql
+      .prepare("INSERT INTO structured_datasets VALUES (?,?,?,?)")
+      .run(
+        randomUUID(),
+        f.assistant.id,
+        csv.id,
+        '{"mapping":{"confirmed":true}}',
+      );
+    refuse(csv.id);
+    assert(
+      peer.sql
+        .prepare("SELECT 1 FROM structured_datasets WHERE document_id=?")
+        .get(csv.id),
+    );
+    const replaced = draft(f, "replaced.txt", "same");
+    const old = f.db.documentRevision(replaced);
+    peer.sql.prepare("DELETE FROM documents WHERE id=?").run(replaced.id);
+    peer.put("documents", replaced);
+    refuse(replaced.id, old);
+    const moved = draft(f, "owner.txt", "same");
+    const admitted = f.db.documentRevision(moved);
+    const project = peer.put("projects", {
+      tenant_id: LOCAL_USER_ID,
+      name: "Other",
+    });
+    for (const project_id of [project.id, f.project.id])
+      peer.put("assistants", { ...f.assistant, project_id }, true);
+    refuse(moved.id, admitted);
+  } finally {
+    peer.close();
+    f.close();
+  }
+});
+
+test("aborted hash update preserves bytes, including when storage goes offline", async () => {
+  const f = fixture();
+  const peer = new LocalDatabase(f.db.directory);
+  try {
+    const original = draft(f, "original.txt", "same");
+    saveImportedFile(f.db, original.id, Buffer.from("same"));
+    const row = draft(f, "aborted.txt", "keep");
+    const path = f.db.filePath(row.storage_path);
+    const revision = f.db.documentRevision(row);
+    f.db.sql.exec(
+      "CREATE TEMP TRIGGER abort_hash BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT,'hash abort'); END",
+    );
+    try {
+      assert.throws(
+        () => saveImportedFile(f.db, row.id, Buffer.from("keep"), revision),
+        /hash abort/,
+      );
+    } finally {
+      f.db.sql.exec("DROP TRIGGER abort_hash");
+    }
+    assert.deepEqual(peer.get("documents", row.id), row);
+    const check = () => {
+      for (const body of ["same", "diff"])
+        assert.throws(
+          () => saveImportedFile(f.db, row.id, Buffer.from(body), revision),
+          /draft changed/,
+        );
+      discardEmptyUpload(f.db, row.id, revision);
+      assert.deepEqual(peer.get("documents", row.id), row);
+    };
+    check();
+    const dir = join(path, "..");
+    renameSync(path, join(f.root, "offline"));
+    check();
+    renameSync(join(f.root, "offline"), path);
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      chmodSync(dir, 0);
+      try {
+        assert.throws(() => lstatSync(path), { code: "EACCES" });
+        check();
+      } finally {
+        chmodSync(dir, 0o700);
+      }
+    }
+    assert.equal(readFileSync(path, "utf8"), "keep");
+    await ready(peer, row.id);
+    const chunks = peer.rows("document_chunks");
+    renameSync(dir, dir + ".offline");
+    const current = f.db.documentSnapshot(row.id);
+    assert.throws(
+      () =>
+        saveImportedFile(f.db, row.id, Buffer.from("same"), current.revision!),
+      /draft changed/,
+    );
+    discardEmptyUpload(f.db, row.id, current.revision!);
+    assert.deepEqual(peer.get("documents", row.id), current.doc);
+    assert.deepEqual(peer.rows("document_chunks"), chunks);
+  } finally {
+    peer.close();
+    f.close();
+  }
+});
+
+test("unexpected upload directory entries never authorize disposal or writes", () => {
+  const f = fixture();
+  try {
+    const original = draft(f, "first.txt", "same");
+    saveImportedFile(f.db, original.id, Buffer.from("same"));
+    for (const mode of ["file", "empty", "alias", "dangling", "ancestor"]) {
+      if (process.platform === "win32" && !["file", "empty"].includes(mode))
+        continue;
+      const row = draft(f, "target.txt", "same"),
+        revision = f.db.documentRevision(row);
+      const dir = join(f.db.filePath(row.storage_path), "..");
+      if (mode === "file") writeFileSync(dir, "sentinel");
+      else if (mode === "empty") mkdirSync(dir);
+      else if (mode === "ancestor") {
+        const parent = join(dir, "..");
+        renameSync(parent, parent + ".old");
+        symlinkSync(f.folder, parent);
+      } else
+        symlinkSync(mode === "alias" ? f.folder : join(f.root, "missing"), dir);
+      for (const body of ["same", "diff"])
+        assert.throws(
+          () => saveImportedFile(f.db, row.id, Buffer.from(body), revision),
+          /draft changed/,
+        );
+      discardEmptyUpload(f.db, row.id, revision);
+      assert.deepEqual(f.db.get("documents", row.id), row);
+      assert.deepEqual(readdirSync(f.folder), []);
+    }
+  } finally {
+    f.close();
+  }
 });
