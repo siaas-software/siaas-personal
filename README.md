@@ -151,12 +151,11 @@ backups: local storage is not a promise of encrypted storage.
 Network access still occurs when you install or update software, download models,
 import or refresh a web source, or consult configured websites. Some study
 templates include public URLs that are fetched when their sources are prepared.
-Optional Advanced Web Research sends search queries derived from the current
-question to external search services. Its privacy filters are not guaranteed
-anonymization; avoid confidential questions when enabling discovery.
+Configured website consultation reads only approved URLs and allowed direct links;
+it does not send the question or local document contents to the website.
 
-For the distinction between saved web sources, configured websites and optional
-discovery, read [sources and research](docs/research-en.md). For backups, see
+For the distinction between saved web sources and configured websites,
+read [sources and research](docs/research-en.md). For backups, see
 [local data](https://siaas.vercel.app/documentation/en/data).
 
 ## Supported platforms
