@@ -19,13 +19,13 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Program exited with code $LASTEXITCODE" }
 }
 try {
-    $archive = Join-Path $root 'node-v24.22.0-win-x64.zip'
-    Invoke-WebRequest 'https://nodejs.org/dist/v24.22.0/node-v24.22.0-win-x64.zip' -OutFile $archive
-    if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'f9683a19877e12a9b167305c8db71040d812876359de21f0d2e97c3f321f80c3') {
-        throw 'Official Node 24.22.0 archive checksum mismatch.'
+    $archive = Join-Path $root 'node-v24.24.0-win-x64.zip'
+    Invoke-WebRequest 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip' -OutFile $archive
+    if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc') {
+        throw 'Official Node 24.24.0 archive checksum mismatch.'
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $root
-    $runtimeDir = Join-Path $root 'node-v24.22.0-win-x64'
+    $runtimeDir = Join-Path $root 'node-v24.24.0-win-x64'
     $node = Join-Path $runtimeDir 'node.exe'
     $npmCli = Join-Path $runtimeDir 'node_modules/npm/bin/npm-cli.js'
     $env:PATH = "$runtimeDir;$originalPath"
@@ -42,7 +42,7 @@ try {
         if ((& $git -C $checkout rev-parse HEAD) -ne $expected) { throw "Unexpected source revision for $label" }
         Push-Location $checkout
         try {
-            Invoke-Checked $node @('scripts/verified-ci.mjs', $npmCli, $checkout, $cache)
+            Invoke-Checked $node @((Join-Path $PSScriptRoot 'verified-ci.mjs'), $npmCli, $checkout, $cache)
             Invoke-Checked $node @('node_modules/electron/install.js', '--no')
             Invoke-Checked $node @($npmCli, 'run', 'desktop:build')
         } finally { Pop-Location }

@@ -42,7 +42,7 @@ Lo script rileva sistema e architettura, verifica gli archivi, compila l’app e
 
 ## Node.js gestito dall’applicazione
 
-La distribuzione usa **Node.js 24.22.0 LTS**, registrato in `runtime.json` e nella specifica di ogni release. Il packaging desktop richiede il supporto Zstandard di Node 24. Gli archivi ufficiali coprono Windows/macOS/Linux x64 e arm64. Runtime e build Linux x64 sono stati verificati in questo ambiente; Windows, macOS e arm64 richiedono ancora prove native.
+La distribuzione usa **Node.js 24.24.0 LTS**, registrato in `runtime.json` e nella specifica di ogni release. Il packaging desktop richiede il supporto Zstandard di Node 24. Gli archivi ufficiali coprono Windows/macOS/Linux x64 e arm64. Runtime e build Linux x64 sono stati verificati in questo ambiente; Windows, macOS e arm64 richiedono ancora prove native.
 
 Cartelle predefinite:
 

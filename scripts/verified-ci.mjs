@@ -168,17 +168,19 @@ export async function prepareArchives(
 }
 
 async function install(npmCli, project, cache) {
+  assert.equal(process.versions.node, "24.24.0", "Unreviewed Node runtime");
   const npmRequire = createRequire(resolve(npmCli));
   assert.equal(
     npmRequire("../package.json").version,
-    "11.19.1",
+    "11.21.3",
     "Unreviewed npm implementation",
   );
+  assert.equal(npmRequire("@npmcli/arborist/package.json").version, "9.9.4", "Unreviewed dependency installer");
   const arborist = createRequire(npmRequire.resolve("@npmcli/arborist"));
   assert.equal(arborist.resolve("pacote"), npmRequire.resolve("pacote"));
   assert.equal(
     arborist("pacote/package.json").version,
-    "21.5.1",
+    "21.5.2",
     "Unreviewed archive reader",
   );
   const inputs = await prepareArchives(project, cache);

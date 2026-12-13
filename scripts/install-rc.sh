@@ -19,7 +19,7 @@ awk -F '\t' -v p="$platform" -v a="$arch" '$1==p && $2==a {sub(/^[^\t]*\t[^\t]*\
 [[ "$(wc -l < "$stage/manifest.tsv" | tr -d ' ')" == 1 ]] || fail 'No downloadable public release is available, or the network is unavailable. Verify the requested prerelease tag and retry.'
 IFS=$'\t' read -r version name size source_hash source_url node_version node_name node_hash node_url < "$stage/manifest.tsv" || fail 'Invalid download manifest.'
 semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-[[ "v$version" == "$SIAAS_RELEASE_TAG" && "$node_version" =~ $semver && "$node_version" == 24.22.0 ]] || fail 'Invalid release/runtime version.'
+[[ "v$version" == "$SIAAS_RELEASE_TAG" && "$node_version" =~ $semver && "$node_version" == 24.24.0 ]] || fail 'Invalid release/runtime version.'
 [[ "$source_hash" =~ ^[a-f0-9]{64}$ && "$node_hash" =~ ^[a-f0-9]{64}$ && "$size" =~ ^[1-9][0-9]{0,8}$ ]] || fail 'Invalid integrity metadata.'
 [[ "$name" == "SIAAS-Personal-$version-source.zip" && "$source_url" == "https://github.com/siaas-software/siaas-personal/releases/download/v$version/$name" ]] || fail 'Untrusted application download URL.'
 [[ "$node_name" == "node-v$node_version-$platform-$arch.tar.gz" && "$node_url" == "https://nodejs.org/dist/v$node_version/$node_name" ]] || fail 'Untrusted runtime download URL.'
