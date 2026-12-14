@@ -12,19 +12,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     env:
-      CANDIDATE_SHA: a312a82a1eddea361f1ad70ccfb8b34cf6d6ea16
+      CANDIDATE_SHA: 89034c08bcee49f26337a1832b8fd4011c0c91e5
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: a312a82a1eddea361f1ad70ccfb8b34cf6d6ea16
+          ref: 89034c08bcee49f26337a1832b8fd4011c0c91e5
           persist-credentials: false
       - name: Verify native desktop startup unavailable on the restricted executor
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
-          test "$(git rev-parse HEAD^{tree})" = d9d716365d6c775122e17ce1ebc1c0c61994bdb1
+          test "$(git rev-parse HEAD^{tree})" = 4cf3ae5f318a0de8290f0773072ab9e993dcff6b
           test -z "$(git status --porcelain)"
           if env | grep -qiE "^(https?|all)_proxy=."; then exit 1; fi
           for cmd in xvfb-run python3 xauth; do command -v "$cmd"; done
@@ -80,6 +80,9 @@ jobs:
             exit 1
           fi
           echo 'Managed install completed'
+          grep -E '^Authenticated [0-9]+ locked package archives|^Installation budget' "$RUNNER_TEMP/private-install"
+          dir="$root/versions/$(node -p "require('$root/current.json').folder")"
+          (cd "$dir" && ./dist/linux-unpacked/resources/runtime/node tests/packaged-dependencies.mjs "$dir/dist/linux-unpacked/resources" --managed)
           cd "$root"
           receipt=$(sha256sum current.json)
           folder=$(node -p "require('./current.json').folder")
