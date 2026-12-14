@@ -86,3 +86,62 @@ test("desktop packaging uses the fixed wrapper for managed and Windows qualifica
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, /Unexpected packaging options/);
 });
+
+test("native launch plans preserve argv, enforce limits and reject unavailable hosts", async () => {
+  const { launchPlan } = await import("../scripts/build-policy.mjs");
+  const args = ["-e", 'process.stdout.write("untouched $args")', "a b", "a\\", ""];
+  const env = { SystemRoot: "C:\\Windows", siaas_build_job: "old" };
+  for (const install of [true, false]) {
+    const plan = launchPlan("win32", install, args, env, 900000);
+    assert(plan.file.endsWith("powershell.exe"));
+    assert.deepEqual(plan.args.slice(0, 4), ["-NoLogo", "-NoProfile", "-NonInteractive", "-File"]);
+    assert(plan.args[4].endsWith("build-job.ps1"));
+    assert.equal(plan.env.siaas_build_job, undefined);
+    assert.deepEqual(JSON.parse(plan.env.SIAAS_BUILD_JOB),
+      { node: process.execPath, args, install, timeout: 900000, parent: process.pid });
+  }
+  assert.throws(() => launchPlan("win32", true, args, {}, 900000), /system root/);
+  assert.throws(() => launchPlan("unknown", true, args, {}, 900000), /Unsupported/);
+  const mac = launchPlan("darwin", true, args,
+    { BASH_ENV: "override", ENV: "override", DYLD_LIBRARY_PATH: "override" }, 900000);
+  assert.equal(mac.file, "/bin/bash");
+  assert.deepEqual(mac.env, {});
+  assert.deepEqual(mac.args.slice(6), [process.execPath, ...args]);
+  assert.match(mac.args[4], /ulimit -S -H -t 300/);
+  assert.match(mac.args[4], /ulimit -S -H -v 4194304/);
+  assert.match(mac.args[4], /exec "\$@"$/);
+  if (process.platform !== "linux") return;
+  // Bash fixtures only. Linux accepts a sub-resident virtual limit. The
+  // Darwin launcher must refuse that behavior and never execute its payload.
+  const refused = spawnSync(mac.file, mac.args, { env: mac.env, encoding: "utf8" });
+  assert.equal(refused.status, 78, refused.stderr);
+  assert.equal(refused.stdout, "");
+  const broken = [...mac.args];
+  broken[4] = "ulimit() { return 1; }\n" + broken[4];
+  const failed = spawnSync(mac.file, broken, { env: {}, encoding: "utf8" });
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stdout, "");
+});
+
+test("a successful leader cannot leave an ordinary worker behind", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "worker-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "late");
+  const worker = 'setTimeout(()=>require("node:fs").writeFileSync(' + JSON.stringify(marker) + ',"late"),1500)';
+  const code = 'const cp=require("node:child_process").spawn(process.execPath,["-e",' +
+    JSON.stringify(worker) + '],{stdio:"ignore"}); cp.unref(); require("node:fs").writeFileSync(' +
+    JSON.stringify(join(dir, "started")) + ',"yes")';
+  await assert.rejects(runBuild(["-e", code], process.env, 30000), /failed or terminated/);
+  assert(existsSync(join(dir, "started")));
+  await new Promise(resolve => setTimeout(resolve, 1900));
+  assert.equal(existsSync(marker), false);
+});
+
+test("build status requires a clean exit and signal listeners are restored", async () => {
+  const signals = ["SIGINT", "SIGTERM"];
+  const before = signals.map(name => process.listenerCount(name));
+  await runBuild(["-e", "process.exit(0)"], process.env, 30000);
+  await assert.rejects(runBuild(["-e", "process.exit(17)"], process.env, 30000),
+    /failed or terminated/);
+  assert.deepEqual(signals.map(name => process.listenerCount(name)), before);
+});
