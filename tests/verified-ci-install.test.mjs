@@ -67,6 +67,15 @@ test(
       monitor,
       `import fs from 'node:fs';
     if (process.permission && process.platform === "linux") {
+      // Exercise V8 enforcement inside the real installer process.
+      const memory = new WebAssembly.Memory({initial: 1, maximum: 1025});
+      memory.grow(1023);
+      try {
+        memory.grow(1);
+        throw Error("Missing installer Wasm memory bound");
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
       const limits = fs.readFileSync("/proc/self/limits", "utf8");
       for (const [label, value] of [["Max cpu time", "300"], ["Max address space", "4294967296"]]) {
         if (!limits.split("\\n").some(l => l.startsWith(label) && l.includes(value)))

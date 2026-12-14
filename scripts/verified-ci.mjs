@@ -332,6 +332,10 @@ if (
     const args = [
       "--max-old-space-size=1024",
       "--disable-wasm-trap-handler",
+      // On a cold cache, Node fetch initializes the Wasm HTTP parser. Cap its
+      // linear memory at 1024 × 64 KiB so it fits alongside extraction under
+      // Linux's existing 4 GiB address-space limit.
+      ...(process.platform === "linux" ? ["--wasm-max-mem-pages=1024"] : []),
       "--permission",
       "--allow-fs-read=*",
       "--allow-fs-write=" + stage,
