@@ -93,14 +93,7 @@ export async function buildSource({
   guard();
   run(
     runtime.node,
-    [
-      join(source, "node_modules/electron-builder/cli.js"),
-      "--config",
-      "electron-builder.cjs",
-      "--dir",
-      "--publish",
-      "never",
-    ],
+    [join(source, "scripts", "package-desktop.mjs"), "--dir"],
     source,
     runtime,
   );

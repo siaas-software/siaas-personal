@@ -112,7 +112,7 @@ try {
         try { Invoke-Checked 'distribution' $node @($npm,'run','test:distribution') } catch { $uiFailures += $_.Exception.Message }
         try {
             Invoke-Checked 'desktop-prepare' $node @($npm,'run','desktop:prepare')
-            Invoke-Checked 'windows-package' $node @('node_modules/electron-builder/cli.js','--config','electron-builder.cjs','--win','--dir','--publish','never')
+            Invoke-Checked 'windows-package' $node @('scripts/package-desktop.mjs','--dir')
             Invoke-Checked 'packaged-dependencies' $node @('tests/packaged-dependencies.mjs','dist/win-unpacked/resources')
             $env:SIAAS_TEST_INSTALL_HELPER = Join-Path $root 'dist/win-unpacked/resources/helpers/install-ollama.cjs'
             Invoke-Checked 'bundled-extraction' $node @('--test','tests/ollama-extraction.test.cjs')

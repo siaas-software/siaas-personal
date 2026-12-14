@@ -204,6 +204,13 @@ npm run desktop:dev
 ```
 
 `desktop:dev` builds and launches Electron; run it again after source changes.
+Use a clean project directory without glob metacharacters. Run the repository
+npm scripts for development, builds and serving. They check the locked native
+compiler and disable both Next.js downloaders before Next starts. A missing or
+changed compiler stops the command. Restore the locked optional dependencies
+in a fresh tree. Direct framework invocations and alternate roots are outside
+this build procedure.
+
 The web-only `npm run dev` entry point does not provide the desktop workspace.
 For application changes run `npm test`, `npm run typecheck`, `npm run build` and
 `npm run desktop:build`, plus relevant regressions. For documentation changes,

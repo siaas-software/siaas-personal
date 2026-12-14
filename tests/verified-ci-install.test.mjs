@@ -66,6 +66,13 @@ test(
     await writeFile(
       monitor,
       `import fs from 'node:fs';
+    if (process.permission && process.platform === "linux") {
+      const limits = fs.readFileSync("/proc/self/limits", "utf8");
+      for (const [label, value] of [["Max cpu time", "300"], ["Max address space", "4294967296"]]) {
+        if (!limits.split("\\n").some(l => l.startsWith(label) && l.includes(value)))
+          throw Error("Missing kernel limit " + label);
+      }
+    }
     globalThis.fetch=async () => {
       if(process.env.INPUT_CASE==='missing') throw Error('missing test archive');
       if(process.env.INPUT_CASE!=='fresh') throw Error('unexpected network fallback');
@@ -121,5 +128,16 @@ test(
     assert.match(damaged.stderr, /Archive integrity mismatch/);
     assert.equal(await readFile(sentinel, "utf8"), "old");
     assert.equal((await readdir(cache)).length, 1);
+    await writeFile(cached, bytes);
+    await writeFile(
+      join(project, "package.json"),
+      JSON.stringify({ ...manifest, workspaces: ["*"] }),
+    );
+    assert.match(install("warm").stderr, /No npm workspaces permitted/);
+    assert.equal(await readFile(sentinel, "utf8"), "old");
+    assert.deepEqual(
+      (await readdir(project)).filter((name) => name.startsWith(".install-")),
+      [],
+    );
   },
 );

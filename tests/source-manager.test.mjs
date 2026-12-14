@@ -29,6 +29,7 @@ test('managed source installation stages updates, retains matching rollback, and
       process.argv=[process.execPath,npm,"--prefix",source,"--global=false","ci","--ignore-scripts","--include=dev","--include=optional","--no-audit","--no-fund"];
       await import(pathToFileURL(npm));`);
 
+   mkdirSync(join(source,'.desktop'));
    mkdirSync(join(source,'node_modules/electron-builder'),{recursive:true});
    writeFileSync(join(source,'node_modules/electron-builder/cli.js'),`const fs=require('node:fs');fs.mkdirSync('dist/unpacked',{recursive:true});fs.writeFileSync('dist/unpacked/siaas','#!/bin/sh\\nexit 0\\n',{mode:0o755});`);
    writeFileSync(join(source,'package.json'),JSON.stringify({version,failBuild}));writeFileSync(join(source,'runtime.json'),JSON.stringify({nodeVersion:process.versions.node}));

@@ -63,6 +63,16 @@ scripts/structured-licenses/node_modules_jszip/LICENSE.markdown.
 
 ## RC7.1 distribution
 
+[Native sources and replacement instructions](docs/licensing/notices/native/SOURCES.md)
+accompany this source and the local desktop server. The same directory contains
+the Sharp vendor inventory, optional backend and ggml notices, WebP and WebM
+license and patent texts, and reference terms. Electron includes a separate
+FFmpeg library. Its third-party terms are in LICENSES.chromium.html.
+
+The build modifies the two Next.js 16.4.6 download-swc.js modules under
+dist/lib and dist/esm/lib to refuse compiler downloads. It uses the pinned
+platform binary instead. The original Next.js MIT notices are retained.
+
 The desktop server retains the original LICENSE files supplied under Next.js
 `dist/compiled` in `licenses/next-compiled`, including nested packages.
 This set also covers components that Next.js can inline during compilation.
