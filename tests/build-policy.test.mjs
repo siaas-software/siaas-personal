@@ -72,3 +72,17 @@ test("Next external links are limited to the exact local package and outer build
   symlinkSync(pkg, join(standalone, "exceljs-9798f6f4656d3162"), "junction");
   assert.throws(() => policy.checkOutput(standalone), /Escaping build output/);
 });
+
+test("desktop packaging uses the fixed wrapper for managed and Windows qualification builds", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { default: pkg } = await import("../package.json", { with: { type: "json" } });
+  assert(pkg.scripts["desktop:package"].endsWith("node scripts/package-desktop.mjs"));
+  for (const file of ["scripts/qualify-windows-ui.ps1", "scripts/lib/source-build.mjs"]) {
+    const source = readFileSync(file, "utf8");
+    assert.match(source, /package-desktop\.mjs["']\)?,\s*["']--dir/);
+    assert(!source.includes("electron-builder/cli.js"));
+  }
+  const run = spawnSync(process.execPath, ["scripts/package-desktop.mjs", "--publish", "always"], { encoding: "utf8" });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /Unexpected packaging options/);
+});
