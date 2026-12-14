@@ -8,16 +8,16 @@ import { desktopAssistantSchema } from "../src/lib/validation";
 test("catalog includes local variants and ignores embeddings, cloud-only cards and unexpected HTML", async () => {
   const local = Array.from({ length: 20 }, (_, i) => `<a href="/library/model-${i}"><span>3b</span><span>7b</span></a>`).join("");
   const html = local + '<a href="/library/embed"><span>embedding</span><span>3b</span></a><a href="/library/remote"><span>cloud</span></a>';
-  const parsed = parseOllamaLibrary(html + '<a href="/library/laya"><span>3b</span></a><a href="/library/LAYA"><span>7b</span></a>');
+  const parsed = parseOllamaLibrary(html + '<a href="/library/laya"><span>3b</span></a><a href="/library/LAYA"><span>7b</span></a><a href="/library/Morphic"><span>7b</span></a><a href="/library/SEARXNG">latest</a>');
   assert.equal(parsed.length, 40);
   assert.equal(parsed[0].id, "model-0:3b");
   assert.throws(() => parseOllamaLibrary('<html>Sign in</html>'));
   const snapshot = await modelCatalog();
   assert(snapshot.models.length > 100);
-  assert(!snapshot.models.some(model => model.family.toLowerCase() === "laya"));
+  assert(!snapshot.models.some(model => /^(?:laya|morphic|searxng)$/i.test(model.family)));
 });
 test("model IDs accept local tags and namespaces, reject URLs, registries, traversal and cloud", () => {
-  for (const name of ["qwen2.5-coder:3b", "user/custom:latest", "laya:latest", "llama3.2:1b-instruct-q4_K_M"]) {
+  for (const name of ["qwen2.5-coder:3b", "user/custom:latest", "laya:latest", "morphic:7b", "searxng:latest", "llama3.2:1b-instruct-q4_K_M"]) {
     assert(isLocalModelName(name)); assert(isLocalModelId(`ollama/${name}`));
     assert.equal(desktopAssistantSchema.parse({ name: "Coder", model_id: `ollama/${name}` }).model_id, `ollama/${name}`);
   }

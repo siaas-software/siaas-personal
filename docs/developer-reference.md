@@ -125,9 +125,9 @@ hex for older consumers.
 
 `npm run release:source` creates local source ZIP and installation-specification assets from a clean committed checkout; it never publishes a GitHub Release. A public stable release with these assets and SHA-256 digests is required for public installation. The public manifest no longer needs a private proxy or credentials. Prelaunch and release publication remain separate decisions.
 
-### Optional experimental features
+### Configured websites
 
-In **Settings → Experimental Features**, Advanced Reasoning (Beta) and Advanced Web Research (Beta) are independent and off by default. Both require a running, accessible and compatible Docker installation. Web discovery also requires consent in each assistant's research panel; documents and configured websites share a standard workflow without exclusive modes. **Refresh Status** never activates a feature automatically. Chat, local knowledge, configured websites and standard agents work without Docker. Existing preferences, websites and conversations are preserved. See the [English research guide](research-en.md).
+Assistants can combine local documents with explicitly configured websites. Website consultation uses the assistant's approved scope and page budget. Chat, local knowledge, configured websites and standard agents work without Docker. See the [English research guide](research-en.md).
 
 
 ## Compatibility identifiers and validation

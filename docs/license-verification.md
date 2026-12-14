@@ -1,5 +1,7 @@
 # Laya and Morphic license verification
 
+> Historical verification of earlier integrations. RC7.1 excludes these services. The original findings and references below apply to the dated review.
+
 Verified 2026-10-19. Original SIAAS Personal code remains MIT; the root
 `LICENSE` is unchanged. This record concerns these integrations, not a full
 audit of all transitive packages or model weights.
