@@ -227,6 +227,8 @@ async function main() {
     active?.binding ||
     input?.version === policy.version;
   if (reserved) {
+    if (["install", "install-cli", "launch"].includes(action))
+      policy.requireLinuxDesktop();
     if (action === "rollback")
       throw Error(
         "RC7 rollback requires a separate verified pre-upgrade profile. The active profile was left unchanged.",
