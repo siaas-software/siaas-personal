@@ -42,42 +42,100 @@ export function checkOutput(path) {
   }
 }
 
-// Use an OS process group for short-lived build commands. Cancellation of a
-// glob iterator is neither required nor sufficient to terminate a failed job.
-export async function runBuild(args, env, timeout = 1200000) {
+// Fixed script, positional argv only. A 1 KiB soft limit must be refused by
+// Mach for the already-running shell. A successful no-op is not a guard.
+const darwinLimits = [
+  "set -eu",
+  "ulimit -S -H -t 300",
+  "ulimit -S -H -v 4194304",
+  'test "$(ulimit -St)" = 300 && test "$(ulimit -Ht)" = 300 || exit 78',
+  'test "$(ulimit -Sv)" = 4194304 && test "$(ulimit -Hv)" = 4194304 || exit 78',
+  'if (ulimit -Sv 1) 2>/dev/null; then echo "Unverified address-space limit" >&2; exit 78; fi',
+  'exec "$@"',
+].join("\n");
+
+// Export the pure plan for cross-host tests. Execution always selects the real OS.
+export function launchPlan(platform, install, args, env, timeout) {
+  const node = process.execPath;
+  if (platform === "win32") {
+    const system = Object.entries(env).find(([key]) => key.toLowerCase() === "systemroot")?.[1];
+    assert(system && /^[A-Za-z]:\\[^\\]/.test(system), "Missing Windows system root");
+    const file = join(root, "scripts", "build-job.ps1");
+    for (const helper of [file, join(root, "scripts", "build-job.cs")]) {
+      assert(lstatSync(helper).isFile() && fixedRoot(helper) === helper, "Invalid Windows supervisor");
+    }
+    const spec = JSON.stringify({ node, args, install, timeout, parent: process.pid });
+    const clean = Object.fromEntries(Object.entries(env).filter(([k]) =>
+      !/^SIAAS_BUILD_JOB$/i.test(k)));
+    return {
+      file: join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+      args: ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", file],
+      env: { ...clean, SIAAS_BUILD_JOB: spec },
+    };
+  }
+  assert(["linux", "darwin"].includes(platform), "Unsupported build host");
+  if (!install) return { file: node, args, env };
+  if (platform === "linux") {
+    return {
+      file: "/usr/bin/prlimit",
+      args: ["--as=4294967296:4294967296", "--cpu=300:300", "--", node, ...args],
+      env,
+    };
+  }
+  const clean = Object.fromEntries(Object.entries(env).filter(([k]) =>
+    !/^(?:BASH_ENV|ENV|SHELLOPTS|BASHOPTS|BASH_FUNC_.*|DYLD_.*)$/.test(k)));
+  return {
+    file: "/bin/bash",
+    args: ["--noprofile", "--norc", "-p", "-c", darwinLimits, "siaas-install", node, ...args],
+    env: clean,
+  };
+}
+
+async function supervise(args, env, cwd, timeout, install) {
   const windows = process.platform === "win32";
-  const child = spawn(process.execPath, args, {
-    cwd: root, env, stdio: "inherit", detached: !windows, windowsHide: true,
+  const plan = launchPlan(process.platform, install, args, env, timeout);
+  const child = spawn(plan.file, plan.args, {
+    cwd, env: plan.env, stdio: "inherit", detached: !windows, windowsHide: true,
   });
   let stopped = false;
   function stop() {
     if (stopped || !child.pid) return;
     stopped = true;
-    if (windows) {
-      const killer = spawn(join(process.env.SystemRoot, "System32", "taskkill.exe"),
-        ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
-      killer.on("error", () => child.kill());
-      killer.on("exit", code => { if (code) child.kill(); });
-    } else {
+    // The Windows supervisor exclusively owns the kill-on-close job handle.
+    if (windows) child.kill("SIGKILL");
+    else {
       try { process.kill(-child.pid, "SIGKILL"); }
       catch (error) { if (error.code !== "ESRCH") throw error; }
     }
   }
   const timer = setTimeout(stop, timeout);
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
   try {
     const code = await new Promise((ok, fail) => {
       child.once("error", fail);
       child.once("exit", ok);
     });
+    if (!windows && !stopped && code === 0) {
+      // A successful group leader must not leave ordinary workers running.
+      try { process.kill(-child.pid, 0); stop(); }
+      catch (error) { if (error.code !== "ESRCH") throw error; }
+    }
     if (stopped || code !== 0) {
       if (!windows) stop();
-      throw Error("Build failed or terminated: " + code);
+      throw Error((install ? "Isolated npm installation" : "Build") + " failed or terminated: " + code);
     }
   } finally {
     clearTimeout(timer);
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }
+}
+
+export function runBuild(args, env, timeout = 1200000) {
+  return supervise(args, env, root, timeout, false);
+}
+
+export function runInstaller(args, env, stage) {
+  return supervise(args, env, fixedRoot(stage), 900000, true);
 }

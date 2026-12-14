@@ -3,9 +3,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, lstatSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { budgetInputs } from "./archive-budget.mjs";
-import { fixedRoot, checkOutput } from "./build-policy.mjs";
+import { fixedRoot, checkOutput, runInstaller } from "./build-policy.mjs";
 import {
   chmod,
   symlink,
@@ -346,33 +345,7 @@ if (
       stage,
       store,
     ];
-    // Keep npm unmodified. Linux enforces address space and CPU at exec,
-    // including native allocations and inflate. Other hosts need native evidence.
-    const linux = process.platform === "linux";
-    if (linux)
-      args.unshift(
-        "--as=4294967296:4294967296",
-        "--cpu=300:300",
-        "--",
-        process.execPath,
-      );
-    const result = spawnSync(
-      linux ? "/usr/bin/prlimit" : process.execPath,
-      args,
-      {
-        env,
-        cwd: stage,
-        timeout: 900000,
-        killSignal: "SIGKILL",
-        stdio: "inherit",
-      },
-    );
-    if (result.error) throw result.error;
-    assert.equal(
-      result.status,
-      0,
-      "Isolated npm installation failed: " + result.signal,
-    );
+    await runInstaller(args, env, stage);
     const modules = join(stage, "node_modules");
     if (process.platform !== "win32") await linkCommands(stage);
     checkOutput(modules);

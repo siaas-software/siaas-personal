@@ -211,6 +211,15 @@ changed compiler stops the command. Restore the locked optional dependencies
 in a fresh tree. Direct framework invocations and alternate roots are outside
 this build procedure.
 
+Managed source installation requires an enforced resource limit before npm
+can unpack dependencies. Linux uses /usr/bin/prlimit. macOS requires
+/bin/bash and enforced CPU and virtual memory limits. Windows requires the
+64-bit system Windows PowerShell, permission to run the local supervisor
+and compile its C# helper, and support for Job Object assignment at creation.
+Windows builds and directory packaging use the same job supervisor.
+If the host refuses these controls, stop and retain the error. Keep local
+execution policy, signatures and endpoint protections in place.
+
 The web-only `npm run dev` entry point does not provide the desktop workspace.
 For application changes run `npm test`, `npm run typecheck`, `npm run build` and
 `npm run desktop:build`, plus relevant regressions. For documentation changes,
