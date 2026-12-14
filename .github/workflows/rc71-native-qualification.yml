@@ -55,3 +55,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Node probe failed' }
           & $node --test tests/rc71-native-supervisor.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Native fixture failed' }
+
+# Trigger qualification after maintainer enabled restricted repository Actions.
