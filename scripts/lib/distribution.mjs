@@ -8,6 +8,13 @@ export const releaseVersion = (v) =>
   stableVersion(v) ||
   (typeof v === "string" &&
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.test(v));
+// Planned metadata only. Publication and platform acceptance remain separate.
+export function releaseTargets(version) {
+  if (version === "1.1.0-rc.7.1") return ["win32-x64", "linux-x64"];
+  return ["win32", "darwin", "linux"].flatMap((platform) =>
+    ["x64", "arm64"].map((arch) => `${platform}-${arch}`),
+  );
+}
 export function compareVersions(a, b) {
   if (!releaseVersion(a) || !releaseVersion(b))
     throw Error("Invalid release version");
@@ -168,6 +175,7 @@ export function validateManifest(
     !m ||
     m.schemaVersion !== 1 ||
     !releaseVersion(m.version) ||
+    !releaseTargets(m.version).includes(`${platform}-${arch}`) ||
     m.platform !== platform ||
     m.arch !== arch
   )

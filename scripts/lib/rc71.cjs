@@ -50,6 +50,8 @@ function write(path, data) {
   fs.writeFileSync(path, JSON.stringify(data), { mode: 0o600, flag: "wx" });
 }
 function rootPath(root) {
+  if (!["win32", "linux"].includes(process.platform) || process.arch !== "x64" ||
+      !/^(x86_64|amd64)$/i.test(require("node:os").machine())) reject();
   if (!root || basename(root) !== leaf || resolve(root) !== root) reject();
   const parent = dirname(root);
   identity(parent);
@@ -73,6 +75,7 @@ function claim(root, cli) {
   rootPath(root);
   if (root !== join(require("node:os").userInfo().homedir, leaf)) reject();
   if (cli) {
+    if (process.platform !== "linux") reject();
     const owner = record(join(root, "cli-owner.json"));
     identity(join(root, ".cli-lock"));
     if (
@@ -190,6 +193,7 @@ function verify(root, profile) {
   )
     reject();
   if (item.cliManaged) {
+    if (process.platform !== "linux") reject();
     const cli = record(join(root, "cli-owner.json"));
     if (
       cli.root !== root ||

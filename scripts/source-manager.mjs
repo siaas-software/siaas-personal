@@ -209,6 +209,8 @@ async function main() {
     index < 0
       ? null
       : validateManifest(JSON.parse(readFileSync(argv[index + 1], "utf8")));
+  if (cliManaged && (process.platform !== "linux" || process.arch !== "x64"))
+    throw Error("CLI lifecycle native acceptance unavailable on this target.");
   const active = installed();
   if (
     import.meta.filename.split(/[\\\/]/).includes(policy.leaf) &&
@@ -249,10 +251,6 @@ async function main() {
     }
   }
   if (cliManaged) {
-    if (process.platform !== "linux" || process.arch !== "x64")
-      throw Error(
-        "CLI lifecycle native acceptance unavailable on this target.",
-      );
     if (action === "uninstall-cli") {
       if (process.argv.length !== 3)
         throw Error("Unexpected uninstall arguments.");

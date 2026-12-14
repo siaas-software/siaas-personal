@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   REPOSITORY,
+  releaseTargets,
   compareVersions,
   releaseVersion,
   NODE_VERSION,
@@ -155,5 +156,21 @@ test("RC maintenance revisions preserve numeric ordering and stable isolation", 
   }
   for (const invalid of ["rc.7.01", "rc.07.1", "rc.7.", "rc.7.1.0", "rc.7../"]) {
     assert.equal(releaseVersion("1.1.0-"+invalid), false);
+  }
+});
+
+test("RC7.1 has exactly two planned targets, legacy sources keep six", async () => {
+  const version = "1.1.0-rc.7.1";
+  assert.deepEqual(releaseTargets(version), ["win32-x64", "linux-x64"]);
+  assert.equal(releaseTargets("1.1.0-rc.7").length, 6);
+  for (const target of releaseTargets("1.1.0-rc.7")) {
+    const [platform, arch] = target.split("-");
+    const m = await resolveManifest(platform, arch, request);
+    m.version = version;
+    m.name = `SIAAS-Personal-${version}-source.zip`;
+    m.downloadUrl = `https://github.com/${REPOSITORY}/releases/download/v${version}/${m.name}`;
+    const check = () => validateManifest(m, platform, arch);
+    if (releaseTargets(version).includes(target)) assert.equal(check(), m);
+    else assert.throws(check, /platform/);
   }
 });

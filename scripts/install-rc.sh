@@ -4,9 +4,9 @@ set -euo pipefail
 fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
 if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f1; }; elif command -v shasum >/dev/null; then hash() { shasum -a 256 "$1" | cut -d ' ' -f1; }; else fail 'SHA-256 verification requires sha256sum or shasum.'; fi
-case "$(uname -s)" in Darwin) platform=darwin;; Linux) platform=linux;; *) fail 'Use install.ps1 on Windows.';; esac
-case "$(uname -m)" in x86_64|amd64) arch=x64;; arm64|aarch64) arch=arm64;; *) fail 'Supported architectures: x64 and arm64.';; esac
-if [[ "$platform" == darwin && "$(sysctl -in sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then arch=arm64; fi
+[[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'RC7.1 Bash requires Linux x64.'
+platform=linux
+arch=x64
 [[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.7.1 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC7.1 installer without path overrides.'
 install_root="$HOME/.siaas-personal-1.1.0-rc.7.1"
 [[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -e "$install_root" && ! -L "$install_root" ]] || fail 'Unused private RC7.1 root required. Preserve existing files.'
@@ -15,7 +15,11 @@ stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
 get() { curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-redirs 5 --connect-timeout 20 --max-time 180 "$1" -o "$2"; }
 printf 'Checking the explicitly selected SIAAS Personal release candidate…\n'
 get "https://github.com/siaas-software/siaas-personal/releases/download/$SIAAS_RELEASE_TAG/rc-manifests.tsv" "$stage/all.tsv"
-awk -F '\t' -v p="$platform" -v a="$arch" '$1==p && $2==a {sub(/^[^\t]*\t[^\t]*\t/, ""); print}' "$stage/all.tsv" > "$stage/manifest.tsv"
+awk -F '\t' '
+  NF != 11 || $2 != "x64" || ($1 != "win32" && $1 != "linux") || seen[$1]++ {exit 1}
+  $1 == "linux" {sub(/^[^\t]*\t[^\t]*\t/, ""); print}
+  END {if (NR != 2 || !seen["linux"] || !seen["win32"]) exit 1}
+' "$stage/all.tsv" > "$stage/manifest.tsv" || fail 'Invalid RC7.1 platform list.'
 [[ "$(wc -l < "$stage/manifest.tsv" | tr -d ' ')" == 1 ]] || fail 'No downloadable public release is available, or the network is unavailable. Verify the requested prerelease tag and retry.'
 IFS=$'\t' read -r version name size source_hash source_url node_version node_name node_hash node_url < "$stage/manifest.tsv" || fail 'Invalid download manifest.'
 semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'

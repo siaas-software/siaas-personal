@@ -1,10 +1,12 @@
 # Installation, managed runtime and updates
 
-**RC7.1 prerelease · installation on hold.** Only fresh, managed installations from the official source ZIP are in scope. PowerShell, Bash and a compatible CLI (Linux x64 only) each require platform qualification. No platform is approved yet. Standalone NSIS, DMG, macOS binary ZIP, AppImage and Debian packages are deferred.
+**RC7.1 prerelease · installation on hold.** No platform is approved. Only fresh managed installations from the official source ZIP are planned on Windows x64 (PowerShell) and Linux x64 (Bash). The compatible CLI is limited to fresh installation on Linux x64. macOS, Arm64 and standalone packages are excluded.
 
 The installer needs the path `.siaas-personal-1.1.0-rc.7.1` in your home folder to be absent. It creates a separate profile and verifies ownership at launch. Keep RC7 and its data separate. Never reuse, copy, link or import another profile. Path overrides, reinstall, migration, in-place update and shared-profile rollback are unsupported. Never open RC7.1 data with RC7.
 
 If setup stops, preserve the entire directory, registration, logs and locks. Do not retry or use a channel uninstall command. It may target a previous installation. Close all instances and verify a separate cold backup before requesting manual recovery. Back up linked folders separately. Restore RC7 only from its own verified backup to a separate location. Keep all newer data. Instructions for published versions do not apply to RC7.1.
+
+## Published stable channel
 
 SIAAS Personal runs locally with Electron and Ollama. No account, paid AI API, global Node.js, npm, Git or NVM changes are required by the distributed source installer. Developers can still use their own Node.js with `npm ci` and `npm run desktop:dev`.
 
