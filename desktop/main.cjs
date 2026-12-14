@@ -19,6 +19,7 @@ let installing = false;
 const activeMutations = new Set();
 // A packaged candidate has no implicit Electron or stable profile.
 const policy = require("../scripts/lib/rc71.cjs");
+policy.requireLinuxDesktop();
 const userDataDirectory = app.commandLine.getSwitchValue("user-data-dir");
 const installation = policy.verify(process.env.SIAAS_INSTALL_DIR,userDataDirectory);
 if (!app.isPackaged || app.getVersion()!==policy.version ||

@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import policy from "../scripts/lib/rc71.cjs";
+
+const admitted = 'ID=ubuntu\nVERSION_ID="22.04"\n';
 
 test(
   "Bash denies excluded hosts before fetch and refuses a widened or incomplete platform list",
@@ -18,8 +21,13 @@ test(
       'if [[ "$1" == -s ]]; then echo "$OS"; else echo "$CPU"; fi',
     );
     script("curl", 'touch "$HOME/fetched"; printf "%s" "$TSV" > "${!#}"');
-    const run = (OS, CPU, TSV = "") => {
-      const result = spawnSync("bash", ["scripts/install-rc.sh"], {
+    const identity = join(home, "os-release");
+    const installer = join(home, "install-rc.sh");
+    // Test-only copy supplies synthetic OS identity; production reads the fixed path.
+    writeFileSync(installer, readFileSync("scripts/install-rc.sh", "utf8").replace("/etc/os-release", '"'+identity+'"'));
+    const run = (OS, CPU, TSV = "", osRelease = admitted) => {
+      writeFileSync(identity, osRelease);
+      const result = spawnSync("bash", [installer], {
         encoding: "utf8",
         timeout: 5000,
         env: {
@@ -41,6 +49,17 @@ test(
       ["Linux", "i686"],
     ])
       assert.match(run(os, arch), /requires Linux x64/);
+    for (const identity of [
+      'ID=ubuntu\nVERSION_ID="24.04"\n',
+      'ID=debian\nVERSION_ID="22.04"\n',
+      'ID=ubuntu\nVERSION_ID="22.04"\nVERSION_ID="24.04"\n',
+      'ID=ubuntu\n',
+      'ID=ubuntu\nVERSION_ID="$(touch should-not-run)"\n',
+    ]) {
+      assert.equal(policy.ubuntu2204(identity), false);
+      assert.match(run("Linux", "x86_64", "", identity), /requires Ubuntu 22.04/);
+    }
+    assert.equal(policy.ubuntu2204(admitted), true);
     assert(!existsSync(join(home, "fetched")));
     const row = (p) => p + "\tx64" + "\tx".repeat(9) + "\n";
     const both = row("linux") + row("win32");

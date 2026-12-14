@@ -10,6 +10,27 @@ const reject = () => {
     "RC7.1 requires a fresh, private installation and its bound profile. Explicit recovery required.",
   );
 };
+// This is an RC desktop support boundary, not a sandbox bypass.
+function ubuntu2204(text) {
+  const values = { ID: [], VERSION_ID: [] };
+  for (const line of text.split("\n")) {
+    const i = line.indexOf("=");
+    if (i < 0) continue;
+    const key = line.slice(0, i);
+    if (Object.hasOwn(values, key)) values[key].push(line.slice(i + 1));
+  }
+  return values.ID.length === 1 && values.VERSION_ID.length === 1 &&
+    ["ubuntu", '"ubuntu"'].includes(values.ID[0]) &&
+    ["22.04", '"22.04"'].includes(values.VERSION_ID[0]);
+}
+function requireLinuxDesktop() {
+  if (process.platform !== "linux") return;
+  let admitted = false;
+  try {
+    admitted = process.arch === "x64" && ubuntu2204(fs.readFileSync("/etc/os-release", "utf8"));
+  } catch { /* Missing or unreadable identity is not supported. */ }
+  if (!admitted) throw Error("RC7.1 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.");
+}
 function present(path) {
   try {
     fs.lstatSync(path);
@@ -238,6 +259,8 @@ function service() {
 }
 module.exports = {
   version,
+  ubuntu2204,
+  requireLinuxDesktop,
   runtimeVersion,
   leaf,
   identity,

@@ -5,6 +5,16 @@ fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
 if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f1; }; elif command -v shasum >/dev/null; then hash() { shasum -a 256 "$1" | cut -d ' ' -f1; }; else fail 'SHA-256 verification requires sha256sum or shasum.'; fi
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'RC7.1 Bash requires Linux x64.'
+# Read the fixed OS identity as data; never source os-release or accept an override.
+awk -F= '
+  $1 == "ID" { ids++; id=$2; if (NF != 2) bad=1 }
+  $1 == "VERSION_ID" { versions++; version=$2; if (NF != 2) bad=1 }
+  END {
+    if (bad || ids != 1 || versions != 1 ||
+        (id != "ubuntu" && id != "\"ubuntu\"") ||
+        (version != "22.04" && version != "\"22.04\"")) exit 1
+  }
+' /etc/os-release || fail 'RC7.1 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.'
 platform=linux
 arch=x64
 [[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.7.1 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC7.1 installer without path overrides.'
