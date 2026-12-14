@@ -1,0 +1,57 @@
+name: RC7.1 isolated native supervisor qualification
+on:
+  push:
+    branches:
+      - qualification/rc71-native-7d80196
+    paths:
+      - .github/workflows/rc71-native-qualification.yml
+permissions:
+  contents: read
+jobs:
+  supervisor:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            archive: node-v24.24.0-win-x64.zip
+            directory: node-v24.24.0-win-x64
+            digest: 97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc
+          - runner: ubuntu-24.04
+            archive: node-v24.24.0-linux-x64.tar.gz
+            directory: node-v24.24.0-linux-x64
+            digest: dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      CANDIDATE_SHA: 7d801967b1460a699f1953c47550c19e2fa944dd
+      NODE_ARCHIVE: ${{ matrix.archive }}
+      NODE_DIRECTORY: ${{ matrix.directory }}
+      NODE_SHA256: ${{ matrix.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 7d801967b1460a699f1953c47550c19e2fa944dd
+          persist-credentials: false
+      - name: Verify candidate and run isolated native fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:CANDIDATE_SHA) { throw 'Candidate mismatch' }
+          $root = Join-Path $env:RUNNER_TEMP 'siaas-rc71-pinned-node'
+          New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
+          $archive = Join-Path $root $env:NODE_ARCHIVE
+          Invoke-WebRequest -Uri ("https://nodejs.org/dist/v24.24.0/" + $env:NODE_ARCHIVE) -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant() -ne $env:NODE_SHA256) { throw 'Pinned Node archive mismatch' }
+          if ($IsWindows) {
+            Expand-Archive -LiteralPath $archive -DestinationPath $root
+            $node = Join-Path $root ($env:NODE_DIRECTORY + '/node.exe')
+          } else {
+            & tar -xzf $archive -C $root
+            if ($LASTEXITCODE -ne 0) { throw 'Node extraction failed' }
+            $node = Join-Path $root ($env:NODE_DIRECTORY + '/bin/node')
+          }
+          & $node -p 'JSON.stringify({platform:process.platform,arch:process.arch,versions:process.versions})'
+          if ($LASTEXITCODE -ne 0) { throw 'Node probe failed' }
+          & $node --test tests/rc71-native-supervisor.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native fixture failed' }
