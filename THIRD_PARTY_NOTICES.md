@@ -65,7 +65,7 @@ scripts/structured-licenses/node_modules_jszip/LICENSE.markdown.
 
 [Native sources and replacement instructions](docs/licensing/notices/native/SOURCES.md)
 accompany this source and the local desktop server. The same directory contains
-the Sharp vendor inventory, optional backend and ggml notices, WebP and WebM
+the Sharp vendor inventory, WebP authors,
 license and patent texts, and reference terms. Electron includes a separate
 FFmpeg library. Its third-party terms are in LICENSES.chromium.html.
 
@@ -80,7 +80,7 @@ The presence of a license does not indicate that its component runs in the app.
 
 The desktop build copies upstream notices beside traced packages. The server’s licenses directory also carries notices from installed production dependencies that the bundler can inline. The bundled Ollama installer helper carries its tar notice in helpers/tar-LICENSE.md. The platform-specific libvips package provides a component list and versions. See its README and versions.json under the packaged server's node_modules/@img directory. The Electron distribution includes LICENSE.electron.txt and LICENSES.chromium.html on Linux. The private Node runtime has its own LICENSE.
 
-SDXS model weights and the stable-diffusion.cpp executable are acquired separately. The application does not relicense these components. FFmpeg and ffprobe used for deterministic media operations are system executables. The license of an FFmpeg build depends on its configuration. The application team must review the specific artifact and applicable terms before redistribution. See the [RC7.1 component register](docs/rc7.1/licensing.md).
+FFmpeg and ffprobe used for deterministic media operations are system executables. The license of an FFmpeg build depends on its configuration. The application team must review the specific artifact and applicable terms before redistribution. See the [RC7.1 component register](docs/rc7.1/licensing.md).
 
 ## Fluent UI React v9 and styling dependencies
 

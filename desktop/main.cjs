@@ -215,7 +215,7 @@ async function start() {
   const openExternal = (url) => {
     try {
       const u = new URL(url);
-      if (u.protocol === "https:" && (allowed.has(u.hostname) || u.href === "https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/tree/3144d898d61492f8382ffcabec055733fc5b2a0e"))
+      if (u.protocol === "https:" && allowed.has(u.hostname))
         void shell.openExternal(u.href);
     } catch {}
   };

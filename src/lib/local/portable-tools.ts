@@ -48,6 +48,7 @@ export function portableTools(
     (requested?.rules ?? []).map((r) => [r.capability, r]),
   );
   for (const rule of rules) ruleRefs.set(rule.capability, rule);
+  ruleRefs.delete("media.image.generate");
 
   const skillRefs = new Map<
     string,

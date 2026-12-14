@@ -64,10 +64,8 @@ test("only a native result for the selected assistant can render its download", 
 });
 
 test("worker limits stay specific to the verified operation", () => {
-  const image = workerArgs("sdxsCpu", "sd-cli", []);
+  assert.deepEqual(Object.keys(mediaProfiles), ["ffmpeg"]);
   const processing = workerArgs("ffmpeg", "ffmpeg", []);
-  assert.ok(image.includes("--as=4831838208") && image.includes("--cpu=100"));
   assert.ok(processing.includes("--as=1610612736") && processing.includes("--cpu=40"));
-  assert.equal(mediaProfiles.sdxsCpu.wallMs, 90000);
   assert.equal(mediaProfiles.ffmpeg.wallMs, 30000);
 });

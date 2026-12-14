@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
-function startIdentity(profile = "", platform = "linux") {
+function startIdentity(profile = "", platform = "linux", admitted = true) {
   const events = [];
   const app = {
     isPackaged: true,
@@ -32,6 +32,7 @@ function startIdentity(profile = "", platform = "linux") {
         if (name === "../scripts/lib/rc71.cjs")
           return {
             version: "1.1.0-rc.7.1",
+            requireLinuxDesktop: () => { if (!admitted) throw Error("unsupported desktop"); },
             identity: () => {},
             verify: (root, path) => {
               if (path !== "/isolated-profile") throw Error("unbound");
@@ -69,4 +70,8 @@ test("Windows uses the packaged application identity without changing the data p
     ["name", "SIAAS Personal RC7.1"],
     ["appId", "it.siaas.desktop.rc71"],
   ]);
+});
+
+test("desktop admission runs before profile selection", () => {
+  assert.throws(() => startIdentity("", "linux", false), /unsupported desktop/);
 });

@@ -412,3 +412,45 @@ test('real subprocess completion races revocation without unauthorized commit',{
   assert(!existsSync(run.stage));assert.throws(()=>process.kill(run.pid(),0),{code:'ESRCH'});
  }
 });
+
+test("retired generation cannot use stored settings, direct requests or stale templates", async t => {
+  const { db, a, scope, controller } = fixture(t);
+  const { executeMedia } = await import("../src/lib/local/media/service");
+  const { templateBundleSchema, BUILTIN_TEMPLATES } = await import("../src/lib/templates");
+  const { importLocalTemplate } = await import("../src/lib/local/template-project");
+  const w = db.get("workspaces", LOCAL_USER_ID)!;
+  const legacy = { enabled: true, threads: 2, generation: true };
+  db.put("workspaces", { ...w, media_settings: legacy }, true);
+  assert.deepEqual(settings(db), { enabled: true, threads: 2, revision: w.media_revision });
+  assert.throws(() => setSettings(db, legacy));
+  const file = saveMedia(db, scope.projectId, a.id, "image/png", Buffer.from("preserved"));
+  await assert.rejects(executeMedia(db, a.id, scope, {
+    kind: "generate-image", prompt: "test", seed: 1, width: 256
+  }, controller.signal), /Invalid media request/);
+  const rows = db.sql.prepare("SELECT id,bytes FROM media_files").all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, file);
+  assert.equal(Buffer.from(rows[0].bytes as Uint8Array).toString(), "preserved");
+  assert.deepEqual(db.get("workspaces", LOCAL_USER_ID)?.media_settings, legacy);
+  const video = BUILTIN_TEMPLATES["ai-video-studio"];
+  const project = { ...video, name: "AI Image Studio", assistants: video.assistants.map(
+    (assistant, i) => i ? {...assistant, name: "Image Generation Reviewer"} : assistant) };
+  assert(!templateBundleSchema.safeParse({format: "siaas-project-v2", project}).success);
+  const before = db.rows("projects");
+  assert.throws(() => importLocalTemplate(db, project), /Unsupported media template/);
+  assert.throws(() => importLocalTemplate(db, { ...video, requested_tools: {
+    actions: [], skills: [], rules: [{capability: "media.image.generate", decision: "allow"}],
+  }}), /Unsupported media template/);
+  assert.deepEqual(db.rows("projects"), before);
+});
+
+test("portable exports drop obsolete permission requests and preserve other decisions", async t => {
+  const { db, project, a } = fixture(t);
+  const { portableTools } = await import("../src/lib/local/portable-tools");
+  const retired = { capability: "media.image.generate", decision: "allow" };
+  const keep = { capability: "media.process", decision: "deny" };
+  db.put("projects", { ...project, requested_tools: { actions: [], skills: [], rules: [retired] },
+    permissions: { rules: [retired, keep] } }, true);
+  assert.deepEqual(portableTools(db, project.id, [a.id])?.rules, [keep]);
+  assert.deepEqual(db.get("projects", project.id)?.permissions.rules, [retired, keep]);
+});

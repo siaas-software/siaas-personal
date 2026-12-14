@@ -17,9 +17,9 @@ test("interruptions distinguish cancellation, expiration, rejection and failure 
   }
   assert.equal(
     chatFailureMessage(
-      new Error("Backend failed [media-backend, exit 14, sd-cli 3221225477]"),
+      new Error("Authorization was revoked. No output was published. [media-revoked]"),
     ),
-    "Backend failed [media-backend, exit 14, sd-cli 3221225477]",
+    "Authorization was revoked. No output was published. [media-revoked]",
   );
 });
 test("built-in list sources label is English; immutable built-in identity is preserved", () => {

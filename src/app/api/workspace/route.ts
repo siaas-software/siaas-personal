@@ -3,6 +3,13 @@ import { isDesktop } from "@/lib/runtime";
 import { localWorkspace, fail, HttpError, jsonBody } from "@/lib/http";
 import { ollamaStatus } from "@/lib/ollama";
 import { z } from "zod";
+// Keep legacy fields on disk and omit them from workspace responses.
+function publicWorkspace<T extends { media_settings?: { enabled: boolean; threads: number } } | null>(row: T) {
+  if (!row?.media_settings) return row;
+  const { enabled, threads } = row.media_settings;
+  return { ...row, media_settings: { enabled, threads } };
+}
+
 export async function GET() {
   try {
     const { db, tenantId } = await localWorkspace();
@@ -42,7 +49,7 @@ export async function GET() {
       {
         desktop: isDesktop(),
         version,
-        workspace,
+        workspace: publicWorkspace(workspace),
         projects,
         assistants,
         models: runtime.models,
@@ -70,7 +77,7 @@ export async function POST(req: Request) {
       .single();
     if (error)
       throw new HttpError(400, "Impossibile salvare lo spazio di lavoro.");
-    return Response.json(data);
+    return Response.json(publicWorkspace(data));
   } catch (error) {
     return fail(error);
   }

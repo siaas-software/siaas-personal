@@ -94,10 +94,10 @@ if (version === "1.1.0-rc.7.1") {
   const inventory = await readFile(path + "sha256.json");
   assert.equal(
     hash(inventory),
-    "8b899b817eff2589843d884b5d7c9714c2af38b35bf16369b7d14b5e6fa32d78",
+    "58b42c02000717b1215e34f7e75b1ea14c77e960416ebe0c1bc8a1d390d704a2",
   );
   const ledger = JSON.parse(inventory);
-  assert.equal(Object.keys(ledger).length, 16);
+  assert.equal(Object.keys(ledger).length, 11);
   for (const [file, digest] of Object.entries(ledger))
     assert.equal(hash(await readFile(path + file)), digest, file);
   const required = [

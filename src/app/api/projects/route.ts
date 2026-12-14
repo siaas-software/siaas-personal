@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { isDesktop } from "@/lib/runtime";
 import { localWorkspace, fail, HttpError, jsonBody } from "@/lib/http";
 import { listTemplates } from "@/lib/template-store";
-import { materializeTemplateOrchestration } from "@/lib/templates";
+import { materializeTemplateOrchestration, requestsRetiredMedia } from "@/lib/templates";
 import { z } from "zod";
 
 const schema = z.object({
@@ -22,6 +22,8 @@ export async function POST(req: Request) {
       : undefined;
     if (input.template_id && !template)
       throw new HttpError(404, "Template non trovato.");
+    if (template && requestsRetiredMedia(template))
+      throw new HttpError(409, "Unsupported media template.");
     const name = input.name || template?.name;
     if (!name) throw new HttpError(400, "Inserisci il nome del progetto.");
     if (template && isDesktop()) {

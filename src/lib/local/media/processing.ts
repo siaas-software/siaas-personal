@@ -1,13 +1,10 @@
-import { mediaPhase } from "../../media-diagnostics";
 import { execFile, spawn } from "node:child_process";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
-import { generateImage } from "./generator";
 import { promisify } from "node:util";
 import {
   claimMediaStaging,
   guardedWorker,
   mediaProfiles,
-  windowsQualificationRequested,
   workerArgs,
 } from "./worker";
 import type { LocalDatabase } from "../database";
@@ -80,23 +77,14 @@ export async function processFrames(
     throw new Error("Media worker unavailable.");
   if (!videoInput) inputs.forEach(checkPng);
   signal.throwIfAborted();
-  const qualification = windowsQualificationRequested();
-  if (
-    process.platform === "win32" &&
-    (!qualification || job.kind !== "generate-image")
-  )
-    throw new Error("Windows deterministic media worker unavailable.");
-  const profile = db.directory;
+  if (process.platform !== "linux") throw new Error("Media worker unavailable.");
   const deadline = AbortSignal.any([
     signal,
-    AbortSignal.timeout(
-      mediaProfiles[job.kind === "generate-image" ? "sdxsCpu" : "ffmpeg"]
-        .wallMs,
-    ),
+    AbortSignal.timeout(mediaProfiles.ffmpeg.wallMs),
   ]);
   let directory: string | undefined;
   try {
-    directory = qualification ? await mediaPhase("media-staging", async () => claimMediaStaging(db), deadline) : claimMediaStaging(db);
+    directory = claimMediaStaging(db);
     for (let i = 0; i < inputs.length; i++)
       await writeFile(
         join(directory, `frame-${i}.${videoInput ? "mp4" : "png"}`),
@@ -107,29 +95,6 @@ export async function processFrames(
           mode: 0o600,
         },
       );
-    if (job.kind === "generate-image") {
-      const { bytes, metrics } = await generateImage(
-        profile,
-        directory,
-        job.prompt,
-        job.seed,
-        job.width,
-        threads,
-        deadline,
-        revalidate,
-      );
-      const { width, height } = qualification ? await mediaPhase("media-decode", async () => checkPng(bytes), deadline) : checkPng(bytes);
-      const metadata = qualification
-        ? { codec: "png" }
-        : await inspectFile(join(directory, "result.png"), false, deadline);
-      if (
-        width !== job.width ||
-        height !== job.width ||
-        metadata.codec !== "png"
-      )
-        throw new Error("Invalid generated image.");
-      return { type: "file" as const, bytes, metrics, mime: "image/png" };
-    }
     if (job.kind === "inspect") {
       revalidate();
       const metadata = await inspectFile(
@@ -201,8 +166,7 @@ export async function processFrames(
         maxRetries: 5,
         retryDelay: 100,
       });
-      if (qualification) await mediaPhase("media-cleanup", cleanup);
-      else await cleanup();
+      await cleanup();
     }
   }
 }

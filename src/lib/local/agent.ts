@@ -340,7 +340,7 @@ export function createLocalAgentTools(options: ToolOptions) {
     if(++calls>8) throw new Error("Operation budget exhausted.");
     const request=mediaRequest.parse(JSON.parse(operation_json));
     return executeMedia(options.db,options.assistantId,trace,request,options.signal);
-  },{name:"process_local_media",description:"Process this assistant’s media. Supply the user’s requested operation as JSON. For resize, compose, overlay, photos-to-video, transition, transcode or join-videos provide kind, inputs (asset UUIDs in order), width and height. For inspect use kind and inputs. For generate-image use kind, prompt, square width (256 or 512) and seed. Use generation only when the user requests new image content.",schema:z.object({operation_json:z.string().max(4096)}).strict()})]:[];
+  },{name:"process_local_media",description:"Process this assistant’s media. Supply the user’s requested operation as JSON. For resize, compose, overlay, photos-to-video, transition, transcode or join-videos provide kind, inputs (asset UUIDs in order), width and height. For inspect use kind and inputs.",schema:z.object({operation_json:z.string().max(4096)}).strict()})]:[];
   return { tools, external, media, sources, artifacts, remember };
 }
 

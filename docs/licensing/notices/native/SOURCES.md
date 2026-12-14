@@ -3,7 +3,7 @@
 These notes travel in the Personal source tree and in the local server under
 `docs/licensing/notices/native`. The adjacent SHA-256 list identifies the
 reference texts and supplier inventory. The source ZIP contains no Electron
-archive, native npm installation, optional backend or weights. The local build
+archive or installed native dependencies. The local build
 uses the lockfile's registry URLs and SHA-512 digests. Preserve the installation's
 own notices as well as this supplement. An upstream reference alone is not a
 corresponding-source offer.
@@ -60,22 +60,13 @@ as shared libraries. Windows packages carry two DLLs in the binding package.
 Use matching architecture and the supplier's complete build for those files.
 For macOS, check the target dylib install names, signing and entitlements.
 
-## Optional user-selected components
+## Scope of the source distribution
 
-The independent [backend release](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-901-241518b)
-has [build instructions and pinned submodules](https://github.com/leejet/stable-diffusion.cpp/tree/241518b35decc6e7042037c1e224142f7c42aee3).
-The adjacent files preserve the original engine and
-[ggml](https://github.com/leejet/ggml/tree/4bf5f6000653b7881d00963cd6ddb665ccd62a8d)
-MIT notices, plus separate license, authors and patent files for
-[libwebp including SharpYUV and WebPMux](https://github.com/webmproject/libwebp/tree/0c9546f7efc61eac7f79ae115c3f99c91c21c443)
-and [libwebm](https://github.com/webmproject/libwebm/tree/5bf12267eea773a32fcf4949de52b0add158a8d5).
-System libraries, OpenMP, C++ runtimes and GPU drivers have independent suppliers.
+The recipient's installer obtains the pinned runtime and npm packages from their suppliers and assembles the application locally. Keep Electron's own Chromium notices, including its multimedia components. Sharp's vendor inventory lists libwebp. The supplemental WebP authors, license and patent files are retained alongside it.
 
-Before selecting weights, consult the [SDXS Q8_0 conversion](https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/tree/3144d898d61492f8382ffcabec055733fc5b2a0e),
-[reported source](https://huggingface.co/akleine/sdxs-512/tree/17ef024d73ebee1db9b0643f9c90454dae6c5772)
-and [base model](https://huggingface.co/IDKiro/sdxs-512-dreamshaper/tree/76f720262bb051da75666b22c902a78c8e16c763).
-Their metadata alone does not establish historical derivative terms for
-DreamShaper or TAESD. No model permission is granted by this supplement.
+The deterministic worker invokes the host's /usr/bin/ffmpeg and /usr/bin/ffprobe as separate executables. MP4 output requires an H.264 encoder (libx264). Check the host supplier's build and codec terms. These executables are not shipped with the source. No patent license is inferred from this guide.
+
+Do not redistribute the resulting installation as a binary package under this source release procedure. Before conveying native components, establish the applicable source, modification, installation, relinking and codec obligations for the exact builds and destinations. See [FFmpeg licensing](https://ffmpeg.org/legal.html) and the component terms below.
 
 ## Reference terms
 
