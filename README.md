@@ -6,6 +6,14 @@ The installer needs the path `.siaas-personal-1.1.0-rc.7.1` in your home folder 
 
 If setup stops, preserve the entire directory, registration, logs and locks. Do not retry or use a channel uninstall command. It may target a previous installation. Close all instances and verify a separate cold backup before requesting manual recovery. Back up linked folders separately. Restore RC7 only from its own verified backup to a separate location. Keep all newer data. Instructions for published versions do not apply to RC7.1.
 
+### Security and unsigned distribution
+
+Use only a fresh, isolated test account without sensitive data or proxy credentials. Keep diagnostics private. If your environment needs an authenticated proxy, defer installation. Never paste raw logs into public reports.
+
+The desktop uses Electron 44.12.2 with embedded Node 24.23.0. Coverage of the [16 Node 24 security fixes released in December 2026](https://nodejs.org/en/blog/release/v24.24.0) is unverified in Electron. The separate managed Node 24.24.0 service does not correct the embedded runtime. No trigger was identified for 15 cases on the reviewed application paths. Inherited proxy configuration can still expose credentials in error messages (CVE-2026-144275). The test restriction limits exposure. Stable requires verified remediation.
+
+SIAAS scripts and locally assembled applications are unsigned by the publisher. Verify the release source, SHA-256 inventory and official runtime hashes. Checksums do not authenticate the publisher. Windows may display SmartScreen warnings or block execution. Stop if your security policy prevents use. Do not disable protections. Preserve LICENSE, THIRD_PARTY_NOTICES.md and supplier notices. Optional downloads remain subject to their own terms.
+
 <img src="src/app/icon.svg" alt="SIAAS hand and green stars" width="88">
 
 **Your projects, your knowledge, your local AI assistants.**
