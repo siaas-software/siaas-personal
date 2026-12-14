@@ -47,3 +47,28 @@ test("all documented Next commands enter the guard and overrides stop startup", 
     assert.match(r.stderr, /Unreviewed Next compiler override/);
   }
 });
+
+test("Next external links are limited to the exact local package and outer build", async t => {
+  const { copyFileSync } = await import("node:fs");
+  const { pathToFileURL } = await import("node:url");
+  const dir = mkdtempSync(join(tmpdir(), "next-external-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "scripts/build-policy.mjs");
+  mkdirSync(join(dir, "scripts"));
+  copyFileSync("scripts/build-policy.mjs", file);
+  const policy = await import(pathToFileURL(file));
+  const pkg = join(dir, "node_modules/exceljs");
+  const next = join(dir, ".next");
+  const link = join(next, "node_modules/exceljs-9798f6f4656d3162");
+  mkdirSync(pkg, { recursive: true });
+  mkdirSync(join(next, "node_modules"), { recursive: true });
+  symlinkSync(pkg, link, "junction");
+  policy.checkOutput(next);
+  rmSync(link);
+  symlinkSync(join(dir, "scripts"), link, "junction");
+  assert.throws(() => policy.checkOutput(next), /Escaping build output/);
+  const standalone = join(next, "standalone");
+  mkdirSync(standalone);
+  symlinkSync(pkg, join(standalone, "exceljs-9798f6f4656d3162"), "junction");
+  assert.throws(() => policy.checkOutput(standalone), /Escaping build output/);
+});

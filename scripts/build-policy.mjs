@@ -25,13 +25,18 @@ export function checkBuildRoot() {
   }
 }
 
-// Ignore patterns never authorize a file. Links must resolve within the
-// output itself, including links inside nested directories.
+// The outer Next build uses hashed links for the five serverExternalPackages
+// in next.config.ts. Accept only the matching local package itself. The traced
+// standalone tree and the packaged application must be self-contained.
 export function checkOutput(path) {
   const base = fixedRoot(path);
   for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
     if (entry.isSymbolicLink()) {
       const file = realpathSync(join(entry.parentPath, entry.name));
+      if (base === join(root, ".next") && entry.parentPath === join(base, "node_modules")) {
+        const match = /^(exceljs|mammoth|papaparse|unpdf|yauzl)-[a-f0-9]{16}$/.exec(entry.name);
+        if (match && file === join(root, "node_modules", match[1])) continue;
+      }
       assert(file.startsWith(base + sep), "Escaping build output: " + relative(base, file));
     } else assert(entry.isFile() || entry.isDirectory(), "Special build output");
   }
