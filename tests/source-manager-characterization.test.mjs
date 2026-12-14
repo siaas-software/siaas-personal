@@ -91,6 +91,7 @@ function fixture(managerSource = null, platform = process.platform) {
     if (options.old)
       writeFileSync(join(source, "scripts/source-manager.mjs"), oldManager());
     const executable = `#!${process.execPath}\nconst fs=require('node:fs');fs.appendFileSync(${JSON.stringify(launches)},JSON.stringify({args:process.argv.slice(2),root:process.env.SIAAS_INSTALL_DIR,manager:process.env.SIAAS_SOURCE_MANAGER,nodeOptions:process.env.NODE_OPTIONS??null})+'\\n');`;
+    mkdirSync(join(source, ".desktop"));
     mkdirSync(join(source, "node_modules/electron-builder"), {
       recursive: true,
     });

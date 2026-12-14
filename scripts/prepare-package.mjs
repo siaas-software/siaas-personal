@@ -10,6 +10,9 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { checkBuildRoot, checkOutput } from "./build-policy.mjs";
+checkBuildRoot();
+checkOutput(".next/standalone");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const runtimePin = JSON.parse(await readFile("runtime.json", "utf8"));
 if (process.versions.node !== NODE_VERSION || runtimePin.nodeVersion !== NODE_VERSION)

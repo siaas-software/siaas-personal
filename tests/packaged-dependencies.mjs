@@ -72,13 +72,15 @@ if (process.argv.includes('--managed')) {
    'desktop/ollama-manager.cjs','desktop/preload.cjs','desktop/safe-zip.cjs','desktop/updates.cjs',
    'package.json'
  ], 'Unexpected selection in installed application archive');
- assert.deepEqual(vulnerable, [], 'Managed server must exclude build tools and compiler archive parser');
- const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');
- assert.equal(guard,'throw new Error("Compiler archive acquisition disabled in managed installation");\n');
-} else {
- assert.deepEqual(vulnerable,[['tar',null,'server/node_modules/next/dist/compiled/tar/package.json']],'Unexpected packaged tar/build tooling');
- const compiledTar=await readFile(join(root,'server/node_modules/next/dist/compiled/tar/index.min.js'));
- assert.deepEqual(compiledTar,await readFile('node_modules/next/dist/compiled/tar/index.min.js'));
- compiledTarDigest=createHash('sha256').update(compiledTar).digest('hex');
+}
+// Developer and managed builds now enforce the same acquisition policy.
+assert.deepEqual(vulnerable, [], 'Server must exclude build tools and compiler archive parser');
+const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');
+assert.equal(guard,'throw new Error("Compiler archive acquisition disabled in managed installation");\n');
+const native = 'docs/licensing/notices/native';
+const hashes = JSON.parse(await readFile(join(native, 'sha256.json')));
+for (const [file, digest] of Object.entries(hashes)) {
+ const bytes = await readFile(join(root, 'server', native, file));
+ assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, file);
 }
 console.log(JSON.stringify({tar:manifest.tar.version,tarInputs:manifest.tar.inputs.length,helperSha256:createHash('sha256').update(helper).digest('hex'),additionalTarInventory:vulnerable, nextCompiledTarSha256:compiledTarDigest,result:'PASS'}));

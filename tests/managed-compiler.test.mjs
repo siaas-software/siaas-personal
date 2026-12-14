@@ -15,10 +15,13 @@ import { verifyCompiler } from "../scripts/check-rc7-compiler.mjs";
 
 test("managed compiler refuses unavailable or changed inputs and disables both registry/cache downloaders", async (t) => {
   const valid = await verifyCompiler();
-  const root = await mkdtemp(join(tmpdir(), "siaas-{compiler,test}-"));
+  const root = await mkdtemp(join(tmpdir(), "siaas-compiler-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = [
     "scripts/build-desktop.mjs",
+    "scripts/build-policy.mjs",
+    "node_modules/next/dist/compiled/glob/glob.js",
+    "node_modules/next/dist/compiled/glob/package.json",
     "scripts/build-structured-parser.mjs",
     "node_modules/esbuild/package.json",
     "node_modules/esbuild/lib/main.js",
