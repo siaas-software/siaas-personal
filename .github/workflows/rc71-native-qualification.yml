@@ -25,7 +25,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD).Trim() -ne $env:CANDIDATE_SHA) { throw 'Candidate mismatch' }
           git config --local core.autocrlf false
-          git checkout-index --force --all
+          $fresh = Join-Path $env:RUNNER_TEMP 'personal'
+          git worktree add --detach $fresh $env:CANDIDATE_SHA
+          if ($LASTEXITCODE) { throw 'Worktree failed' }
+          Set-Location $fresh
+          git status --short | Select-Object -First 4
           if ($LASTEXITCODE -or (git status --porcelain)) { throw 'Dirty checkout' }
           if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(HTTP|HTTPS|ALL)_PROXY$' -and $_.Value }) { throw 'Proxy configured' }
           $archive = Join-Path $env:RUNNER_TEMP 'node-v24.24.0-win-x64.zip'
