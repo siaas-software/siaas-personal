@@ -23,11 +23,10 @@ docs/rc7-vulkan-native-acceptance-2026-12-03.md export-ignore
 docs/rc7-windows-corrective-acceptance.md export-ignore
 docs/rc7-windows-corrective-handoff.md export-ignore
 docs/rc7-windows-image-qualification-2026-12-02.md export-ignore
-docs/rc7-windows-sdxs-desktop.md export-ignore
+docs/rc7-windows-*-desktop.md export-ignore
 docs/rc7-windows-ui-operator.md export-ignore
 docs/rc7-windows-ui-retest.md export-ignore
-docs/rc7-windows-vulkan-admission.md export-ignore
-docs/rc7-windows-vulkan-enrolled-2026-12-03.md export-ignore
+docs/rc7-windows-vulkan-*.md export-ignore
 docs/evidence/rc7-2026-12-03/proposed-profile.patch export-ignore
 docs/evidence/rc7-2026-12-04/eleven-preset-adoption.patch export-ignore
 docs/evidence/rc7-2026-12-01/unit.log export-ignore

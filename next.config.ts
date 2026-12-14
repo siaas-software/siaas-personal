@@ -11,8 +11,11 @@ const config: NextConfig = {
       "./tests/**",
       "./scripts/wan-worker/**",
       "./scripts/verify-rc7-video.mjs",
-      "./docs/rc7-wan-engineering.md",
-      "./docs/rc7-native-video-readiness.md",
+      // RC7 engineering instructions and qualification receipts stay in Git.
+      "./docs/rc7-*.md",
+      "./docs/evidence/rc7-*/**",
+      "./docs/releases/1.1.0-rc.7.md",
+      "./docs/releases/1.1.0-rc.7-*.md",
       "./.desktop/**",
       // Do not exclude generic dist/build directories: Turbopack also matches
       // dependency output, including Next's request context and document readers.
