@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "label": "RC7.1 Fluent UI production and build dependencies",
-  "lockSha256": "f24f128a2514fbd9739429518a197b5165130c34ad8b737d929e19f5ee16279a",
+  "lockSha256": "1fdb6ec5e2ac44a9439706da64002645047d9bb1858c0adf520507c49c2f496b",
   "limitations": "Includes all locked platform alternatives. Installed text is inspected only at matching versions. Native subcomponents, model weights and dynamic Python dependencies require separate inventories. No legal clearance is implied.",
   "counts": {
     "(MIT AND Zlib)": 1,
@@ -7126,14 +7126,14 @@
     },
     {
       "name": "electron",
-      "version": "44.9.3",
+      "version": "44.12.2",
       "path": "node_modules/electron",
       "direct": true,
       "scope": "development",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/electron/-/electron-44.9.3.tgz",
-      "integrity": "sha512-Cv9/yMnZxNWsMlIe8T4v//NKHdUvbeyoTJoXE3BIcRxus2meeFaO9h/P3zB5d4cBXum51IgAYrT2QjpIDWKpJA==",
+      "source": "https://registry.npmjs.org/electron/-/electron-44.12.2.tgz",
+      "integrity": "sha512-jm3jhc6R4Nwi7Cae9V/8BfkDpt62PiwYyWlPSN10mPRp7u+xWSlPcddsYsMT0mGl7GbdlJHfVROo+Vr839132A==",
       "upstream": "https://github.com/electron/electron",
       "licenseFiles": [
         {
