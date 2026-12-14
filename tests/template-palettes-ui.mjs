@@ -178,9 +178,8 @@ try {
   );
   expected.push(
     ["business-launch-plan", "Business Launch & Business Plan", "rgb(249, 243, 217)", "rgb(98, 80, 22)", "#F9F3D9"],
-    ["ai-video-studio", "AI Video Studio", "rgb(233, 237, 241)", "rgb(52, 68, 83)", "#E9EDF1"],
   );
-  assert.equal(templates.length, 10);
+  assert.equal(templates.length, 9);
   const contrast = (a, b) => {
     const luminance = (color) => {
       const [r, g, b] = color
@@ -363,7 +362,7 @@ try {
   assert.deepEqual(await api("/api/templates"), templates);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: all ten cards/previews, normal/hover/focus contrast at 1440/390px, browser project creation, template/project exports and HTTP/SQLite restart persistence.",
+    "PASS: all nine cards/previews, normal/hover/focus contrast at 1440/390px, browser project creation, template/project exports and HTTP/SQLite restart persistence.",
   );
 } finally {
   await browser?.close();

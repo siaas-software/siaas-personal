@@ -1,3 +1,4 @@
+import { rejectRetiredCommand } from "@/lib/local/chat-router";
 import { after } from "next/server";
 import { z } from "zod";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
@@ -105,6 +106,7 @@ export async function POST(req: Request, { params }: Context) {
       })
       .strict()
       .parse(await jsonBody(req, 8000));
+    rejectRetiredCommand(question);
     const action = action_id ? getAction(db, action_id) : undefined;
     const config = parseProjectOrchestration(project.orchestration);
     if (!config.enabled)

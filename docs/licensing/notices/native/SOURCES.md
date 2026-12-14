@@ -21,8 +21,7 @@ and [shared settings](https://github.com/electron/electron/blob/v44.12.2/build/a
 The release configuration enables Chrome branding and proprietary codecs.
 The [alternate Chromium build](https://github.com/electron/electron/blob/v44.12.2/build/args/ffmpeg.gn)
 is a different library. Keep Electron's LICENSE and LICENSES.chromium.html,
-including the ffmpeg entry. The separate host ffmpeg and ffprobe programs
-remain subject to the terms of their own builds.
+including the ffmpeg entry.
 
 On Linux x64, close the application and work on a disposable copy of the
 unpacked runtime. Record the hash of libffmpeg.so beside the executable and
@@ -63,8 +62,6 @@ For macOS, check the target dylib install names, signing and entitlements.
 ## Scope of the source distribution
 
 The recipient's installer obtains the pinned runtime and npm packages from their suppliers and assembles the application locally. Keep Electron's own Chromium notices, including its multimedia components. Sharp's vendor inventory lists libwebp. The supplemental WebP authors, license and patent files are retained alongside it.
-
-The deterministic worker invokes the host's /usr/bin/ffmpeg and /usr/bin/ffprobe as separate executables. MP4 output requires an H.264 encoder (libx264). Check the host supplier's build and codec terms. These executables are not shipped with the source. No patent license is inferred from this guide.
 
 Do not redistribute the resulting installation as a binary package under this source release procedure. Before conveying native components, establish the applicable source, modification, installation, relinking and codec obligations for the exact builds and destinations. See [FFmpeg licensing](https://ffmpeg.org/legal.html) and the component terms below.
 

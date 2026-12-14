@@ -395,13 +395,7 @@ export async function reviewSurfaces({
   release();
   await page.locator(".license-text").waitFor();
   await page.keyboard.press("Escape");
-  await button("Local media").click();
-  await page
-    .getByRole("switch", {
-      name: /Enable local CPU processing|Enable the local Media Engine/,
-    })
-    .waitFor();
-  await shot("global-media", true);
+  assert.equal(await button("Local media").count(), 0);
   await size(1280, 720, 1.25);
   await page.goto(assistantURL + "&lang=it");
   await title.waitFor();

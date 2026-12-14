@@ -27,15 +27,3 @@ The client uses the MIT-licensed `@modelcontextprotocol/sdk` 1.32.2. Streamable 
 In **Connessioni MCP**, configura un server attendibile e scegli un nome condivisibile con chi riceverà il template. Connettiti, controlla lo schema dello strumento, seleziona un assistente e assegnagli lo strumento. In chat puoi usare il comando deterministico `/mcp <UUID connessione> <strumento> <oggetto JSON>`. La regola Deny del progetto blocca anche gli strumenti assegnati.
 
 Un eseguibile stdio viene verificato tramite SHA-256 e avviato con i privilegi del tuo utente. Seleziona solo programmi attendibili. Il token HTTPS dura per la connessione corrente. Dopo il riavvio, riconnetti il server dalle impostazioni. Il template conserva nome logico del server, strumento, impronta e posizione dell’assistente. Per eseguire la richiesta nel progetto di destinazione, configura e assegna esplicitamente lo strumento.
-
-## Local media acceptance profile
-
-Settings → Media Engine enables deterministic CPU processing. Inputs belong to one project and assistant. Add PNG files in settings. Download existing media, choose a typed operation, and submit its command in the assistant chat or through the Local media Action. One job runs per profile. Result publication rechecks the current permissions and settings. The profile stores at most 64 MiB of media files. Video assembly uses 12 frames per second. Inspection reports codec, dimensions and frames. The Linux profile locates FFmpeg and ffprobe under /usr/bin.
-
-RC7.1 requires Ubuntu 22.04 x64 glibc with a working Chromium sandbox and external FFmpeg and ffprobe for processing. The app rejects image and video generation. Existing files and external installations remain on disk. A fresh installation does not import another profile.
-
-## Elaborazione media locale
-
-In Impostazioni → Media Engine abilita l’elaborazione CPU, scegli l’assistente e carica i PNG. Seleziona l’operazione e incolla il comando nella chat dell’assistente. Puoi ridimensionare, affiancare o sovrapporre immagini, creare un video dalle foto, applicare una dissolvenza, unire o ricodificare video prodotti dall’app e ispezionare il risultato. Il Gateway mostra i parametri da approvare. I file sono scaricabili dalla sezione dello stesso assistente.
-
-Per elaborare file in RC7.1 servono Ubuntu 22.04 x64 glibc, una sandbox Chromium funzionante, FFmpeg e ffprobe di sistema. L’app rifiuta la generazione di immagini e video. I file esistenti e le installazioni esterne restano sul disco. Una nuova installazione non importa altri profili.

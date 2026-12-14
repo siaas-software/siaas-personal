@@ -28,12 +28,12 @@ test("built-in templates are complete, persist once and respect tombstones acros
   try {
     const client = () => db;
     const first = await listTemplates(client(), LOCAL_USER_ID);
-    assert.equal(first.length, 10);
+    assert.equal(first.length, 9);
     assert(first.every((t) => t.assistants.every((a) => a.instructions && a.description && a.model === null)));
-    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 10);
+    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 9);
     await db.from("project_templates").update({ deleted: true }).eq("id", first[0].id);
     db.close(); db = new LocalDatabase(path);
-    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 9);
+    assert.equal((await listTemplates(client(), LOCAL_USER_ID)).length, 8);
   } finally { db.close(); rmSync(path, { recursive: true, force: true }); }
 });
 
@@ -100,7 +100,7 @@ test("RC5 pristine official seeds upgrade to v2 while edits, tombstones and proj
     });
     const before = db.get("projects", existingProject.id);
     const first = await listTemplates(db, LOCAL_USER_ID);
-    assert.equal(first.length, 9);
+    assert.equal(first.length, 8);
     const upgraded = first.find((item) => item.builtin_key === "computer-science-study")!;
     assert.deepEqual(upgraded.orchestration?.assistant_indices, [0,1,2]);
     assert.equal(upgraded.orchestration?.enabled, false);
@@ -163,4 +163,45 @@ test("RC5 migration preserves edits and tombstones committed after the initial l
       assert.equal(row.orchestration, undefined);
     } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
   }
+});
+
+test("retired studios cannot be imported or reseeded, and stored user data survives", async () => {
+  const path = mkdtempSync(join(tmpdir(), "siaas-retired-"));
+  let db = new LocalDatabase(path);
+  try {
+    assert(!db.sql.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'media_%'").get());
+    for (const studio of ["Image", "Video"]) {
+      const key = "ai-" + studio.toLowerCase() + "-studio";
+      const preset = { name: "AI " + studio + " Studio", assistants: [], orchestration: {} };
+      assert(!templateBundleSchema.safeParse({format:"siaas-project-v2", project:preset}).success);
+      db.put("project_templates", { ...preset, id: LOCAL_USER_ID+":"+key, tenant_id: LOCAL_USER_ID, builtin_key:key });
+    }
+    db.sql.exec(`
+      CREATE TABLE media_files(bytes BLOB);
+      INSERT INTO media_files VALUES (x'ABCD');
+      CREATE TRIGGER clear_moved_media AFTER UPDATE ON assistants BEGIN DELETE FROM media_files; END;
+      PRAGMA user_version=11;
+    `);
+    db.close();
+    db = new LocalDatabase(path);
+    assert.equal(db.sql.prepare("SELECT hex(bytes) AS value FROM media_files").get()?.value,"ABCD");
+    assert(!db.sql.prepare("SELECT name FROM sqlite_master WHERE name='clear_moved_media'").get());
+    assert.equal((await listTemplates(db, LOCAL_USER_ID)).length,9);
+    assert.equal(db.rows("project_templates").length,11);
+  } finally { db.close(); rmSync(path,{recursive:true,force:true}); }
+});
+
+test("retired Action references and permissions fail closed without reserving unrelated names", () => {
+  const project = {name:"Custom", assistants:[], orchestration:{}};
+  const parse = (digest:string, rules:object[] = []) => templateBundleSchema.safeParse({
+    format:"siaas-project-v3", project:{...project, requested_tools:{
+      actions:[{name:"Local media",digest}], rules, skills:[],
+    }},
+  }).success;
+  assert(parse("0".repeat(64)));
+  for (const digest of [
+    "cec6004f0f2c8c425ce77b59fbc08d3bbd550b5f102d8508b5d0dfa97cb63962",
+    "9546dc991ae6e0975e64141b69d6679eb0395ad008f29205f13d7cca91d1177b",
+  ]) assert(!parse(digest));
+  assert(!parse("0".repeat(64), [{capability:"media.process",decision:"allow"}]));
 });

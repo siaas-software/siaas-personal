@@ -1,3 +1,4 @@
+import { retiredCapability } from "./tool-permission-gateway";
 import { z } from "zod";
 import {
   isProjectPaletteKey,
@@ -111,11 +112,19 @@ export const templateProjectSchema = z
   })
   .transform(resolvePaletteColor);
 
-// Retired presets may still exist in user storage. Block activation, not reading or export.
+// Exact references of the former built-in. Keep unrelated custom Actions with the same name.
+export const retiredActionDigests: ReadonlySet<string> = new Set([
+  "cec6004f0f2c8c425ce77b59fbc08d3bbd550b5f102d8508b5d0dfa97cb63962",
+  "9546dc991ae6e0975e64141b69d6679eb0395ad008f29205f13d7cca91d1177b",
+]);
+
 export function requestsRetiredMedia(project: TemplateProject): boolean {
-  return Boolean(project.requested_tools?.rules.some(rule => rule.capability === "media.image.generate")) ||
-    ((project.name === "AI Image Studio" || project.assistants.some(a => a.name === "Image Prompt Planner")) &&
-      project.assistants.some(a => a.name === "Image Generation Reviewer"));
+  const names = new Set(project.assistants.map(a => a.name));
+  return /^AI (Image|Video) Studio$/i.test(project.name) ||
+    (names.has("Image Prompt Planner") && names.has("Image Generation Reviewer")) ||
+    (names.has("Video Storyboard Planner") && names.has("Video Render & QA Reviewer")) ||
+    Boolean(project.requested_tools?.rules.some(rule => retiredCapability(rule.capability)) ||
+      project.requested_tools?.actions.some(action => retiredActionDigests.has(action.digest)));
 }
 
 export const templateBundleSchema = z

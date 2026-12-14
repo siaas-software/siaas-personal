@@ -13,12 +13,12 @@ function Invoke-Checked([string]$Name,[string]$Exe,[string[]]$Arguments) {
     if ($script:failStages -contains $Name) { throw "$Name fixture failure" }
 }
 try {
-    foreach ($case in @('approval-media-ui','electron-ui','both','none')) {
+    foreach ($case in @('approval-ui','electron-ui','both','none')) {
         $script:observed = @()
-        $script:failStages = switch ($case) { 'both' { @('approval-media-ui','electron-ui') }; 'none' { @() }; default { @($case) } }
+        $script:failStages = switch ($case) { 'both' { @('approval-ui','electron-ui') }; 'none' { @() }; default { @($case) } }
         $failed = $false
         try { & $block } catch { $failed = $true }
-        if (($script:observed -join ',') -ne 'approval-media-ui,electron-ui') { throw 'A suite was skipped' }
+        if (($script:observed -join ',') -ne 'approval-ui,electron-ui') { throw 'A suite was skipped' }
         if ($failed -ne ($case -ne 'none')) { throw 'Incorrect aggregate result' }
         $gate = Get-Content -Raw (Join-Path $EvidenceDir 'gate.txt')
         if (($gate -match 'AUTOMATED UI PASS') -ne ($case -eq 'none')) { throw 'Incorrect gate result' }

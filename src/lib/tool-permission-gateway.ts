@@ -24,15 +24,16 @@ const BASELINE = new Map<string, ToolDecision>([
   ["mcp.read", "ask"],
   ["mcp.write", "ask"],
   ["files.write", "ask"],
-  ["media.process", "ask"],
-  ["media.video.generate", "ask"],
 ]);
+export function retiredCapability(key: string) {
+  return key.startsWith("media.") || key === "process_local_media" || key === "process_assistant_media";
+}
+
 const IMMUTABLE_DENY = new Set([
   "workspace.cross-project",
   "secrets.read",
   "system.shell",
   "permissions.bypass",
-  "media.image.generate",
 ]);
 
 export function defaultToolPermissions(): ProjectToolPermissions {
@@ -56,7 +57,7 @@ export function parseProjectToolPermissions(input: unknown, writing = false): Pr
         (rule.decision !== "allow" && rule.decision !== "ask" && rule.decision !== "deny") ||
         seen.has(rule.capability)) throw new Error("Invalid or duplicate permission rule.");
     seen.add(rule.capability);
-    if (rule.capability === "media.image.generate") {
+    if (retiredCapability(rule.capability)) {
       if (writing) throw new Error("Unsupported media permission.");
       continue;
     }
@@ -76,7 +77,7 @@ export function resolveToolPermission(input: {
   registered: boolean;
   assistantScopeAllowed: boolean;
 }): PermissionResolution {
-  if (IMMUTABLE_DENY.has(input.capability))
+  if (retiredCapability(input.capability) || IMMUTABLE_DENY.has(input.capability))
     return { decision: "deny", reason: "hard-deny" };
   if (!CAPABILITY.test(input.capability) || !input.registered)
     return { decision: "deny", reason: "unregistered" };

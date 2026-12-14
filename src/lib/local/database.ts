@@ -1,5 +1,3 @@
-import { installMediaAuthorization } from "./media-authorization";
-import {cleanMediaStaging} from "./media/worker";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
 import { researchSettingsSchema } from "../research";
@@ -75,7 +73,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 11)
+    if (version.user_version > 12)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -198,25 +196,19 @@ export class LocalDatabase {
         PRAGMA user_version=8;
       `));
     }
-    if (version.user_version < 9) this.transaction(() => this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS media_files (
-        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-        assistant_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
-        mime TEXT NOT NULL, digest TEXT NOT NULL, bytes BLOB NOT NULL
-      );
-      CREATE TRIGGER IF NOT EXISTS clear_moved_media AFTER UPDATE OF project_id ON assistants
-      WHEN OLD.project_id <> NEW.project_id BEGIN DELETE FROM media_files WHERE assistant_id=NEW.id; END;
-      PRAGMA user_version=9;
+    // Retire old hooks without touching stored files, settings or trace history.
+    if (version.user_version < 12) this.transaction(() => this.sql.exec(`
+      DROP TRIGGER IF EXISTS clear_moved_media;
+      DROP TRIGGER IF EXISTS media_assistant_update;
+      DROP TRIGGER IF EXISTS media_assistant_delete;
+      DROP TRIGGER IF EXISTS media_project_media_process_update;
+      DROP TRIGGER IF EXISTS media_project_media_process_delete;
+      DROP TRIGGER IF EXISTS media_workspace_media_process_update;
+      DROP TRIGGER IF EXISTS media_project_media_image_generate_update;
+      DROP TRIGGER IF EXISTS media_project_media_image_generate_delete;
+      DROP TRIGGER IF EXISTS media_workspace_media_image_generate_update;
+      PRAGMA user_version=12;
     `));
-    if (version.user_version < 10) this.transaction(() => this.sql.exec(`
-      -- Preserve the version sequence. Existing qualification data is left untouched.
-      PRAGMA user_version=10;
-    `));
-    if (version.user_version < 11) this.transaction(() => {
-      installMediaAuthorization(this.sql);
-      this.sql.exec("PRAGMA user_version=11");
-    });
-    cleanMediaStaging(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,
