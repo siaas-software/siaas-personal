@@ -48,6 +48,14 @@ assert.deepEqual(actual.sort(), expected, 'Unexpected Next.js compiled notice se
 for (const path of expected) {
   assert.deepEqual(await readFile(join(supplemental, path)), await readFile(join(upstream, path)), path);
 }
+if (process.platform === 'win32' && process.arch === 'x64') {
+  const binding = 'node_modules/@img/sharp-win32-x64';
+  const installed = join(root, 'server', binding);
+  for (const file of ['package.json', 'index.cjs', 'LICENSE', 'README.md', 'versions.json',
+    'lib/sharp-win32-x64-0.35.5.node', 'lib/libvips-42.dll', 'lib/libvips-cpp-8.18.7.dll']) {
+    assert.deepEqual(await readFile(join(installed, file)), await readFile(join(binding, file)), file);
+  }
+}
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){

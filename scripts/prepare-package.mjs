@@ -1,6 +1,7 @@
 import { NODE_VERSION } from "./lib/distribution.mjs";
 import {
   cp,
+  copyFile,
   mkdir,
   readFile,
   writeFile,
@@ -8,9 +9,9 @@ import {
   rm,
   readdir,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { build } from "esbuild";
-import { checkBuildRoot, checkOutput } from "./build-policy.mjs";
+import { checkBuildRoot, checkOutput, fixedRoot } from "./build-policy.mjs";
 checkBuildRoot();
 checkOutput(".next/standalone");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
@@ -69,8 +70,24 @@ await cp(".next/standalone", ".desktop/resources/server", {
   recursive: true,
   dereference: true,
 });
-// Only one server entry may ship. Do not ship the standalone wrapper separately.
 const service = ".desktop/resources/server";
+// Windows Sharp keeps both imported DLLs in the binding package. Next's file
+// trace alone can omit them. Stage only the locked binding and its notices.
+if (process.platform === "win32" && process.arch === "x64") {
+  const binding = "node_modules/@img/sharp-win32-x64";
+  const target = join(service, binding);
+  await mkdir(join(target, "lib"), { recursive: true });
+  for (const file of [
+    "package.json", "index.cjs", "LICENSE", "README.md", "versions.json",
+    "lib/sharp-win32-x64-0.35.5.node",
+    "lib/libvips-42.dll",
+    "lib/libvips-cpp-8.18.7.dll",
+  ]) {
+    const source = fixedRoot(resolve(binding, file));
+    await copyFile(source, join(target, file));
+  }
+}
+// Only one server entry may ship. Do not ship the standalone wrapper separately.
 const compiled = join(service, "server-bound.js");
 await cp("scripts/lib/rc71-packaged.cjs", join(service, "rc71-packaged.cjs"));
 await writeFile(
