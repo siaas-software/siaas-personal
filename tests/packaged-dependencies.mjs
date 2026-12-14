@@ -25,6 +25,29 @@ for (const [packaged, upstream] of [
 ]) {
   assert.deepEqual(await readFile(join(root, packaged)), await readFile(upstream), packaged);
 }
+// Compare the entire upstream license set independently of Next's file trace.
+// The supplemental directory must never introduce executables or package stubs.
+const upstream = resolve('node_modules/next/dist/compiled');
+const supplemental = join(root, 'server/licenses/next-compiled');
+const expected = (await readdir(upstream, {recursive:true}))
+  .filter(path => /(^|[\\/])LICENSE$/.test(path)).sort();
+assert.equal(expected.length, 131, 'Review compiled notices when changing the pinned Next.js package');
+const actual = [];
+async function collectNotices(folder = '') {
+  for (const entry of await readdir(join(supplemental, folder), {withFileTypes:true})) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) await collectNotices(path);
+    else {
+      assert(entry.isFile(), path);
+      actual.push(path);
+    }
+  }
+}
+await collectNotices();
+assert.deepEqual(actual.sort(), expected, 'Unexpected Next.js compiled notice set');
+for (const path of expected) {
+  assert.deepEqual(await readFile(join(supplemental, path)), await readFile(join(upstream, path)), path);
+}
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){

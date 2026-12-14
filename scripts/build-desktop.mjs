@@ -2,7 +2,7 @@ import { disableCompilerDownloads, verifyCompiler } from "./check-rc7-compiler.m
 import { buildStructuredParser } from "./build-structured-parser.mjs";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, rmSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 const env = {
   ...process.env,
   SIAAS_BUILD_DESKTOP: "1",
@@ -67,6 +67,20 @@ for (const [path, metadata] of Object.entries(packages)) {
   }
 }
 cpSync("docs/licensing/notices", join(standalone, "docs/licensing/notices"), {recursive:true});
+
+// Next vendors dependencies outside the lockfile's package boundaries. Tracing
+// can omit their notices even when the code is traced or bundled into a chunk.
+const compiledRoot = join("node_modules", "next", "dist", "compiled");
+const compiledNotices = join(standalone, "licenses", "next-compiled");
+const notices = readdirSync(compiledRoot, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile() && entry.name === "LICENSE");
+if (!notices.length) throw new Error("Missing Next.js compiled dependency licenses.");
+for (const entry of notices) {
+  const source = join(entry.parentPath, entry.name);
+  const target = join(compiledNotices, relative(compiledRoot, source));
+  mkdirSync(dirname(target), { recursive: true });
+  cpSync(source, target);
+}
 
 // Validate the same installation before starting the loopback listener.
 const { renameSync, writeFileSync } = await import("node:fs");
