@@ -17,17 +17,21 @@ jobs:
             archive: node-v24.24.0-win-x64.zip
             directory: node-v24.24.0-win-x64
             digest: 97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc
+          - runner: ubuntu-24.04
+            archive: node-v24.24.0-linux-x64.tar.gz
+            directory: node-v24.24.0-linux-x64
+            digest: dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     env:
-      CANDIDATE_SHA: fc9feb09b9812364573d4f1a1b548f5a02fd51a5
+      CANDIDATE_SHA: e2c8a9abf69fa1625c912be101787cbd8fdfd6dd
       NODE_ARCHIVE: ${{ matrix.archive }}
       NODE_DIRECTORY: ${{ matrix.directory }}
       NODE_SHA256: ${{ matrix.digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: fc9feb09b9812364573d4f1a1b548f5a02fd51a5
+          ref: e2c8a9abf69fa1625c912be101787cbd8fdfd6dd
           persist-credentials: false
       - name: Verify candidate and run isolated native fixture
         shell: pwsh
@@ -49,7 +53,7 @@ jobs:
           }
           & $node -p 'JSON.stringify({platform:process.platform,arch:process.arch,versions:process.versions})'
           if ($LASTEXITCODE -ne 0) { throw 'Node probe failed' }
-          & $node --test tests/rc71-win-supervisor-diagnostic.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic fixture failed' }
+          & $node --test tests/rc71-native-supervisor.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native fixture failed' }
 
 # Trigger qualification after maintainer enabled restricted repository Actions.
