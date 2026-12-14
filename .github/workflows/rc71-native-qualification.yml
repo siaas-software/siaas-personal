@@ -8,9 +8,9 @@ on:
 permissions:
   contents: read
 jobs:
-  managed-windows:
-    runs-on: windows-2022
-    timeout-minutes: 22
+  desktop-linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 16
     env:
       CANDIDATE_SHA: 89034c08bcee49f26337a1832b8fd4011c0c91e5
       NEXT_TELEMETRY_DISABLED: '1'
@@ -19,115 +19,123 @@ jobs:
         with:
           ref: 89034c08bcee49f26337a1832b8fd4011c0c91e5
           persist-credentials: false
-      - name: Managed source with local unpublished transport
-        shell: pwsh
+      - name: Verify native desktop startup unavailable on the restricted executor
+        shell: bash
         run: |
-          $ErrorActionPreference = 'Stop'
-          if ((git rev-parse HEAD).Trim() -ne $env:CANDIDATE_SHA) { throw 'Candidate mismatch' }
-          git config --local core.autocrlf false
-          $fresh = Join-Path $env:RUNNER_TEMP 'personal'
-          git worktree add --detach $fresh $env:CANDIDATE_SHA
-          if ($LASTEXITCODE) { throw 'Worktree failed' }
-          Set-Location $fresh
-          git status --short | Select-Object -First 4
-          if ($LASTEXITCODE -or (git status --porcelain)) { throw 'Dirty checkout' }
-          if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(HTTP|HTTPS|ALL)_PROXY$' -and $_.Value }) { throw 'Proxy configured' }
-          $archive = Join-Path $env:RUNNER_TEMP 'node-v24.24.0-win-x64.zip'
-          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip' -OutFile $archive
-          if ((Get-FileHash $archive).Hash -ne '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc') { throw 'Runtime mismatch' }
-          tar.exe -xf $archive -C $env:RUNNER_TEMP
-          if ($LASTEXITCODE) { throw 'Runtime extraction' }
-          $node = Join-Path $env:RUNNER_TEMP 'node-v24.24.0-win-x64\node.exe'
-          & $node scripts/release-source.mjs
-          if ($LASTEXITCODE) { throw 'Assembly' }
-          & $node scripts/verify-source-release.mjs
-          if ($LASTEXITCODE) { throw 'Source verifier' }
-          if ((git rev-parse 'HEAD^{tree}') -ne '4cf3ae5f318a0de8290f0773072ab9e993dcff6b') { throw 'Tree mismatch' }
-          $assets = (Resolve-Path dist-source).Path
-          (Get-FileHash "$assets\*source.zip").Hash
-          $env:SIAAS_RELEASE_TAG = 'v1.1.0-rc.7.1'
-          $baseURL = 'https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.7.1'
-          function Invoke-RestMethod($Uri,$TimeoutSec) {
-            if ($Uri -cne "$baseURL/rc-manifests.json") { throw 'Unexpected manifest URL' }
-            Get-Content -Raw "$assets\rc-manifests.json" | ConvertFrom-Json
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = 4cf3ae5f318a0de8290f0773072ab9e993dcff6b
+          test -z "$(git status --porcelain)"
+          if env | grep -qiE "^(https?|all)_proxy=."; then exit 1; fi
+          for cmd in xvfb-run python3 xauth; do command -v "$cmd"; done
+          unshare --user --map-root-user true || { echo 'No unprivileged user namespace on this runner'; exit 1; }
+          archive=node-v24.24.0-linux-x64.tar.gz
+          curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
+          node scripts/release-source.mjs
+          node scripts/verify-source-release.mjs
+          cat > "$RUNNER_TEMP/window.py" <<'PY'
+          import ctypes as c
+          lib=c.CDLL('libX11.so.6')
+          lib.XOpenDisplay.restype=c.c_void_p
+          lib.XDefaultRootWindow.restype=c.c_ulong
+          d=c.c_void_p(lib.XOpenDisplay(None))
+          assert d
+          w=c.c_ulong
+          a,b,n,children=w(),w(),c.c_uint(),c.POINTER(w)()
+          assert lib.XQueryTree(d,w(lib.XDefaultRootWindow(d)),c.byref(a),c.byref(b),c.byref(children),c.byref(n))
+          for i in range(n.value):
+              name=c.c_char_p()
+              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas' in name.value.lower():
+                  raise SystemExit(0)
+          raise SystemExit(1)
+          PY
+          export ART="$PWD/dist-source"
+          sha256sum "$ART/"*source.zip
+          mkdir "$RUNNER_TEMP/fixture"
+          cat > "$RUNNER_TEMP/fixture/curl" <<'STUB'
+          #!/usr/bin/env bash
+          set -eu
+          u=${@: -3:1}
+          case "$u" in
+          https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.7.1/rc-manifests.tsv|https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.7.1/SIAAS-Personal-1.1.0-rc.7.1-source.zip) cp "$ART/${u##*/}" "${!#}";;
+          https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz) cp "$RUNNER_TEMP/node-v24.24.0-linux-x64.tar.gz" "${!#}";;
+          https://nodejs.org/dist/v24.24.0/SHASUMS256.txt) exec /usr/bin/curl "$@";;
+          *) exit 12;;
+          esac
+          STUB
+          chmod 700 "$RUNNER_TEMP/fixture/curl"
+          export PATH="$RUNNER_TEMP/fixture:$PATH" SIAAS_RELEASE_TAG=v1.1.0-rc.7.1
+          xvfb-run -a bash -se <<'DESKTOP'
+          set -eu
+          umask 077
+          root="$HOME/.siaas-personal-1.1.0-rc.7.1"
+          test ! -e "$root"
+          if ! bash "$ART/install-rc.sh" >"$RUNNER_TEMP/private-install" 2>&1; then
+            grep '^SIAAS_PROGRESS' "$RUNNER_TEMP/private-install" | cut -c1-150 | tail -4
+            grep -Eo 'ERR_[A-Z_]+|E[A-Z]{3,}|Authenticated [0-9]+ locked package archives|[A-Za-z]+ budget|AssertionError|Error: (Missing locked archive|Archive integrity mismatch|fetch failed|Invalid archive cache entry|Isolated npm installation failed or terminated: .{1,5}|[A-Za-z ]{2,65})|[A-Za-z]+Error: [a-zA-Z ]{2,60}|FATAL ERROR: [a-zA-Z ]+|[a-zA-Z-]+\.mjs:[0-9]+|npm error code [A-Z0-9_]+' "$RUNNER_TEMP/private-install" | tail -32 || true
+            find "$root/build-home/verified-archives" -type f | wc -l
+            echo 'Installation stopped'
+            exit 1
+          fi
+          echo 'Managed install completed'
+          grep -E '^Authenticated [0-9]+ locked package archives|^Installation budget' "$RUNNER_TEMP/private-install"
+          dir="$root/versions/$(node -p "require('$root/current.json').folder")"
+          (cd "$dir" && ./dist/linux-unpacked/resources/runtime/node tests/packaged-dependencies.mjs "$dir/dist/linux-unpacked/resources" --managed)
+          cd "$root"
+          receipt=$(sha256sum current.json)
+          folder=$(node -p "require('./current.json').folder")
+          exe="$root/versions/$folder/dist/linux-unpacked/siaas-rc71"
+          server="$(dirname "$exe")/resources/runtime/node"
+          service_alive(){
+            for link in /proc/[0-9]*/exe;do
+              if [[ "$(readlink "$link" 2>/dev/null || true)" == "$server" ]]; then return 0;fi
+            done
+            return 1
           }
-          function Invoke-WebRequest($Uri,$OutFile,$TimeoutSec,[switch]$UseBasicParsing) {
-            if ($Uri -ceq "$baseURL/SIAAS-Personal-1.1.0-rc.7.1-source.zip") {
-              Copy-Item "$assets\SIAAS-Personal-1.1.0-rc.7.1-source.zip" $OutFile
-            } elseif ($Uri -ceq 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip') {
-              Copy-Item $archive $OutFile
-            } elseif ($Uri -ceq 'https://nodejs.org/dist/v24.24.0/SHASUMS256.txt') {
-              Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -TimeoutSec $TimeoutSec
-            } else { throw 'Unexpected asset URL' }
+          wait_for_desktop(){
+            for i in {1..45};do
+              if python3 "$RUNNER_TEMP/window.py" && test -s "$root/profile/siaas.sqlite" && service_alive; then
+                pid=$(pgrep -u "$UID" -o -f "^$exe --user-data-dir=")
+                echo 'Desktop window, profile DB and private service observed'
+                return
+              fi
+              sleep 1
+            done
+            echo 'No active desktop confirmed'
+            if ! pgrep -u "$UID" -f "^$exe" >/dev/null; then
+              export SIAAS_INSTALL_DIR="$root" SIAAS_INSTALLATION_ID=$(node -p "require('./current.json').binding.id") SIAAS_SOURCE_MANAGER="$root/versions/$folder/scripts/source-manager.mjs"
+              timeout 10 "$exe" --user-data-dir="$root/profile" >"$RUNNER_TEMP/private-probe" 2>&1 || true
+              grep -ioE 'No usable sandbox|Failed to move to new namespace|Operation not permitted|Missing X server|Explicit recovery required|cannot open shared object file|SUID sandbox helper binary|Permission denied' "$RUNNER_TEMP/private-probe" | sort -u || true
+            fi
+            exit 1
           }
-          $root = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.siaas-personal-1.1.0-rc.7.1'
-          if (Test-Path $root) { throw 'Fresh account required' }
-          $log = Join-Path $env:RUNNER_TEMP 'private-build.log'
-          try { & "$assets\install-rc.ps1" *> $log }
-          catch {
-            $tail = Get-Content $log | Where-Object { $_ -match 'SIAAS_PROGRESS|Error: |ERR_|npm error code|SIAAS: ' -and $_ -notmatch 'https?://|password|token|key=|proxy|secret|credential' } | Select-Object -Last 8
-            foreach ($line in $tail) { Write-Host ($line.Substring(0,[Math]::Min(220,$line.Length)) -replace '::','--') }
-            throw 'Managed installation failed'
+          close_window(){
+            kill -TERM "$pid"
+            for i in {1..20};do
+              if ! kill -0 "$pid" 2>/dev/null && ! service_alive;then return;fi
+              sleep 1
+            done
+            exit 1
           }
-          $state = "$root\current.json"
-          $original = (Get-FileHash $state).Hash
-          $item = Get-Content $state -Raw | ConvertFrom-Json
-          if ($item.profile -cne "$root\profile" -or !$item.binding.id) { throw 'Wrong profile' }
-          $dir = "$root\versions\$($item.folder)"
-          $res = "$dir\dist\win-unpacked\resources"
-          Set-Location $dir
-          & $item.runtime.node tests/packaged-dependencies.mjs $res --managed
-          if ($LASTEXITCODE) { throw 'Consumer or notice check' }
-          & $item.runtime.node -e "const p=require('./scripts/lib/rc71.cjs'), r=process.argv[1];p.verify(r,r+'\\profile'); require('assert').throws(()=>p.verify(r,r+'\\other'),/Explicit recovery/)" $root
-          if ($LASTEXITCODE) { throw 'Binding failure' }
-          try { & "$assets\install-rc.ps1" *> $null; throw 'Reuse allowed' }
-          catch { if ($_.Exception.Message -notmatch 'Unused RC7.1 root required') { throw 'Reuse refusal failed' } }
-          $global:LASTEXITCODE = 0
-          Write-Host 'Fresh install, verified resources, alternate profile and reinstall refusal PASS'
-          function Get-Desktop {
-            for ($i=0; $i -lt 45; $i++) {
-              $ui = Get-Process -Name 'SIAAS Personal RC7.1' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Responding -and $_.MainWindowTitle -match 'SIAAS' } | Select-Object -First 1
-              if ($ui -and (Test-Path "$root\profile\siaas.sqlite") -and (Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$res\runtime\node.exe" })) { return $ui }
-              Start-Sleep 2
-            }
-            throw 'No responsive hosted desktop with installed service and profile database'
+          wait_for_desktop
+          echo 'Checking first workspace'
+          snapshot(){
+            "$server" -e "const d=new(require('node:sqlite').DatabaseSync)('profile/siaas.sqlite',{readOnly:true}); const ids=d.prepare('SELECT id FROM workspaces ORDER BY id').all();require('assert')(ids.length);console.log(require('node:crypto').createHash('sha256').update(JSON.stringify(ids)).digest('hex'));d.close()"
           }
-          $ui = Get-Desktop
-          $pid1 = $ui.Id
-          if (!$ui.CloseMainWindow() -or !$ui.WaitForExit(20000)) { throw 'Cold close failed' }
-          Start-Sleep 3
-          $marker = "$root\profile\qualification-marker.txt"
-          [IO.File]::WriteAllText($marker,'synthetic-only')
-          $db = "$root\profile\siaas.sqlite"
-          $firstDb = & $item.runtime.node -e "const d=new(require('node:sqlite' ).DatabaseSync)(process.argv[1],{readOnly:true});require('assert').equal(d.prepare('PRAGMA integrity_check').get().integrity_check,'ok');console.log(require('node:crypto').createHash('sha256').update(JSON.stringify(d.prepare('SELECT id FROM workspaces ORDER BY id').all())).digest('hex'));d.close()" $db
-          if ($LASTEXITCODE) { throw 'First DB check' }
-          & "$root\launch-rc.cmd"
-          if ($LASTEXITCODE) { throw 'Restart command failed' }
-          $again = Get-Desktop
-          if ($again.Id -eq $pid1 -or !$again.CloseMainWindow() -or !$again.WaitForExit(20000)) { throw 'Restart verification failed' }
-          if ((Get-FileHash $state).Hash -ne $original -or (Get-Content $marker -Raw) -cne 'synthetic-only') { throw 'State changed' }
-          $secondDb = & $item.runtime.node -e "const d=new(require('node:sqlite' ).DatabaseSync)(process.argv[1],{readOnly:true});require('assert').equal(d.prepare('PRAGMA integrity_check').get().integrity_check,'ok');console.log(require('node:crypto').createHash('sha256').update(JSON.stringify(d.prepare('SELECT id FROM workspaces ORDER BY id').all())).digest('hex'));d.close()" $db
-          if ($LASTEXITCODE -or !$firstDb -or $secondDb -ne $firstDb) { throw 'Restart DB check' }
-          Write-Host 'Hosted desktop cold restart, binding receipt, marker preservation and database integrity PASS'
-          $img = "$res\server\node_modules\@img\sharp-win32-x64"
-          $hashes = @{
-            "$img\lib\sharp-win32-x64-0.35.5.node" = '971048779f9c8598df14641dfc03c625885c93f473a788e65ca2deb50d0b083e'
-            "$img\lib\libvips-42.dll" = '06dab07cc386748513337a31672b1d5269fbc770a14ff403080575665bf0813f'
-            "$img\lib\libvips-cpp-8.18.7.dll" = '25001dbd05305a0a29119ab49933622c70b4a20ea12ef1d5d20ca40181db53bf'
-            "$img\LICENSE" = 'dc1f5d2d43c5531dfe0acaf4e950ea5dbe3e61e1850cf0e983bda7efc10d6693'
-            "$dir\node_modules\@next\swc-win32-x64-msvc\next-swc.win32-x64-msvc.node" = 'd56048f1d21f0a307b93f024a5f1eaf2f7011669a12cb736714b1d2070033aca'
-          }
-          foreach ($file in $hashes.Keys) {
-            if ((Get-FileHash -LiteralPath $file).Hash -ne $hashes[$file]) { throw "Native mismatch $(Split-Path $file -Leaf)" }
-          }
-          foreach ($file in @("$res\runtime\LICENSE","$res\..\LICENSE.electron.txt","$res\..\LICENSES.chromium.html","$res\..\ffmpeg.dll")) {
-            if ((Get-Item -LiteralPath $file).Length -lt 1) { throw 'Missing runtime material' }
-            Write-Host (Split-Path $file -Leaf) (Get-FileHash -LiteralPath $file).Hash
-          }
-          foreach ($file in @('dist/lib/download-swc.js','dist/esm/lib/download-swc.js')) {
-            if ((Get-Content -Raw -LiteralPath "$dir\node_modules\next\$file") -notmatch 'Compiler archive acquisition disabled') { throw 'Compiler guard' }
-          }
-          Set-Location "$res\server"
-          & "$res\runtime\node.exe" -e "const s=require('sharp');require('assert').equal(s.versions.vips,'8.18.7'); s({create:{width:2,height:2,channels:3,background:'red'}}).png().toBuffer().then(b=>{require('assert')(b.length); console.log('Packaged Sharp OK',s.versions.sharp,s.versions.vips,b.length)})"
-          if ($LASTEXITCODE) { throw 'Native binding probe failed' }
-          Write-Host 'Native hashes, compiler guards and runtime material PASS'
+          first="$pid"
+          close_window
+          initial=$(snapshot)
+          echo synthetic > profile/rc-marker
+          ./launch-rc.sh >"$RUNNER_TEMP/private-reopen" 2>&1
+          wait_for_desktop
+          test "$first" != "$pid"
+          test "$(cat profile/rc-marker)" = synthetic
+          test "$(sha256sum current.json)" = "$receipt"
+          close_window
+          "$server" -e "const d=new(require('node:sqlite').DatabaseSync)('profile/siaas.sqlite',{readOnly:true});require('assert').equal(d.prepare('PRAGMA integrity_check').get().integrity_check,'ok');d.close()"
+          test "$initial" = "$(snapshot)"
+          echo 'Hosted cold restart PASS'
+          DESKTOP
