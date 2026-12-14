@@ -1,6 +1,6 @@
 # SIAAS Personal
 
-**RC7.1 prerelease · installation on hold.** Only fresh, managed installations from the official source ZIP are in scope. PowerShell, Bash and a compatible CLI (Linux x64 only) each require platform qualification. No platform is approved yet. Standalone NSIS, DMG, macOS binary ZIP, AppImage and Debian packages are deferred.
+**RC7.1 prerelease · installation on hold.** No platform is approved. Only fresh managed installations from the official source ZIP are planned on Windows x64 (PowerShell) and Linux x64 (Bash). The compatible CLI is limited to fresh installation on Linux x64. macOS, Arm64 and standalone packages are excluded.
 
 The installer needs the path `.siaas-personal-1.1.0-rc.7.1` in your home folder to be absent. It creates a separate profile and verifies ownership at launch. Keep RC7 and its data separate. Never reuse, copy, link or import another profile. Path overrides, reinstall, migration, in-place update and shared-profile rollback are unsupported. Never open RC7.1 data with RC7.
 
@@ -72,7 +72,7 @@ Use the [installation guide](https://siaas.vercel.app/documentation/en/installat
 and [first conversation walkthrough](https://siaas.vercel.app/documentation/en/quickstart).
 Start with one assistant and a small set of documents. Knowledge is optional.
 
-### Installation
+### Installation of the published stable release
 
 The supported public distribution is a **source installer**: it downloads verified
 release files, provisions an application-managed Node.js runtime, builds the app
@@ -160,7 +160,7 @@ read [sources and research](docs/research-en.md). For backups, see
 
 ## Supported platforms
 
-The source distribution targets **Windows, macOS and Linux**, on **x64 and arm64**.
+The stable source channel targets **Windows, macOS and Linux**, on **x64 and arm64**.
 Platform support is a distribution target, not a claim that every native
 OS/architecture combination has passed acceptance testing; consult the selected
 release's notes and testing limitations.
@@ -211,9 +211,8 @@ changed compiler stops the command. Restore the locked optional dependencies
 in a fresh tree. Direct framework invocations and alternate roots are outside
 this build procedure.
 
-Managed source installation requires an enforced resource limit before npm
-can unpack dependencies. Linux uses /usr/bin/prlimit. macOS requires
-/bin/bash and enforced CPU and virtual memory limits. Windows requires the
+RC7.1 managed source installation requires an enforced resource limit before npm
+can unpack dependencies. Linux x64 uses /usr/bin/prlimit. Windows x64 requires the
 64-bit system Windows PowerShell, permission to run the local supervisor
 and compile its C# helper, and support for Job Object assignment at creation.
 Windows builds and directory packaging use the same job supervisor.

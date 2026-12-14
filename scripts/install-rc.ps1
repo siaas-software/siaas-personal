@@ -1,23 +1,26 @@
 $ErrorActionPreference = 'Stop'
-if ($env:SIAAS_RELEASE_TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(\.(0|[1-9]\d*))?$') { throw 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N or vX.Y.Z-rc.N.M tag.' }
+if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.7.1') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.7.1.' }
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC7.1 requires Windows x64 and 64-bit PowerShell.' }
+$nativeArch = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE
+if ($nativeArch -ne 'AMD64') { throw 'RC7.1 requires Windows x64.' }
+$arch = 'x64'
 $stage = $null
 $oldOptions = $env:NODE_OPTIONS
 $oldNodePath = $env:NODE_PATH
 $oldInstallDir = $env:SIAAS_INSTALL_DIR
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    if (-not [Environment]::Is64BitOperatingSystem) { throw 'SIAAS Personal requires 64-bit Windows.' }
-    $machineArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-    $arch = if ($machineArch -eq 'ARM64') { 'arm64' } elseif ($machineArch -eq 'AMD64') { 'x64' } else { throw 'Unsupported Windows architecture.' }
     Write-Host 'Checking the explicitly selected SIAAS Personal release candidate...'
     try {
         $all = Invoke-RestMethod -Uri "https://github.com/siaas-software/siaas-personal/releases/download/$env:SIAAS_RELEASE_TAG/rc-manifests.json" -TimeoutSec 30
+        $keys = @($all.PSObject.Properties.Name)
+        if ($keys.Count -ne 2 -or $keys -cnotcontains 'win32-x64' -or $keys -cnotcontains 'linux-x64') { throw 'Invalid RC7.1 platform list.' }
         $m = $all."win32-$arch"
         if ($m.version -cne $env:SIAAS_RELEASE_TAG.Substring(1)) { throw 'Release tag mismatch.' }
     }
     catch { throw 'No downloadable public release is available, or the network is unavailable. Verify the requested prerelease tag and retry.' }
     $semver = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$'
-    if ($m.schemaVersion -ne 1 -or $m.platform -ne 'win32' -or $m.arch -ne $arch -or $m.version -cne $env:SIAAS_RELEASE_TAG.Substring(1) -or $m.runtime.version -notmatch $semver -or [int]($m.runtime.version.Split('.')[0]) -lt 24) { throw 'Invalid or incompatible download manifest.' }
+    if ($m.schemaVersion -ne 1 -or $m.platform -cne 'win32' -or $m.arch -cne $arch -or $m.version -cne $env:SIAAS_RELEASE_TAG.Substring(1) -or $m.runtime.version -notmatch $semver -or [int]($m.runtime.version.Split('.')[0]) -lt 24) { throw 'Invalid or incompatible download manifest.' }
     $name = "SIAAS-Personal-$($m.version)-source.zip"
     $sourceUrl = "https://github.com/siaas-software/siaas-personal/releases/download/v$($m.version)/$name"
     $nodeName = "node-v$($m.runtime.version)-win-$arch.zip"

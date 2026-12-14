@@ -5,7 +5,13 @@ import { readFile, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { NODE_VERSION, validateManifest, releaseVersion, stableVersion } from "./lib/distribution.mjs";
+import {
+  NODE_VERSION,
+  releaseTargets,
+  validateManifest,
+  releaseVersion,
+  stableVersion,
+} from "./lib/distribution.mjs";
 const directory =
   process.argv.find((a) => a.startsWith("--directory="))?.slice(12) ||
   "dist-source";
@@ -82,6 +88,46 @@ const lock = JSON.parse(
 );
 assert.equal(lock.version, version);
 assert.equal(lock.packages[""].version, version);
+if (version === "1.1.0-rc.7.1") {
+  // The byte-identical Git archive must carry all reviewed notice files.
+  const path = "docs/licensing/notices/native/";
+  const inventory = await readFile(path + "sha256.json");
+  assert.equal(
+    hash(inventory),
+    "8b899b817eff2589843d884b5d7c9714c2af38b35bf16369b7d14b5e6fa32d78",
+  );
+  const ledger = JSON.parse(inventory);
+  assert.equal(Object.keys(ledger).length, 16);
+  for (const [file, digest] of Object.entries(ledger))
+    assert.equal(hash(await readFile(path + file)), digest, file);
+  const required = [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    ...execFileSync(
+      "git",
+      ["ls-tree", "-r", "--name-only", "HEAD", "docs/licensing/notices/"],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .split("\n"),
+  ];
+  assert(required.includes(path + "sha256.json"));
+  for (const file of Object.keys(ledger))
+    assert(required.includes(path + file));
+  const attrs = execFileSync(
+    "git",
+    ["check-attr", "--cached", "export-ignore", "--", ...required],
+    { encoding: "utf8" },
+  );
+  for (const line of attrs.trim().split("\n"))
+    assert.match(line, /: (unspecified|unset)$/);
+  for (const name of required) {
+    assert.deepEqual(
+      execFileSync("git", ["show", "HEAD:" + name]),
+      await readFile(name),
+    );
+  }
+}
 const runtime = JSON.parse(await readFile("runtime.json", "utf8"));
 assert.equal(runtime.nodeVersion, NODE_VERSION);
 assert.equal(process.versions.node, NODE_VERSION);
@@ -117,9 +163,7 @@ const officialSums = new Map(
 );
 const manifests = JSON.parse(bytes["rc-manifests.json"]),
   lines = [];
-const targets = ["win32", "darwin", "linux"].flatMap((platform) =>
-  ["x64", "arm64"].map((arch) => `${platform}-${arch}`),
-);
+const targets = releaseTargets(version);
 assert.deepEqual(Object.keys(manifests).sort(), [...targets].sort());
 for (const target of targets) {
   const [platform, arch] = target.split("-"),
@@ -215,5 +259,5 @@ if (published) {
   );
 }
 console.log(
-  `PASS ${tag}: 12 payloads, SHA-256, source commit/version, six platform manifests and official runtime hashes; ${published ? "published bytes verified anonymously" : "local artifacts only"}.`,
+  `PASS ${tag}: 12 payloads, SHA-256, source commit/version, ${targets.length} platform manifests and official runtime hashes; ${published ? "published bytes verified anonymously" : "local artifacts only"}.`,
 );
