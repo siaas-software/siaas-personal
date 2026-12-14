@@ -97,7 +97,9 @@ test("unfinished worker after leader exit is refused and reaped", async (t) => {
       [
         "-e",
         `
-    require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"ignore"}).unref();
+    // Windows libuv owns ordinary children in a separate kill-on-close job.
+    // Use a detached worker only on Windows to exercise the outer SIAAS job.
+    require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(child)}],{stdio:"ignore",detached:${windows}}).unref();
     setInterval(()=>{if(require("node:fs").existsSync(${JSON.stringify(ready)}))process.exit(0)},10)
   `,
       ],
