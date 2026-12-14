@@ -1,11 +1,11 @@
 {
   "repository": "siaas-software/siaas-templates",
-  "ref": "8aa3c0e6fef79a424eb48573e9f194ec4e0bbe49",
+  "ref": "36464972bad665fff2f7d066759e60d849347f59",
   "path": "catalog.json",
   "target": "app",
   "output": "src/generated/builtin-templates.json",
-  "catalogSha256": "1a30da73f2d3c85e396c7d42244e0b539923793f9c439d20b2e06386d1bb760d",
-  "outputSha256": "bdf1b7f17475e0a8f1e95f127d496c62397dfa2fd02b2dfad24fcfb832c04720",
+  "catalogSha256": "e5ca323a76ea46580202dadd5797e076ea592bf1dca580dbfd7c89052183a838",
+  "outputSha256": "5e3e23be33e6c842b3ccc27d6fe48615fbcf877977f7cf5e751df2ca42a8293a",
   "templateIds": [
     "computer-science-study",
     "production-planning",
@@ -16,7 +16,6 @@
     "pdf-maintenance-acceptance",
     "spreadsheet-purchase-reconciliation",
     "business-launch-plan",
-    "ai-image-studio",
     "ai-video-studio"
   ]
 }

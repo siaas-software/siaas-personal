@@ -4,25 +4,21 @@ import { ActionError } from "../../actions";
 import { LOCAL_USER_ID } from "../../runtime";
 import type { LocalDatabase } from "../database";
 import { runNativeOperation, type ToolTrace } from "../native-permissions";
-import {
-  components,
-  generationIdentity,
-  type QualificationMetrics,
-} from "./generator";
 import { videoInputs, mediaRequest } from "./plan";
 import { processFrames } from "./processing";
 
 export const mediaSettings = z
   .object({
     enabled: z.boolean(),
-    generation: z.boolean().default(false),
     threads: z.number().int().min(1).max(4),
   })
   .strict();
 export function settings(db: LocalDatabase) {
   const w = db.get("workspaces", LOCAL_USER_ID);
+  // Only restore fields supported by this version. Never rewrite a saved profile on read.
+  const stored = mediaSettings.strip().safeParse(w?.media_settings);
   return {
-    ...mediaSettings.parse(w?.media_settings ?? { enabled: false, threads: 1 }),
+    ...(stored.success ? stored.data : { enabled: false, threads: 1 }),
     revision: Number(w?.media_revision ?? 0),
   };
 }
@@ -58,7 +54,6 @@ export function saveMedia(
   mime: string,
   data: Buffer,
   check?: () => void,
-  metrics?: QualificationMetrics,
 ) {
   const id = randomUUID(),
     digest = createHash("sha256").update(data).digest("hex");
@@ -81,12 +76,6 @@ export function saveMedia(
         "INSERT INTO media_files(id,project_id,assistant_id,mime,digest,bytes) VALUES(?,?,?,?,?,?)",
       )
       .run(id, p, a, mime, digest, data);
-    if (metrics)
-      db.sql
-        .prepare(
-          "INSERT INTO media_qualification(file_id,peak_job_commit_bytes,wall_ms) VALUES(?,?,?)",
-        )
-        .run(id, metrics.peakJobCommitBytes, metrics.wallMs);
   });
   return id;
 }
@@ -118,23 +107,6 @@ export async function executeMedia(
   const p = owner(db, a);
   if (p !== trace.projectId || !config.enabled)
     throw new ActionError(403, "Media processing unavailable.");
-  const identity =
-    job.kind === "generate-image" ? generationIdentity() : undefined;
-  if (job.kind === "generate-image") {
-    if (identity && "helper" in identity && job.width !== 256)
-      throw new ActionError(
-        400,
-        "Vulkan qualification requires a 256 pixel image.",
-      );
-    const installed = await components(db.directory);
-    if (
-      !config.generation ||
-      !installed.platform ||
-      !installed.backend ||
-      !installed.model
-    )
-      throw new ActionError(409, "Image generator unavailable.");
-  }
   const lookup = db.sql.prepare(
     "SELECT digest FROM media_files WHERE id=? AND project_id=? AND assistant_id=? AND mime=?",
   );
@@ -145,7 +117,7 @@ export async function executeMedia(
             "SELECT mime FROM media_files WHERE id=? AND project_id=? AND assistant_id=?",
           )
           .get(job.inputs[0], p, a)?.mime
-      : job.kind !== "generate-image" && videoInputs(job.kind)
+      : videoInputs(job.kind)
         ? "video/mp4"
         : "image/png";
   if (mime !== "image/png" && mime !== "video/mp4")
@@ -156,9 +128,6 @@ export async function executeMedia(
   const accessible = () =>
     settings(db).enabled &&
     settings(db).threads === config.threads &&
-    (job.kind !== "generate-image" || settings(db).generation === config.generation) &&
-    (!identity ||
-      JSON.stringify(generationIdentity()) === JSON.stringify(identity)) &&
     job.inputs.every(
       (id, i) => lookup.get(id, p, a, mime)?.digest === digests[i],
     );
@@ -167,12 +136,11 @@ export async function executeMedia(
     a,
     trace,
     signal,
-    job.kind === "generate-image" ? "media_generate" : "media_process",
+    "media_process",
     {
       ...job,
       digests,
       configuration: config.revision,
-      ...identity,
     },
     async (revalidate, operationSignal) => {
       revalidate();
@@ -198,7 +166,6 @@ export async function executeMedia(
         result.mime,
         result.bytes,
         revalidate,
-        result.metrics,
       );
       return `[Download / Scarica](/api/assistants/${a}/media?file=${id})`;
     },

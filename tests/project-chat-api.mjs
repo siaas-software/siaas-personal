@@ -354,32 +354,30 @@ try {
         await page.getByRole("button",{name:"Settings",exact:true}).click();
         await page.getByRole("button",{name:"Local media",exact:true}).click();
         const mediaConfig = await api("/api/local/media");
-        const qualification = mediaConfig.components.qualification === true;
-        assert.equal(qualification, process.platform === "win32", "Windows UI requires its verified qualification helper");
-        assert.equal(mediaConfig.components.backend, false);
-        assert.equal(mediaConfig.components.model, false);
-        assert.equal(Boolean(mediaConfig.generation), false);
-        const toggle=page.getByLabel(qualification ? "Enable the local Media Engine for testing" : "Enable local CPU processing",{exact:true});
-        await toggle.click();
-        await until(async()=>(await api("/api/local/media")).enabled);
+        assert(!("components" in mediaConfig || "generation" in mediaConfig));
+        const toggle=page.getByLabel("Enable local CPU processing",{exact:true});
+        if (mediaConfig.ffmpeg) {
+          await toggle.click();
+          await until(async()=>(await api("/api/local/media")).enabled);
+        } else assert(await toggle.isDisabled());
         await page.getByLabel("Assistant files").selectOption(assistants[0].id);
-        await page.getByText(qualification ? "stable-diffusion.cpp · SDXS Vulkan" : "stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
-        assert(await page.getByLabel(qualification ? "Allow a 256 × 256 Vulkan image test" : "Enable CPU image generation").isDisabled());
+        assert.equal(await page.locator(".media-settings input[name=path]").count(), 0);
         await page.setViewportSize({width:390,height:844});
         const mediaPanel = page.locator(".media-settings");
-        await mediaPanel.locator("input[name=path]").first().fill("C:/".padEnd(300, "a"));
         assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
         assert.equal(await toggle.getAttribute("role"), "switch");
         const box = await mediaPanel.locator(".fui-Switch__indicator").first().boundingBox();
         assert(box && box.width <= 44 && box.height <= 26, "Media switch indicator must stay compact");
         await page.screenshot({path:"test-results/rc7-ui/media-narrow.png",fullPage:true});
-        assert.equal(Boolean((await api("/api/local/media")).generation), false);
+        assert(!("generation" in await api("/api/local/media")));
         await page.setViewportSize({width:1280,height:720});
-        await until(async()=>await toggle.isChecked());
-        await toggle.click();
-        await until(async()=>!(await api("/api/local/media")).enabled);
+        if (mediaConfig.ffmpeg) {
+          await until(async()=>await toggle.isChecked());
+          await toggle.click();
+          await until(async()=>!(await api("/api/local/media")).enabled);
+        }
         await page.goto(origin+"/?project="+project.id);
-        console.log("PASS desktop Media Engine settings and separate generation opt-in.");
+        console.log("PASS deterministic Media Engine settings.");
       }
       const panel = page.getByRole("region", {
         name: "Project chat",
@@ -689,6 +687,9 @@ try {
     const audit = db.sql.prepare("SELECT details FROM execution_events WHERE session_id=? AND kind='tool.permission_checked'").all(refused.id);
     assert.deepEqual(audit.map(row => JSON.parse(row.details).permission), [decision]);
   }
+  const beforeRetired = await api(permissionsPath);
+  await api(permissionsPath, "PUT", {rules:[{capability:"media.image.generate", decision:"allow"}]}, 400);
+  assert.deepEqual(await api(permissionsPath), beforeRetired);
   const staleRevision = (await api(permissionsPath)).revision;
   await api(permissionsPath, "PUT", { rules: [] });
   const staleSave = await fetch(origin + permissionsPath, { method: "PUT", headers: { ...headers, "If-Match": '"' + staleRevision + '"' },

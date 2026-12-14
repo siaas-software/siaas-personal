@@ -41,12 +41,21 @@ export async function checkMedia({
   const red = source("red"),
     blue = source("blue");
   assert.equal((await api("/api/local/media")).enabled, false);
+  await api("/api/local/media", "PUT", { enabled: true, threads: 1, generation: true }, 400);
+  const oldImport = await fetch(origin + "/api/local/media", {
+    method: "POST", headers, body: JSON.stringify({ component: "model", path: "unused" }),
+  });
+  assert.equal(oldImport.status, 405);
   await api(media, "POST", { png: red }, 403);
   await api("/api/local/media", "PUT", { enabled: true, threads: 1 });
   await api(media, "POST", { png: "AAAA" }, 400);
   const a = (await api(media, "POST", { png: red }, 201)).id,
     b = (await api(media, "POST", { png: blue }, 201)).id;
   const foreign = (await api(strangerMedia, "POST", { png: blue }, 201)).id;
+  const retired = await direct(assistant, '/media {"kind":"generate-image","prompt":"test","width":256,"seed":41}');
+  assert.equal(retired.status, "error");
+  assert.equal((await api(approvals)).pending.length, 0);
+  assert.deepEqual((await api(media)).map(f => f.id), [a,b]);
   const ask = (kind, inputs) =>
     direct(
       assistant,
@@ -316,72 +325,6 @@ export async function checkMedia({
     assert.match(JSON.stringify(stopped), /Generative video is disabled on all hardware in RC7/);
     console.log(
       "PASS imported AI Video Studio real photo assembly and explicit unsupported generative-video outcome.",
-    );
-  }
-  if (process.argv.includes("--generate-image")) {
-    for (const [component, path] of [
-      ["backend", process.env.SIAAS_TEST_SD_ZIP],
-      ["model", process.env.SIAAS_TEST_SD_MODEL],
-    ]) {
-      assert(path, "Pinned CPU component required");
-      await api("/api/local/media", "POST", { component, path });
-    }
-    await api("/api/local/media", "PUT", {
-      enabled: true,
-      generation: true,
-      threads: 2,
-    });
-    const prompt = "A red ceramic cup on a white table";
-    const studio = process.env.SIAAS_TEST_RC7_TEMPLATES
-      ? await importStudio("ai-image-studio", "Image Generation Reviewer")
-      : null;
-    const generationApprovals = studio?.approvals ?? approvals;
-    const generation = direct(
-      studio?.actor ?? assistant,
-      "/media " +
-        JSON.stringify({
-          kind: "generate-image",
-          prompt,
-          width: 256,
-          seed: 41,
-        }),
-    );
-    const request = await until(
-      async () => (await api(generationApprovals)).pending[0], generation,
-    );
-    assert.equal(request.operation, "media_generate");
-    await api(generationApprovals, "POST", {
-      id: request.id,
-      outcome: "approved",
-    });
-    const result = await generation;
-    assert.equal(result.status, "complete", result.content);
-    const url = result.content.match(/\((\/api\/[^)]+)\)/)[1];
-    const bytes = Buffer.from(
-      await (await fetch(origin + url, { headers })).arrayBuffer(),
-    );
-    assert(!bytes.includes(Buffer.from(prompt)));
-    const rgb = execFileSync(
-      "/usr/bin/ffmpeg",
-      [
-        "-v",
-        "error",
-        "-i",
-        "pipe:0",
-        "-threads",
-        "1",
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgb24",
-        "pipe:1",
-      ],
-      { input: bytes },
-    );
-    assert.equal(rgb.length, 256 * 256 * 3);
-    assert(new Set(rgb).size > 64);
-    console.log(
-      "PASS approved desktop generation with pinned SDXS and stable-diffusion.cpp CPU, decoded 256×256 PNG.",
     );
   }
   const waiting = ask("resize", [a]);

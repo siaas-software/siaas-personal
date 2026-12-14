@@ -25,7 +25,6 @@ const BASELINE = new Map<string, ToolDecision>([
   ["mcp.write", "ask"],
   ["files.write", "ask"],
   ["media.process", "ask"],
-  ["media.image.generate", "ask"],
   ["media.video.generate", "ask"],
 ]);
 const IMMUTABLE_DENY = new Set([
@@ -33,6 +32,7 @@ const IMMUTABLE_DENY = new Set([
   "secrets.read",
   "system.shell",
   "permissions.bypass",
+  "media.image.generate",
 ]);
 
 export function defaultToolPermissions(): ProjectToolPermissions {
@@ -40,7 +40,7 @@ export function defaultToolPermissions(): ProjectToolPermissions {
 }
 
 /** Stored/project-template input validation. Never parse permissions by trusting the model. */
-export function parseProjectToolPermissions(input: unknown): ProjectToolPermissions {
+export function parseProjectToolPermissions(input: unknown, writing = false): ProjectToolPermissions {
   if (input == null) return { rules: [] };
   if (typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid project permissions.");
   const record = input as Record<string, unknown>;
@@ -56,6 +56,10 @@ export function parseProjectToolPermissions(input: unknown): ProjectToolPermissi
         (rule.decision !== "allow" && rule.decision !== "ask" && rule.decision !== "deny") ||
         seen.has(rule.capability)) throw new Error("Invalid or duplicate permission rule.");
     seen.add(rule.capability);
+    if (rule.capability === "media.image.generate") {
+      if (writing) throw new Error("Unsupported media permission.");
+      continue;
+    }
     rules.push({ capability: rule.capability, decision: rule.decision as ToolDecision });
   }
   return { rules };

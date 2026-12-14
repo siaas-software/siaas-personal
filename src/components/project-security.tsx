@@ -22,7 +22,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const labels: Record<string, [string, string]> = {
-  media_generate: ["Generate an image on this computer’s CPU", "Generare un’immagine con la CPU di questo computer"],
   media_process: ["Process local media", "Elaborare file multimediali locali"],
   mcp_call:["Call external MCP tool","Eseguire lo strumento MCP esterno"],
   list_sources: ["List available sources", "Elencare le fonti disponibili"],
@@ -58,13 +57,11 @@ const mediaLabels: Record<string, [string, string]> = {
 
 export function approvalLabel(item: Pick<ApprovalView, "operation" | "parameters">, italian: boolean) {
   const language = italian ? 1 : 0;
-  if (item.operation === "media_process" || item.operation === "media_generate") {
+  if (item.operation === "media_process") {
     try {
       const parameters = JSON.parse(item.parameters);
-      if (item.operation === "media_generate" && parameters?.profile === "sdxs-vulkan0-qualification-v1")
-        return italian ? "Provare la generazione di un’immagine di 256 × 256 pixel con Vulkan su Windows" : "Test 256 × 256 image generation with Vulkan on Windows";
       const kind = parameters?.kind;
-      if (item.operation === "media_process" && typeof kind === "string" && Object.hasOwn(mediaLabels, kind))
+      if (typeof kind === "string" && Object.hasOwn(mediaLabels, kind))
         return mediaLabels[kind][language];
     } catch {
       // Keep the operation name visible when parameters are unavailable.
@@ -305,7 +302,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
         {events.map((e) => (
           <li key={e.id}>
             <time dateTime={e.created_at}>{new Date(e.created_at).toLocaleString()}</time> · <strong>{e.kind}</strong>{" "}
-            {e.details.tool_key} {e.details.permission} {e.details.reason_code} {e.details.worker_exit != null && ('exit ' + e.details.worker_exit)} {e.details.backend_exit != null && ('sd-cli ' + e.details.backend_exit)}
+            {e.details.tool_key} {e.details.permission} {e.details.reason_code}
           </li>
         ))}
       </ul>

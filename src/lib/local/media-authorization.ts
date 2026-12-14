@@ -9,7 +9,7 @@ export function installMediaAuthorization(sql: DatabaseSync) {
   );
   const bump = (key: string) =>
     `INSERT INTO media_authorization_revisions VALUES (${key},1) ON CONFLICT(scope) DO UPDATE SET revision=revision+1;`;
-  for (const capability of ["media.image.generate", "media.process"]) {
+  for (const capability of ["media.process"]) {
     const decision = (row: string) =>
       `(SELECT json_extract(value,'$.decision') FROM json_each(${row}.body,'$.permissions.rules') WHERE json_extract(value,'$.capability')='${capability}' LIMIT 1)`;
     const suffix = capability.replaceAll(".", "_");
@@ -21,7 +21,6 @@ export function installMediaAuthorization(sql: DatabaseSync) {
     const fields = [
       "enabled",
       "threads",
-      ...(capability === "media.image.generate" ? ["generation"] : []),
     ];
     const changed = fields
       .map(

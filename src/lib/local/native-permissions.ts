@@ -21,7 +21,6 @@ const operations = {
   query_datasets: "datasets.query",
   calculate_dataset: "datasets.query",
   create_report: "reports.create",
-  media_generate:"media.image.generate",
   media_process: "media.process",
   mcp_call: "mcp.write",
 } as const;
@@ -53,9 +52,10 @@ export async function runNativeOperation<T>(
     }),
     assistantId,
   };
+  if (!Object.hasOwn(operations, operation)) throw new ActionError(403, "Invalid tool registration.");
   const capability = operations[operation];
   if ((operation === "mcp_call") !== Boolean(external)) throw new ActionError(403,"Invalid tool registration.");
-  if ((operation === "media_process" || operation === "media_generate") !== Boolean(resourceAllowed)) throw new ActionError(403,"Missing media scope.");
+  if ((operation === "media_process") !== Boolean(resourceAllowed)) throw new ActionError(403,"Missing media scope.");
   function policy() {
     const project = db.get("projects", scope.projectId);
     const assistant = db.get("assistants", assistantId);
@@ -75,7 +75,7 @@ export async function runNativeOperation<T>(
       projectPermissions: project.permissions,
     });
   }
-  const isMedia = operation === "media_process" || operation === "media_generate";
+  const isMedia = operation === "media_process";
   const revision = () => isMedia ? mediaAuthorizationEpoch(db, capability, scope.projectId, assistantId, LOCAL_USER_ID) :
     db.sql
       .prepare("SELECT revision FROM approval_revisions WHERE project_id=?")
@@ -93,7 +93,7 @@ export async function runNativeOperation<T>(
         db.get("assistants", assistantId)?.project_id === scope.projectId
           ? assistantId
           : null,
-      details: { tool_key: capability, ...(failure && { reason_code: failure.reason }), ...(failure?.backendExit != null && { backend_exit: failure.backendExit }), ...(failure?.workerExit != null && { worker_exit: failure.workerExit }) },
+      details: { tool_key: capability, ...(failure && { reason_code: failure.reason }) },
     });
   store.append({
     ...scope,
@@ -181,7 +181,7 @@ export async function runNativeOperation<T>(
   } catch (error) {
     const revocation = revoked.signal.aborted || (error instanceof MediaFailure && error.reason === "media-revoked");
     const failure = revocation
-      ? new MediaFailure("media-revoked", error instanceof MediaFailure ? error.workerExit : undefined, error instanceof MediaFailure ? error.backendExit : undefined)
+      ? new MediaFailure("media-revoked")
       : error;
     audit(revocation ? "tool.revoked" : signal.aborted ? "tool.cancelled" : "tool.failed", failure instanceof MediaFailure ? failure : undefined);
     throw failure;

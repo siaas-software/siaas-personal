@@ -111,12 +111,21 @@ export const templateProjectSchema = z
   })
   .transform(resolvePaletteColor);
 
+// Retired presets may still exist in user storage. Block activation, not reading or export.
+export function requestsRetiredMedia(project: TemplateProject): boolean {
+  return Boolean(project.requested_tools?.rules.some(rule => rule.capability === "media.image.generate")) ||
+    ((project.name === "AI Image Studio" || project.assistants.some(a => a.name === "Image Prompt Planner")) &&
+      project.assistants.some(a => a.name === "Image Generation Reviewer"));
+}
+
 export const templateBundleSchema = z
   .object({
     format: z.enum(["siaas-project-v1", "siaas-project-v2", "siaas-project-v3"]),
     project: templateProjectSchema,
   })
   .superRefine((bundle, ctx) => {
+    if (requestsRetiredMedia(bundle.project))
+      ctx.addIssue({code:"custom",message:"Unsupported media template."});
     if (Boolean(bundle.project.requested_tools) !== (bundle.format === "siaas-project-v3"))
       ctx.addIssue({code:"custom",message:"Portable tool requests require v3."});
     if (bundle.format === "siaas-project-v1" && bundle.project.orchestration)

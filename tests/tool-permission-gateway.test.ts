@@ -11,7 +11,7 @@ test("safe defaults do not auto-approve external writes or media generation", ()
   assert.equal(resolve("documents.read").decision, "allow");
   assert.equal(resolve("datasets.query").decision, "allow");
   assert.equal(resolve("mcp.write").decision, "ask");
-  assert.equal(resolve("media.image.generate").decision, "ask");
+  assert.equal(resolve("media.image.generate", {rules:[{capability:"media.image.generate", decision:"allow"}]}).decision, "deny");
   assert.equal(resolve("media.video.generate").decision, "ask");
   assert.equal(resolve("mcp.unknown").decision, "deny");
   assert.equal(defaultToolPermissions().rules.length >= 7, true);

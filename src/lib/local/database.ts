@@ -209,11 +209,7 @@ export class LocalDatabase {
       PRAGMA user_version=9;
     `));
     if (version.user_version < 10) this.transaction(() => this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS media_qualification (
-        file_id TEXT PRIMARY KEY REFERENCES media_files(id) ON DELETE CASCADE,
-        peak_job_commit_bytes INTEGER NOT NULL CHECK(peak_job_commit_bytes BETWEEN 1 AND 4831838208),
-        wall_ms INTEGER NOT NULL CHECK(wall_ms BETWEEN 1 AND 90000)
-      );
+      -- Preserve the version sequence. Existing qualification data is left untouched.
       PRAGMA user_version=10;
     `));
     if (version.user_version < 11) this.transaction(() => {
