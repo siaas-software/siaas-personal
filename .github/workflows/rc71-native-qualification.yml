@@ -27,7 +27,7 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = d9d716365d6c775122e17ce1ebc1c0c61994bdb1
           test -z "$(git status --porcelain)"
           if env | grep -qiE "^(https?|all)_proxy=."; then exit 1; fi
-          for cmd in xvfb-run xwininfo xauth; do command -v "$cmd"; done
+          for cmd in xvfb-run python3 xauth; do command -v "$cmd"; done
           archive=node-v24.24.0-linux-x64.tar.gz
           curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
           echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
@@ -35,6 +35,22 @@ jobs:
           export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
           node scripts/release-source.mjs
           node scripts/verify-source-release.mjs
+          cat > "$RUNNER_TEMP/window.py" <<'PY'
+          import ctypes as c
+          lib=c.CDLL('libX11.so.6')
+          lib.XOpenDisplay.restype=c.c_void_p
+          lib.XDefaultRootWindow.restype=c.c_ulong
+          d=c.c_void_p(lib.XOpenDisplay(None))
+          assert d
+          w=c.c_ulong
+          a,b,n,children=w(),w(),c.c_uint(),c.POINTER(w)()
+          assert lib.XQueryTree(d,w(lib.XDefaultRootWindow(d)),c.byref(a),c.byref(b),c.byref(children),c.byref(n))
+          for i in range(n.value):
+              name=c.c_char_p()
+              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas' in name.value.lower():
+                  raise SystemExit(0)
+          raise SystemExit(1)
+          PY
           export ART="$PWD/dist-source"
           sha256sum "$ART/"*source.zip
           mkdir "$RUNNER_TEMP/fixture"
@@ -75,7 +91,7 @@ jobs:
           }
           wait_for_desktop(){
             for i in {1..45};do
-              if xwininfo -root -tree | grep -i 'SIAAS' >/dev/null && test -s "$root/profile/siaas.sqlite" && service_alive; then
+              if python3 "$RUNNER_TEMP/window.py" && test -s "$root/profile/siaas.sqlite" && service_alive; then
                 pid=$(pgrep -u "$UID" -o -f "^$exe --user-data-dir=")
                 echo 'Desktop window, profile DB and private service observed'
                 return
