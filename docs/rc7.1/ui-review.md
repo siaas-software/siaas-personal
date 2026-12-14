@@ -10,7 +10,7 @@ The maintainer designated the GitHub SIAAS Design specification as authoritative
 | Assistant shortcuts | shortcuts.tsx | ShortcutItem, RightPanel; independent of Knowledge |
 | Actions, Skills, templates | actions.tsx, project configuration and template views | ActionCard, SkillCard, TemplateCard |
 | Approvals, permission rules, trace, MCP client | project settings, approvals and run history | ApprovalCard, PermissionRule, TraceEvent, MCPConnectionCard |
-| Artifacts and diagnostics | chat-markdown.tsx, media-download.tsx, media-settings.tsx | ResultCard, StatusLabel, Notice |
+| Artifacts and diagnostics | chat-markdown.tsx, attachment-download.tsx | ResultCard, StatusLabel, Notice |
 | Settings and About | workspace.tsx, about-settings.tsx | SettingsLayout, SettingRow, Dialog. About moved to the first position. |
 | Dialogs, notifications, loading | existing native dialogs and feedback components | Dialog, DestructiveDialog, Progress, EmptyState |
 

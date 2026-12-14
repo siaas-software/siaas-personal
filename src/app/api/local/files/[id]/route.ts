@@ -56,14 +56,38 @@ export async function PUT(
   }
 }
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     if (!isDesktop()) throw new HttpError(404, "Solo desktop.");
-    const { localDatabase } = await import("@/lib/local/database");
-    const db = localDatabase(),
-      { doc, revision } = db.documentSnapshot(uuid.parse((await params).id));
+    const { db, tenantId } = await localWorkspace(req);
+    const id = uuid.parse((await params).id);
+    const owner = new URL(req.url).searchParams.get("attachmentOwner");
+    if (owner !== null) {
+      // Read old chat attachments in place. Never provision storage or process bytes.
+      const file = db.transaction(() => {
+        if (!db.sql.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_files'").get())
+          return;
+        return db.sql.prepare(`
+          SELECT f.mime, f.bytes FROM media_files f
+          JOIN assistants a ON a.id=f.assistant_id AND a.project_id=f.project_id
+          JOIN projects p ON p.id=f.project_id
+          WHERE f.id=? AND f.assistant_id=? AND a.tenant_id=? AND p.tenant_id=?
+        `).get(id, uuid.parse(owner), tenantId, tenantId);
+      });
+      if (!file || (file.mime !== "image/png" && file.mime !== "video/mp4"))
+        throw new HttpError(404, "File non trovato.");
+      return new Response(new Uint8Array(file.bytes as Uint8Array), {
+        headers: {
+          "Content-Type": file.mime,
+          "Content-Disposition": `attachment; filename="${id}.${file.mime === "image/png" ? "png" : "mp4"}"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+    const { doc, revision } = db.documentSnapshot(id);
     if (!doc || (!doc.storage_path && !doc.source_id))
       throw new HttpError(404, "File non trovato.");
     const { readLinkedDocument } = await import("@/lib/local/knowledge");

@@ -1,4 +1,3 @@
-import { describeMediaFailure, MediaFailure } from "../media-diagnostics";
 import { skillGuidance } from "./project-skills";
 import { runNativeOperation, type ToolTrace } from "./native-permissions";
 import { randomUUID } from "node:crypto";
@@ -16,7 +15,7 @@ import {
 } from "../ollama";
 import { structuredChat } from "../structured/chat";
 import { ExecutionEventStore } from "./execution-events";
-import { localIntent, executeLocalChat } from "./chat-router";
+import { rejectRetiredCommand, localIntent, executeLocalChat } from "./chat-router";
 import { executeNativeAction } from "./native-actions";
 import {
   prepareAssistantResearch,
@@ -114,6 +113,7 @@ async function runAssistantTask(
     AbortSignal.timeout(240_000),
   ]);
   signal.throwIfAborted();
+  rejectRetiredCommand(question);
   const action = options.action ? getAction(db, options.action.id) : undefined;
   const nativeAction =
     action?.kind === "builtin" && action.execution === "native" ? action : null;
@@ -180,7 +180,7 @@ async function runAssistantTask(
   };
   try {
     const structured = nativeAction
-      ? await executeNativeAction(db, assistant.id, nativeAction, signal, trace, question)
+      ? await executeNativeAction(db, assistant.id, nativeAction, signal, trace)
       : intent
         ? await executeLocalChat(db, assistant.id, intent, language, signal, trace)
         : await structuredChat({
@@ -333,9 +333,7 @@ async function runAssistantTask(
     signal.throwIfAborted();
     if (!text.trim()) throw new Error("Empty generation");
   } catch (error) {
-    errorMessage = error instanceof MediaFailure
-      ? describeMediaFailure(error, language === "it")
-      : signal.aborted
+    errorMessage = signal.aborted
       ? language === "it"
         ? "Esecuzione annullata o scaduta."
         : "Execution cancelled or timed out."

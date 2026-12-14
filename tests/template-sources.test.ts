@@ -198,7 +198,6 @@ test("new built-ins replace retired catalog entries without changing existing pr
       "pdf-maintenance-acceptance",
       "spreadsheet-purchase-reconciliation",
       "business-launch-plan",
-      "ai-video-studio",
     ]);
     const old = db.put("project_templates", {
       tenant_id: LOCAL_USER_ID,
@@ -214,7 +213,7 @@ test("new built-ins replace retired catalog entries without changing existing pr
       old.id,
     );
     const rows = await listTemplates(db, LOCAL_USER_ID);
-    assert.equal(rows.length, 10);
+    assert.equal(rows.length, 9);
     assert.equal(db.get("projects", project.project.id)?.template_id, old.id);
     for (const row of rows) {
       assert(row.assistants.length > 0);

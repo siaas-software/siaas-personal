@@ -41,7 +41,12 @@ try {
     await new Promise(r => setTimeout(r, 100));
   }
   const presets = await api('/api/templates');
-  assert.deepEqual(presets.map(t => t.name), ['Computer Science Study', 'Production Planning', 'Personal Finance', 'Construction Cost Analysis', 'Technical Documentation', 'Materials & Procurement', 'PDF Maintenance Acceptance Review', 'Spreadsheet Purchase Order Reconciliation', 'Business Launch & Business Plan', 'AI Video Studio']);
+  assert.deepEqual(presets.map(t => t.name), ['Computer Science Study', 'Production Planning', 'Personal Finance', 'Construction Cost Analysis', 'Technical Documentation', 'Materials & Procurement', 'PDF Maintenance Acceptance Review', 'Spreadsheet Purchase Order Reconciliation', 'Business Launch & Business Plan']);
+  for (const kind of ["image","video"]) {
+    assert.equal((await request("/api/projects","POST",{template_id:"ai-"+kind+"-studio"})).status,404);
+    const bundle = {format:"siaas-project-v2", project:{name:kind==="image"?"AI Image Studio":"AI Video Studio", assistants:[], orchestration:{}}};
+    assert.equal((await request("/api/templates","POST",bundle)).status,400);
+  }
   const project = await api('/api/projects', 'POST', { template_id: presets[0].id });
   const workspace = await api('/api/workspace');
   assert.match(workspace.version, /^\d+\.\d+\.\d+/);
@@ -124,7 +129,7 @@ try {
     format: 'siaas-project-v1', project: { name: 'Bad key', palette: 'unknown', assistants: [] },
   })).status, 400);
   if (process.env.SIAAS_TEST_RC7_TEMPLATES) {
-    for (const [slug, count] of [['business-launch-plan',5],['ai-video-studio',2]]) {
+    for (const [slug, count] of [['business-launch-plan',5]]) {
       const bundle=JSON.parse(await readFile(join(process.env.SIAAS_TEST_RC7_TEMPLATES,'templates',slug+'.json'),'utf8'));
       const destination=await api('/api/projects','POST',{name:slug});
       await api('/api/project/import?project='+destination.id,'POST',bundle);
@@ -139,7 +144,6 @@ try {
       const assistants=(await api('/api/workspace')).assistants.filter(a=>a.project_id===destination.id);
       for(const assistant of assistants){
         assert.equal(assistant.model_id,null);
-        assert.deepEqual(await api('/api/assistants/'+assistant.id+'/media'),[]);
       }
       if(slug==='business-launch-plan'){
         const analyst=assistants.find(a=>a.name==='Financial Scenario Analyst');
@@ -168,7 +172,7 @@ try {
       console.log('PASS official draft template import/export, assistant isolation and inactive capabilities: '+slug);
     }
   }
-  console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 10 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
+  console.log('PASS: actual desktop APIs, version metadata, assistant/model persistence, removed export endpoint, 9 presets, source ownership/toggles, portable exports, saved templates, import and legacy compatibility with simulated Ollama discovery.');
 } finally {
   server.kill('SIGKILL'); await new Promise(r => server.once('exit', r));
   await new Promise(resolve => ollama.close(resolve));

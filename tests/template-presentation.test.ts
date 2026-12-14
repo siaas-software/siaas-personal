@@ -30,7 +30,6 @@ const assignments = {
   "pdf-maintenance-acceptance": "lavender",
   "spreadsheet-purchase-reconciliation": "aqua",
   "business-launch-plan": "lemon",
-  "ai-video-studio": "slate",
 };
 for (const [key, paletteKey] of Object.entries(assignments)) {
   test(`${key}: semantic palette controls card, preview, export and new project`, () => {
@@ -161,7 +160,7 @@ test("upgrade adds construction templates once while preserving saved rows, proj
     );
     const savedTemplates = db.rows("project_templates");
     const templates = await listTemplates(db, LOCAL_USER_ID);
-    assert.equal(templates.length, 10);
+    assert.equal(templates.length, 9);
     for (const row of savedTemplates)
       assert.deepEqual(db.get("project_templates", row.id), row);
     for (const template of templates) {

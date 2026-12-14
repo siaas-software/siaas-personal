@@ -395,7 +395,7 @@ export function ProjectChat({
                         <div className="message-text">
                           <ChatMarkdown
                             content={step.text}
-                            mediaAssistant={
+                            attachmentOwner={
                               step.execution_path === "media" ||
                               step.execution_path === "native-action"
                                 ? step.assistant_id

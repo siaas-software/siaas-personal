@@ -22,7 +22,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const labels: Record<string, [string, string]> = {
-  media_process: ["Process local media", "Elaborare file multimediali locali"],
   mcp_call:["Call external MCP tool","Eseguire lo strumento MCP esterno"],
   list_sources: ["List available sources", "Elencare le fonti disponibili"],
   search_documents: ["Search documents", "Cercare nei documenti"],
@@ -44,29 +43,8 @@ const labels: Record<string, [string, string]> = {
   create_report: ["Create report", "Creare un report"],
 };
 
-const mediaLabels: Record<string, [string, string]> = {
-  resize: ["Resize an image", "Ridimensionare un’immagine"],
-  compose: ["Place two images side by side", "Affiancare due immagini"],
-  overlay: ["Overlay one image on another", "Sovrapporre un’immagine a un’altra"],
-  "photos-to-video": ["Create a video from photos", "Creare un video dalle foto"],
-  transition: ["Create a video with a crossfade", "Creare un video con dissolvenza"],
-  transcode: ["Transcode a video", "Ricodificare un video"],
-  "join-videos": ["Join two videos", "Unire due video"],
-  inspect: ["Inspect local media", "Ispezionare un file multimediale"],
-};
-
 export function approvalLabel(item: Pick<ApprovalView, "operation" | "parameters">, italian: boolean) {
   const language = italian ? 1 : 0;
-  if (item.operation === "media_process") {
-    try {
-      const parameters = JSON.parse(item.parameters);
-      const kind = parameters?.kind;
-      if (typeof kind === "string" && Object.hasOwn(mediaLabels, kind))
-        return mediaLabels[kind][language];
-    } catch {
-      // Keep the operation name visible when parameters are unavailable.
-    }
-  }
   return labels[item.operation]?.[language] ?? item.operation;
 }
 

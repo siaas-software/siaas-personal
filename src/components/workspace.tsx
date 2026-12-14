@@ -74,7 +74,6 @@ import {
 const ChatMarkdown = dynamic(() => import("./chat-markdown").then(module => module.ChatMarkdown));
 const ProjectChat = dynamic(() => import("./project-chat").then(module => module.ProjectChat));
 const LocalSetup = dynamic(() => import("./local-setup").then(module => module.LocalSetup));
-const MediaSettings = dynamic(() => import("./media-settings").then(module => module.MediaSettings));
 const Overview = dynamic(() => import("./overview").then(module => module.Overview));
 const AssistantForm = dynamic(() => import("./assistant-form"));
 const ProjectSettingsPage = dynamic(() => import("./project-settings-page"));
@@ -1354,16 +1353,6 @@ export function Workspace() {
                           content: <AboutSettings version={data?.version} />,
                         },
                         {
-                          id: "media",
-                          label: italian ? "Media locali" : "Local media",
-                          content: (
-                            <MediaSettings
-                              assistants={data?.assistants ?? []}
-                              italian={italian}
-                            />
-                          ),
-                        },
-                        {
                           id: "storage",
                           label: italian ? "Archivio locale" : "Local storage",
                           content: <LocalStoragePanel />,
@@ -2414,7 +2403,7 @@ function Chat({
                 <div className="message-text">
                   {m.content ? (
                     m.role === "assistant" ? (
-                      <ChatMarkdown content={m.content} mediaAssistant={m.execution_path==="media" || (m.execution_path==="native-action" && m.action_id==="builtin:media")?assistant.id:undefined}/>
+                      <ChatMarkdown content={m.content} attachmentOwner={m.execution_path==="media" || (m.execution_path==="native-action" && m.action_id==="builtin:media")?assistant.id:undefined}/>
                     ) : (
                       shortcutDisplayPrompt(m.content)
                     )

@@ -210,7 +210,7 @@ async function directRequest(assistant, question, action_id, run) {
     }),
   });
   let response = await request();
-  // Combined media/MCP acceptance can fill the real workspace-wide minute
+  // Combined chat/MCP acceptance can fill the real workspace-wide minute
   // budget. Pace this fixture using the server's admission response.
   if (response.status === 429) {
     const header = response.headers.get("Retry-After");
@@ -249,6 +249,50 @@ try {
     }
   });
   assert.equal((await fetch(origin + path)).status, 403);
+  if (!process.argv.includes("--rate-limit")) {
+    const owner = assistants[0].id;
+    for (const route of ["/api/local/media", "/api/assistants/"+owner+"/media"]) {
+      for (const method of ["GET","POST","DELETE"])
+        assert.equal((await fetch(origin+route,{headers,method})).status,404);
+    }
+    const saved = db.get("workspaces",LOCAL_USER_ID);
+    db.put("workspaces",{...saved,media_settings:{enabled:true,threads:2},media_revision:7},true);
+    await api("/api/workspace","POST",{name:"Rejected",media_settings:{enabled:true}},400);
+    const { workspace } = await api("/api/workspace");
+    assert.equal(workspace.name,saved.name);
+    assert(!("media_settings" in workspace || "media_revision" in workspace));
+    assert.equal(db.get("workspaces",LOCAL_USER_ID).media_revision,7);
+    const renamed = await api("/api/workspace","POST",{name:"Renamed"});
+    assert.equal(renamed.name,"Renamed");
+    assert(!("media_settings" in renamed || "media_revision" in renamed));
+    assert.deepEqual(db.get("workspaces",LOCAL_USER_ID).media_settings,{enabled:true,threads:2});
+    const file = crypto.randomUUID();
+    const href = "/api/local/files/"+file+"?attachmentOwner=";
+    await api(href+owner,"GET",undefined,404);
+    db.sql.exec("CREATE TABLE media_files(id TEXT PRIMARY KEY, assistant_id TEXT, project_id TEXT, mime TEXT, digest TEXT, bytes BLOB)");
+    for (const mime of ["image/png","video/mp4"]) {
+      db.sql.prepare("INSERT OR REPLACE INTO media_files VALUES(?,?,?,?,?,?)").run(file,owner,project.id,mime,"fixture",Buffer.from("original"));
+      const download = await fetch(origin+href+owner,{headers});
+      assert.equal(download.headers.get("content-type"),mime);
+      assert.equal(download.headers.get("x-content-type-options"),"nosniff");
+      assert.equal(await download.text(),"original");
+      for (const otherOwner of [assistants[1].id,stranger.id])
+        await api(href+otherOwner,"GET",undefined,404);
+      db.sql.prepare("UPDATE media_files SET project_id=?").run(other.id);
+      await api(href+owner,"GET",undefined,404);
+    }
+    await api("/api/projects/"+project.id+"/actions","PUT",{ids:["builtin:media"]},400);
+    const before = db.rows("project_runs").length;
+    await api(path,"POST",{question:"/MEDIA {}"},422);
+    assert.equal(db.rows("project_runs").length,before);
+    const conversation = await api("/api/conversations","POST",{assistant_id:owner},201);
+    for (const action_id of [undefined,"builtin:list-sources"])
+      await api("/api/chat","POST",{conversation_id:conversation.id,question:'/media {"kind":"resize"}',action_id},422);
+    await api("/api/chat","POST",{conversation_id:conversation.id,question:"obsolete",action_id:"builtin:media"},404);
+    assert.equal((await api("/api/conversations/"+conversation.id)).messages.length,0);
+    db.sql.prepare("DELETE FROM conversations WHERE id=?").run(conversation.id);
+    console.log("PASS retired endpoints, settings, Actions, commands and scoped legacy downloads.");
+  }
   if (process.argv.includes("--rate-limit")) {
     const conversation = await api("/api/conversations", "POST", { assistant_id: stranger.id }, 201);
     const created_at = new Date(Date.now() - 40000).toISOString();
@@ -350,35 +394,10 @@ try {
         await page.reload();
         console.log("PASS MCP desktop settings create, list and remove through Chromium.");
       }
-      if(process.argv.includes("--media-ui")){
-        await page.getByRole("button",{name:"Settings",exact:true}).click();
-        await page.getByRole("button",{name:"Local media",exact:true}).click();
-        const mediaConfig = await api("/api/local/media");
-        assert(!("components" in mediaConfig || "generation" in mediaConfig));
-        const toggle=page.getByLabel("Enable local CPU processing",{exact:true});
-        if (mediaConfig.ffmpeg) {
-          await toggle.click();
-          await until(async()=>(await api("/api/local/media")).enabled);
-        } else assert(await toggle.isDisabled());
-        await page.getByLabel("Assistant files").selectOption(assistants[0].id);
-        assert.equal(await page.locator(".media-settings input[name=path]").count(), 0);
-        await page.setViewportSize({width:390,height:844});
-        const mediaPanel = page.locator(".media-settings");
-        assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
-        assert.equal(await toggle.getAttribute("role"), "switch");
-        const box = await mediaPanel.locator(".fui-Switch__indicator").first().boundingBox();
-        assert(box && box.width <= 44 && box.height <= 26, "Media switch indicator must stay compact");
-        await page.screenshot({path:"test-results/rc7-ui/media-narrow.png",fullPage:true});
-        assert(!("generation" in await api("/api/local/media")));
-        await page.setViewportSize({width:1280,height:720});
-        if (mediaConfig.ffmpeg) {
-          await until(async()=>await toggle.isChecked());
-          await toggle.click();
-          await until(async()=>!(await api("/api/local/media")).enabled);
-        }
-        await page.goto(origin+"/?project="+project.id);
-        console.log("PASS deterministic Media Engine settings.");
-      }
+      await page.getByRole("button",{name:"Settings",exact:true}).click();
+      await page.getByRole("button",{name:"Local storage",exact:true}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"Local media",exact:true}).count(),0);
+      await page.goto(origin+"/?project="+project.id);
       const panel = page.getByRole("region", {
         name: "Project chat",
         exact: true,
@@ -688,7 +707,8 @@ try {
     assert.deepEqual(audit.map(row => JSON.parse(row.details).permission), [decision]);
   }
   const beforeRetired = await api(permissionsPath);
-  await api(permissionsPath, "PUT", {rules:[{capability:"media.image.generate", decision:"allow"}]}, 400);
+  for (const capability of ["media.image.generate", "media.video.generate", "media.process"])
+    await api(permissionsPath, "PUT", {rules:[{capability, decision:"allow"}]}, 400);
   assert.deepEqual(await api(permissionsPath), beforeRetired);
   const staleRevision = (await api(permissionsPath)).revision;
   await api(permissionsPath, "PUT", { rules: [] });
@@ -736,12 +756,6 @@ try {
   await api(approvalsPath, "POST", { id: directRequest.id, outcome: "approved" });
   assert.match((await directRun).content, /Only-first/);
   await api(permissionsPath, "PUT", { rules: [] });
-  if(process.argv.includes("--media")){
-    const {checkMedia}=await import("./media-acceptance.mjs");
-    configure([assistants[0].id]);
-    await checkMedia({api,origin,headers,db,project,assistant:assistants[0],stranger,direct,complete,until});
-    configure();
-  }
   if(process.argv.includes("--mcp")){
     const {checkMcp}=await import("./mcp-acceptance.mjs");
     await checkMcp({api,project,assistant:assistants[0],stranger,direct,until,db});
@@ -858,7 +872,7 @@ try {
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
-    11,
+    12,
   );
   reopened.close();
   await api("/api/projects/" + project.id, "DELETE");

@@ -284,37 +284,5 @@
       "max_steps": 5,
       "share_results": false
     }
-  },
-  "ai-video-studio": {
-    "name": "AI Video Studio",
-    "description": "Plan and assemble a local video from approved photos using deterministic FFmpeg processing.",
-    "color": "#E8EDF4",
-    "palette": "slate",
-    "assistants": [
-      {
-        "name": "Video Storyboard Planner",
-        "description": "Specify a short safe video job and calculate a bounded frame, duration and output budget.",
-        "instructions": "Plan a local photo sequence using only images the user selects. Confirm the order, supported dimensions and duration. Check the registered FFmpeg operation and its input limits before proposing a render. RC7 disables generative video on every hardware profile. Never request video weights or inference.",
-        "model": null,
-        "sources": []
-      },
-      {
-        "name": "Video Render & QA Reviewer",
-        "description": "Use authorized local tools when available and verify actual frames, container metadata and cleanup.",
-        "instructions": "Request the registered local photo assembly operation for the approved inputs. Respect the project Tool Permission Gateway and wait for exact approval when required. Verify that the output decodes and matches the expected dimensions and duration. Report cancellation or failure, preserve originals and verify owned staging cleanup.",
-        "model": null,
-        "sources": []
-      }
-    ],
-    "orchestration": {
-      "enabled": false,
-      "instructions": "Plan the photo sequence, confirm user approval, assemble with the registered FFmpeg operation and verify the resulting video.",
-      "assistant_indices": [
-        0,
-        1
-      ],
-      "max_steps": 2,
-      "share_results": false
-    }
   }
 }

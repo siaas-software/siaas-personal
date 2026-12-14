@@ -60,11 +60,11 @@ try {
     Invoke-Checked 'chromium-install' $node @('node_modules/playwright/cli.js','install','chromium')
     Copy-Item node_modules/playwright-core/browsers.json (Join-Path $EvidenceDir 'browser-pins.json')
     $uiFailures = @()
-    try { Invoke-Checked 'approval-media-ui' $node @('--import','tsx','tests/project-chat-api.mjs','--ui','--media-ui') } catch { $uiFailures += $_.Exception.Message }
+    try { Invoke-Checked 'approval-ui' $node @('--import','tsx','tests/project-chat-api.mjs','--ui') } catch { $uiFailures += $_.Exception.Message }
     try { Invoke-Checked 'electron-ui' $node @('tests/actions-ui.mjs') } catch { $uiFailures += $_.Exception.Message }
     if ($CorrectiveRetest) {
         # Fixture-only tests: no backend/model acquisition or inference.
-        try { Invoke-Checked 'corrective-fixtures' $node @('--import','tsx','--test','tests/media-revocation.test.ts','tests/chat-failure.test.ts','tests/ollama-extraction.test.cjs','tests/installer.test.cjs') } catch { $uiFailures += $_.Exception.Message }
+        try { Invoke-Checked 'corrective-fixtures' $node @('--import','tsx','--test','tests/chat-failure.test.ts','tests/ollama-extraction.test.cjs','tests/installer.test.cjs') } catch { $uiFailures += $_.Exception.Message }
         try { Invoke-Checked 'distribution' $node @($npm,'run','test:distribution') } catch { $uiFailures += $_.Exception.Message }
         try {
             Invoke-Checked 'desktop-prepare' $node @($npm,'run','desktop:prepare')

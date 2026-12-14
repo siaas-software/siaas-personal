@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-export function MediaDownload({ href }: { href: string }) {
+export function AttachmentDownload({ href }: { href: string }) {
   const [error, setError] = useState(false);
   async function download() {
     setError(false);
@@ -12,12 +12,12 @@ export function MediaDownload({ href }: { href: string }) {
       });
       const type = response.headers.get("content-type");
       if (!response.ok || (type !== "image/png" && type !== "video/mp4"))
-        throw new Error("Media unavailable.");
+        throw new Error("Attachment unavailable.");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.download =
-        new URL(href, location.origin).searchParams.get("file") +
+        new URL(href, location.origin).pathname.split("/").pop() +
         (type === "image/png" ? ".png" : ".mp4");
       link.href = url;
       link.click();
