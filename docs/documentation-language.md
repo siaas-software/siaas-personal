@@ -14,8 +14,7 @@ languages. The Italian technical-reference page explicitly links to English.
 | Action | Action / Actions | Action / Actions |
 | Model | model / Models | modello / Modelli |
 | Knowledge | Knowledge / knowledge sources | conoscenza / fonti di conoscenza |
-| Advanced Reasoning | Advanced Reasoning (Beta) | Ragionamento avanzato (Beta) |
-| Advanced Web Research | Advanced Web Research (Beta) | Ricerca web avanzata (Beta) |
+| Configured websites | configured websites | siti configurati |
 
 Use exact interface labels when giving navigation instructions. Some labels are
 fixed in English even in the Italian interface: Projects, Actions, Templates,
