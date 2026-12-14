@@ -74,6 +74,8 @@ jobs:
           test ! -e "$root"
           if ! bash "$ART/install-rc.sh" >"$RUNNER_TEMP/private-install" 2>&1; then
             grep '^SIAAS_PROGRESS' "$RUNNER_TEMP/private-install" | cut -c1-150 | tail -4
+            grep -Eo 'ERR_[A-Z_]+|E[A-Z]{3,}|Authenticated [0-9]+ locked package archives|[A-Za-z]+ budget|AssertionError|Error: (Missing locked archive|Archive integrity mismatch|fetch failed|Invalid archive cache entry|Isolated npm installation failed or terminated: .{1,5}|[A-Za-z ]{2,65})|[A-Za-z]+Error: [a-zA-Z ]{2,60}|FATAL ERROR: [a-zA-Z ]+|[a-zA-Z-]+\.mjs:[0-9]+|npm error code [A-Z0-9_]+' "$RUNNER_TEMP/private-install" | tail -32 || true
+            find "$root/build-home/verified-archives" -type f | wc -l
             echo 'Installation stopped'
             exit 1
           fi
