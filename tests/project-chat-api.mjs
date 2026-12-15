@@ -383,7 +383,7 @@ try {
         await page.getByRole("button", { name: "Project actions", exact:true }).click();
         await page.getByRole("menuitem", { name: "Configuration", exact:true }).click();
         await page.getByRole("button",{name:"MCP",exact:true}).click();
-        await page.getByRole("button",{name:"Add connection",exact:true}).click();
+        assert.equal(await page.getByRole("button",{name:"Add connection",exact:true}).getAttribute("aria-expanded"), "true");
         const mcp = page.getByRole("group", {name:"MCP connections",exact:true});
         await mcp.getByLabel("Connection name").fill("Desktop fixture");
         await mcp.getByLabel("Endpoint", {exact:true}).fill("https://fixture.example/mcp");

@@ -66,6 +66,7 @@ const tagsSchema = z.object({
       z.object({
         name: z.string(),
         digest: z.string(),
+        size: z.number().int().nonnegative().optional(),
         remote_model: z.string().nullish(),
         remote_host: z.string().nullish(),
       }),
@@ -107,15 +108,15 @@ export async function ollamaStatus(
         ? "Ollama connected. Select an installed model for chat."
         : `Install the document model: ollama pull ${EMBEDDING_MODEL}`,
       models: [
-        ...MODELS.map((m) => ({
-          ...m,
-          available: models.some(
+        ...MODELS.map((m) => {
+          const local = models.find(
             (installed) =>
               canonicalModelName(installed.name) === m.id.slice(7) &&
               !installed.remote_model &&
               !installed.remote_host,
-          ),
-        })),
+          );
+          return { ...m, bytes: local?.size, available: !!local };
+        }),
         ...models
           .filter(
             (m) =>
@@ -130,6 +131,7 @@ export async function ollamaStatus(
           .map((m): RuntimeModel => ({
             id: `ollama/${canonicalModelName(m.name)}`,
             name: m.name,
+            bytes: m.size,
             provider: "Ollama",
             description: "Installed on this PC",
             available: true,
@@ -207,7 +209,7 @@ export async function embedLocal(
   );
   try {
     const send = isDesktop()
-      ? (await import("./local/inference-telemetry")).monitoredFetch(
+      ? (await import("./local/inference-telemetry")).inferenceFetch(
           context,
           request,
         )
@@ -289,7 +291,7 @@ export async function* streamLocal(
   if (!isLocalModelId(modelId))
     throw new OllamaError(400, "Invalid local model.");
   const send = isDesktop()
-    ? (await import("./local/inference-telemetry")).monitoredFetch(
+    ? (await import("./local/inference-telemetry")).inferenceFetch(
         context,
         request,
       )

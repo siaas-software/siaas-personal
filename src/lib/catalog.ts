@@ -25,6 +25,7 @@ export type RuntimeModel = {
   provider: string;
   description: string;
   available: boolean;
+  bytes?: number;
 };
 export const DEFAULT_MODEL = "ollama/qwen2.5:1.5b";
 export const EMBEDDING_MODEL = "embeddinggemma:latest";
@@ -45,6 +46,7 @@ export type Project = {
   created_at: string;
 };
 export type Assistant = {
+  execution?: ExecutionPreference | null;
   id: string;
   tenant_id: string;
   project_id: string;
@@ -148,3 +150,6 @@ export function needsReindex(
       (!!profile && doc.embedding_model !== profile))
   );
 }
+
+export const executionPreferences = ["auto", "cpu", "gpu"] as const;
+export type ExecutionPreference = (typeof executionPreferences)[number];

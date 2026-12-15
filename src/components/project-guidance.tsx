@@ -63,7 +63,7 @@ export function ProjectGuidance({
           {italian ? "Azioni collegate al progetto" : "Project Actions"}
         </legend>
         {suggestions.length > 0 && (
-          <details>
+          <details open>
             <summary>
               {italian
                 ? "Azioni proposte dal template"

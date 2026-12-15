@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import { useEffect, useState } from "react";
 import type { Assistant } from "@/lib/catalog";
 type Item = {
@@ -103,7 +104,7 @@ export function ProjectSkills({
       <legend>
         {text("Procedural Skills", "Competenze procedurali (Skills)")}
       </legend>
-      {requested.length>0 && <details><summary>{text("Skills requested by template","Skills richieste dal template")}</summary>
+      {requested.length>0 && <details open><summary>{text("Skills requested by template","Skills richieste dal template")}</summary>
         <ul>{requested.map((r,index)=><li key={index}>{r.name} · {items.some(s=>s.digest===r.digest)?text("Available","Disponibile"):text("Matching package required","Serve il pacchetto corrispondente")}</li>)}</ul></details>}
       <label>
         {text(
@@ -144,7 +145,7 @@ export function ProjectSkills({
               .join(" · ")}
           </p>
           {Object.entries(preview.files).map(([path, md]) => (
-            <details key={path}>
+            <details open key={path}>
               <summary>{path}</summary>
               <pre style={{ whiteSpace: "pre-wrap" }}>{md}</pre>
             </details>
@@ -186,7 +187,7 @@ export function ProjectSkills({
       )}
       <label>
         {text("Enable for assistant", "Abilita per assistente")}
-        <select
+        <Select
           value={assistant}
           onChange={(e) => {
             setAssistant(e.target.value);
@@ -201,7 +202,7 @@ export function ProjectSkills({
               {a.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {items.length > 0 && <p className="settings-hint">{text("Selection changes apply immediately.","Le modifiche alla selezione si applicano subito.")}</p>}
       {items.map((i) => (

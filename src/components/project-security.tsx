@@ -219,7 +219,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
           ))}
         </ul>
       </AdvancedDisclosure>
-      {suggested.length>0 && <details><summary>{italian?"Regole proposte dal template":"Template permission requests"}</summary>
+      {suggested.length>0 && <details open><summary>{italian?"Regole proposte dal template":"Template permission requests"}</summary>
         {suggested.map(r=><p key={r.capability}>{r.capability} · {decisions[r.decision]} <button type="button" disabled={saving} onClick={()=>
           edit([...rules.filter(v=>v.capability!==r.capability),r])}>{italian?"Aggiungi alla bozza":"Add to draft"}</button></p>)}
       </details>}
@@ -257,7 +257,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
       </form>
       <p role="status">{message}</p>
       <AdvancedDisclosure title={italian ? "Registro esecuzioni" : "Execution trace"}>
-      <select
+      <Select
         aria-label={italian ? "Filtra per assistente" : "Filter by assistant"}
         value={filter}
         onChange={(e) => {
@@ -275,7 +275,7 @@ export function ProjectSecurity({ projectId, assistants, italian }: Props) {
             {a.name}
           </option>
         ))}
-      </select>
+      </Select>
       <ul className="ds-trace">
         {events.map((e) => (
           <li key={e.id}>

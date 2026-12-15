@@ -1,3 +1,4 @@
+import { executionPreferences } from "@/lib/catalog";
 import { version } from "../../../../package.json";
 import { isDesktop } from "@/lib/runtime";
 import { localWorkspace, fail, HttpError, jsonBody } from "@/lib/http";
@@ -80,6 +81,36 @@ export async function POST(req: Request) {
     if (error)
       throw new HttpError(400, "Impossibile salvare lo spazio di lavoro.");
     return Response.json(publicWorkspace(data));
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// A narrow patch keeps model assignment, unrelated settings and legacy data intact.
+export async function PATCH(req: Request) {
+  try {
+    const { db, tenantId } = await localWorkspace(req);
+    const input = z
+      .union([
+        z.object({ execution: z.enum(executionPreferences) }).strict(),
+        z
+          .object({
+            assistantId: z.string().uuid(),
+            execution: z.enum(executionPreferences).nullable(),
+          })
+          .strict(),
+      ])
+      .parse(await jsonBody(req, 1024));
+    const scoped = "assistantId" in input;
+    const table = scoped ? "assistants" : "workspaces";
+    const id = scoped ? input.assistantId : tenantId;
+    db.transaction(() => {
+      const row = db.get(table, id);
+      if (!row || (scoped && row.tenant_id !== tenantId))
+        throw new HttpError(404, "Assistant or workspace unavailable.");
+      db.put(table, { ...row, execution: input.execution }, true);
+    });
+    return Response.json(input);
   } catch (error) {
     return fail(error);
   }

@@ -161,6 +161,7 @@ test("RC maintenance revisions preserve numeric ordering and stable isolation", 
 
 test("RC7.1 has exactly two planned targets, legacy sources keep six", async () => {
   const version = "1.1.0-rc.7.1";
+  assert.deepEqual(releaseTargets("1.1.0-rc.7.2"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets(version), ["win32-x64", "linux-x64"]);
   assert.equal(releaseTargets("1.1.0-rc.7").length, 6);
   for (const target of releaseTargets("1.1.0-rc.7")) {

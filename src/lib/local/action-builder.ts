@@ -6,7 +6,7 @@ import {
   actionNameSchema,
 } from "../actions";
 import { ollamaURL, requireOllama } from "../ollama";
-import { monitoredFetch } from "./inference-telemetry";
+import { inferenceFetch } from "./inference-telemetry";
 
 const builderFields = z.object({
   name: actionNameSchema,
@@ -65,7 +65,7 @@ async function localJSON<T>(
   request: typeof fetch,
 ): Promise<T> {
   signal.throwIfAborted();
-  const response = await monitoredFetch({}, request)(
+  const response = await inferenceFetch({}, request)(
     ollamaURL() + "/api/chat",
     {
       method: "POST",

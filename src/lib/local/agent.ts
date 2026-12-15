@@ -13,7 +13,7 @@ import {
   researchLimitations,
 } from "./assistant-research";
 import type { ResearchResult } from "./research-workflow";
-import { monitoredFetch } from "./inference-telemetry";
+import { inferenceFetch } from "./inference-telemetry";
 import { randomUUID } from "node:crypto";
 import { isAIMessage, isToolMessage } from "@langchain/core/messages";
 import { ChatOllama } from "@langchain/ollama";
@@ -358,7 +358,7 @@ export async function runLocalAgent(
   process.env.LANGCHAIN_TRACING_V2 = "false";
   process.env.LANGCHAIN_TRACING = "";
   const baseUrl = ollamaURL();
-  const trackedFetch = monitoredFetch({
+  const trackedFetch = inferenceFetch({
     assistantId: options.assistantId,
     projectId: options.db.get("assistants", options.assistantId)?.project_id,
     conversationId: options.conversationId,

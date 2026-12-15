@@ -2,8 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { dataDirectory } from "./database";
-import { isDesktop } from "../runtime";
+import { dataDirectory, localDatabase, type LocalDatabase } from "./database";
+import { isDesktop, LOCAL_USER_ID } from "../runtime";
 import {
   modelKey,
   type InferenceContext,
@@ -234,5 +234,36 @@ export function monitoredFetch(
       finish("error", "Ollama non raggiungibile o richiesta scaduta.");
       throw error;
     }
+  };
+}
+
+// Apply policy before optional telemetry. Resolve from the bound profile on each
+// inference, including planner calls, agent turns and document embedding batches.
+export function inferenceFetch(
+  context: InferenceContext = {},
+  request: typeof fetch = fetch,
+  database: () => LocalDatabase = localDatabase,
+): typeof fetch {
+  const send = monitoredFetch(context, request);
+  return async (input, init) => {
+    if (!isDesktop()) return send(input, init);
+    const db = database();
+    const assistant = context.assistantId
+      ? db.get("assistants", context.assistantId)
+      : undefined;
+    if (context.assistantId && (!assistant || assistant.tenant_id !== LOCAL_USER_ID ||
+      (context.projectId && assistant.project_id !== context.projectId)))
+      throw new Error("Assistant scope unavailable.");
+    const preference = assistant?.execution ?? db.get("workspaces", LOCAL_USER_ID)?.execution ?? "auto";
+    if (preference === "auto") return send(input, init);
+    if (!["cpu", "gpu"].includes(preference) || typeof init?.body !== "string")
+      throw new Error("Invalid Ollama execution request.");
+    const body = JSON.parse(init.body);
+    // Ollama 0.35.1: zero offload or explicit dynamic offload (even if
+    // the Modelfile default is CPU). Never pin a guessed GPU layer count.
+    body.options = { ...body.options, num_gpu: preference === "cpu" ? 0 : -1 };
+    // A subsequent dynamic request could otherwise reuse a CPU-only runner.
+    if (preference === "cpu") body.keep_alive = 0;
+    return send(input, { ...init, body: JSON.stringify(body) });
   };
 }

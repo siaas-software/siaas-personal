@@ -171,7 +171,7 @@ export function AdvancedDisclosure({
   children: ReactNode;
 }) {
   return (
-    <Accordion collapsible>
+    <Accordion collapsible defaultOpenItems={["advanced"]}>
       <AccordionItem value="advanced">
         <AccordionHeader>{title}</AccordionHeader>
         <AccordionPanel>{children}</AccordionPanel>

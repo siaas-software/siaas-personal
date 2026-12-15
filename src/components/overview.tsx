@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -565,7 +566,7 @@ export function Overview({ onAssistant, onProject }: Props) {
         </label>
         <label>
           Status
-          <select
+          <Select
             aria-label="Status"
             value={state}
             onChange={(e) => setState(e.target.value)}
@@ -576,11 +577,11 @@ export function Overview({ onAssistant, onProject }: Props) {
             <option value="installed">Installed, not loaded</option>
             <option value="loading">Starting / loading</option>
             <option value="error">With errors</option>
-          </select>
+          </Select>
         </label>
         <label>
           Project
-          <select
+          <Select
             aria-label="Project"
             value={project}
             onChange={(e) => {
@@ -594,11 +595,11 @@ export function Overview({ onAssistant, onProject }: Props) {
                 {p.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Assistant
-          <select
+          <Select
             value={assistant}
             onChange={(e) => setAssistant(e.target.value)}
           >
@@ -608,11 +609,11 @@ export function Overview({ onAssistant, onProject }: Props) {
                 {a.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Sort by
-          <select
+          <Select
             aria-label="Sort by"
             value={sort}
             onChange={(e) => setSort(e.target.value)}
@@ -620,7 +621,7 @@ export function Overview({ onAssistant, onProject }: Props) {
             <option value="recent">Recent activity</option>
             <option value="size">Size</option>
             <option value="assistants">Linked assistants</option>
-          </select>
+          </Select>
         </label>
       </div>
       {!error &&

@@ -17,21 +17,21 @@ export function executable(path) {
   if (!existsSync(base))
     throw Error(
       path.includes(policy.leaf)
-        ? "Incomplete RC7.1 installation. Preserve the directory for manual recovery."
+        ? "Incomplete RC7.2 installation. Preserve the directory for manual recovery."
         : "The installed application is incomplete. Rerun the installer.",
     );
   const isolated = path.includes(policy.leaf);
   const suffix =
     process.platform === "win32"
       ? isolated
-        ? "SIAAS Personal RC7.1.exe"
+        ? "SIAAS Personal RC7.2.exe"
         : "SIAAS Personal.exe"
       : process.platform === "darwin"
         ? isolated
-          ? "SIAAS Personal RC7.1.app/Contents/MacOS/SIAAS Personal RC7.1"
+          ? "SIAAS Personal RC7.2.app/Contents/MacOS/SIAAS Personal RC7.2"
           : "SIAAS Personal.app/Contents/MacOS/SIAAS Personal"
         : isolated
-          ? "siaas-rc71"
+          ? "siaas-rc72"
           : "siaas";
   const match = readdirSync(base, { withFileTypes: true })
     .filter((e) => e.isDirectory())

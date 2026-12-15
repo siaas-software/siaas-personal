@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
-if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.7.1') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.7.1.' }
-if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC7.1 requires Windows x64 and 64-bit PowerShell.' }
+if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.7.2') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.7.2.' }
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC7.2 requires Windows x64 and 64-bit PowerShell.' }
 $nativeArch = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE
-if ($nativeArch -ne 'AMD64') { throw 'RC7.1 requires Windows x64.' }
+if ($nativeArch -ne 'AMD64') { throw 'RC7.2 requires Windows x64.' }
 $arch = 'x64'
 $stage = $null
 $oldOptions = $env:NODE_OPTIONS
@@ -14,7 +14,7 @@ try {
     try {
         $all = Invoke-RestMethod -Uri "https://github.com/siaas-software/siaas-personal/releases/download/$env:SIAAS_RELEASE_TAG/rc-manifests.json" -TimeoutSec 30
         $keys = @($all.PSObject.Properties.Name)
-        if ($keys.Count -ne 2 -or $keys -cnotcontains 'win32-x64' -or $keys -cnotcontains 'linux-x64') { throw 'Invalid RC7.1 platform list.' }
+        if ($keys.Count -ne 2 -or $keys -cnotcontains 'win32-x64' -or $keys -cnotcontains 'linux-x64') { throw 'Invalid RC7.2 platform list.' }
         $m = $all."win32-$arch"
         if ($m.version -cne $env:SIAAS_RELEASE_TAG.Substring(1)) { throw 'Release tag mismatch.' }
     }
@@ -26,13 +26,13 @@ try {
     $nodeName = "node-v$($m.runtime.version)-win-$arch.zip"
     $nodeUrl = "https://nodejs.org/dist/v$($m.runtime.version)/$nodeName"
     if ($m.name -cne $name -or $m.downloadUrl -cne $sourceUrl -or $m.runtime.name -cne $nodeName -or $m.runtime.url -cne $nodeUrl -or $m.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.runtime.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.size -lt 1 -or $m.size -gt 500000000 -or [math]::Floor($m.size) -ne $m.size) { throw 'Invalid asset URL or integrity metadata.' }
-    if ($m.version -cne '1.1.0-rc.7.1' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC7.1 requires its pinned runtime and no path overrides.' }
+    if ($m.version -cne '1.1.0-rc.7.2' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC7.2 requires its pinned runtime and no path overrides.' }
     $homeDir = [Environment]::GetFolderPath('UserProfile')
-    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.7.1'
+    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.7.2'
     for ($parent = Get-Item -Force -LiteralPath $homeDir; $parent; $parent = $parent.Parent) {
         if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse points are unsupported.' }
     }
-    if (Test-Path -LiteralPath $root) { throw 'Unused RC7.1 root required. Preserve existing files.' }
+    if (Test-Path -LiteralPath $root) { throw 'Unused RC7.2 root required. Preserve existing files.' }
     $stage = Join-Path ([IO.Path]::GetTempPath()) ('siaas-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $sourceZip = Join-Path $stage 'source.zip'
@@ -54,7 +54,7 @@ try {
     Expand-Archive -LiteralPath $sourceZip -DestinationPath (Join-Path $stage 'source')
     $env:SIAAS_INSTALL_DIR = $root
     & $node (Join-Path $stage 'source/scripts/source-manager.mjs') install --prepared $stage --manifest (Join-Path $stage 'manifest.json')
-    if ($LASTEXITCODE -ne 0) { throw 'Installation did not complete. Preserve the RC7.1 directory and logs for manual recovery. Do not retry or remove an existing installation.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Installation did not complete. Preserve the RC7.2 directory and logs for manual recovery. Do not retry or remove an existing installation.' }
 } catch {
     Write-Host ('SIAAS: ' + $_.Exception.Message) -ForegroundColor Red
     $global:LASTEXITCODE = 1

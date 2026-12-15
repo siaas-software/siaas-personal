@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import {
   createContext,
   useContext,
@@ -155,7 +156,7 @@ export function AssistantWorkbench({
                 </summary>
                 <label>
                   {t("Resource type", "Tipo di risorsa")}
-                  <select
+                  <Select
                     value={type}
                     onChange={(e) => setType(e.target.value)}
                   >
@@ -178,7 +179,7 @@ export function AssistantWorkbench({
                           {k}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 </label>
                 <div className="button-row">
                   {[true, false].map((enabled) => (

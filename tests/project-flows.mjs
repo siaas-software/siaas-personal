@@ -128,7 +128,7 @@ try {
   await page.screenshot({ path: 'test-results/project-flows/assistant-config-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByRole("button",{name:"Compatibility",exact:true}).click();
-  await advisor.getByText("Adjust estimates",{exact:true}).click();
+  assert(await advisor.getByLabel("Total RAM (GB)").isVisible());
   await advisor.getByLabel('Total RAM (GB)', { exact: true }).fill('4');
   await until(async () => await advisor.getByRole('heading', { name: 'No compatible sizes', exact: true }).count() === 3);
   await page.getByRole("button",{name:"Catalog",exact:true}).click();

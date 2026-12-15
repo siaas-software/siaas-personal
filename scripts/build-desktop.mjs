@@ -35,7 +35,7 @@ for (const directory of ["dist", "dist-source"])
 cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });
 if (existsSync("public"))
   cpSync("public", ".next/standalone/public", { recursive: true });
-console.log("RC7.1 desktop build prepared for a verified installation.");
+console.log("RC7.2 desktop build prepared for a verified installation.");
 
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();

@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import { SettingsRow, SettingsSection } from "./settings-controls";
 import { Button } from "@fluentui/react-components";
@@ -149,7 +150,7 @@ export function AboutSettings({ version }: { version?: string }) {
           <>
             <label className="license-document-select">
               {italian ? "Documento" : "Document"}
-              <select
+              <Select
                 value={selected || "notices"}
                 onChange={(event) => setSelected(event.target.value)}
               >
@@ -158,7 +159,7 @@ export function AboutSettings({ version }: { version?: string }) {
                     {document.title}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <h4>{current?.title}</h4>
             <pre className="license-text" tabIndex={0}>
