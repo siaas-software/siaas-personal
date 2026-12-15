@@ -14,9 +14,18 @@ export async function saveWebKnowledge(
   read = readPublicPage,
 ) {
   db.assistantDirectory(assistantId);
-  const previous = input.documentId
-    ? db.get("documents", input.documentId)
-    : null;
+  const { previous, revision, owner } = db.transaction(() => {
+    const previous = input.documentId
+      ? db.get("documents", input.documentId)
+      : null;
+    return {
+      previous,
+      revision: previous && db.documentRevision(previous),
+      owner: db.get("assistants", assistantId)?.project_revision,
+    };
+  });
+  if (previous?.enabled === false)
+    throw new WebKnowledgeError("Web source disabled.");
   if (
     input.documentId &&
     (!previous?.source_url || previous.assistant_id !== assistantId)
@@ -34,7 +43,13 @@ export async function saveWebKnowledge(
   const result = db.transaction(() => {
     db.assistantDirectory(assistantId); // The assistant may have been deleted during the request.
     const current = previous ? db.get("documents", previous.id) : null;
-    if (previous && !current)
+    if (
+      owner !== db.get("assistants", assistantId)?.project_revision ||
+      (previous &&
+        (!current ||
+          current.enabled === false ||
+          revision !== db.documentRevision(current)))
+    )
       throw new WebKnowledgeError(
         "Web source was removed. Add it again to import it.",
       );
@@ -61,7 +76,7 @@ export async function saveWebKnowledge(
       db.sql
         .prepare("DELETE FROM document_chunks WHERE document_id=?")
         .run(current.id);
-    return db.put(
+    const saved = db.put(
       "documents",
       {
         ...(current ?? {}),
@@ -72,6 +87,7 @@ export async function saveWebKnowledge(
         source_url: url,
         resolved_url: page.url,
         fetched_at: page.fetchedAt,
+        binding_revision: crypto.randomUUID(),
         raw_text: page.content,
         byte_size: Buffer.byteLength(page.content),
         storage_path: null,
@@ -84,9 +100,20 @@ export async function saveWebKnowledge(
       },
       !!current,
     );
+    return {
+      id: saved.id,
+      title: saved.title,
+      source_url: saved.source_url,
+      revision: db.documentRevision(saved),
+    };
   });
   db.syncKnowledgeFiles(assistantId);
-  return { id: result.id, title: result.title, source_url: result.source_url };
+  return {
+    revision: result.revision,
+    id: result.id,
+    title: result.title,
+    source_url: result.source_url,
+  };
 }
 
 // URLs are durable even when this computer is offline. No fetched content travels.
@@ -131,10 +158,23 @@ export function setWebSourceEnabled(
   id: string,
   enabled: boolean,
 ) {
-  const doc = db.get("documents", id);
-  if (!doc?.source_url || doc.assistant_id !== assistantId)
-    throw new WebKnowledgeError("Web source not found for this assistant.");
-  const updated = db.put("documents", { ...doc, enabled }, true);
+  const updated = db.transaction(() => {
+    const doc = db.get("documents", id);
+    if (!doc?.source_url || doc.assistant_id !== assistantId)
+      throw new WebKnowledgeError("Web source not found for this assistant.");
+    return db.put(
+      "documents",
+      {
+        ...doc,
+        enabled,
+        chat_preference: enabled,
+        ...(!enabled && doc.status === "processing"
+          ? { status: "queued", lease_token: null, lease_until: null }
+          : {}),
+      },
+      true,
+    );
+  });
   db.syncKnowledgeFiles(assistantId);
   return updated;
 }

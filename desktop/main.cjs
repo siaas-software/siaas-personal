@@ -17,15 +17,21 @@ const { DesktopUpdates } = require("./updates.cjs");
 let ollama, updates;
 let installing = false;
 const activeMutations = new Set();
-// Keep the established data directory across the product rename.
-// This preserves projects, documents, sessions and the managed Ollama installation.
-const userDataDirectory =
-  app.commandLine.getSwitchValue("user-data-dir") ||
-  join(app.getPath("appData"), "SIAAS");
-mkdirSync(userDataDirectory, { recursive: true });
+// A packaged candidate has no implicit Electron or stable profile.
+const policy = require("../scripts/lib/rc71.cjs");
+policy.requireLinuxDesktop();
+const userDataDirectory = app.commandLine.getSwitchValue("user-data-dir");
+const installation = policy.verify(process.env.SIAAS_INSTALL_DIR,userDataDirectory);
+if (!app.isPackaged || app.getVersion()!==policy.version ||
+    process.env.SIAAS_INSTALLATION_ID!==installation.binding.id ||
+    process.env.SIAAS_DATA_DIR || !process.execPath.startsWith(
+       join(installation.binding.root,"versions",installation.folder,"dist")+require("node:path").sep))
+  policy.reject();
+policy.identity(process.execPath,true);
 app.setPath("userData", userDataDirectory);
-app.setName("SIAAS Personal");
-if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop");
+app.setPath("sessionData", userDataDirectory);
+app.setName("SIAAS Personal RC7.1");
+if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop.rc71");
 let backend,
   win,
   shuttingDown = false;
@@ -94,6 +100,7 @@ async function start() {
   };
   delete childEnv.ELECTRON_RUN_AS_NODE;
   delete childEnv.VERCEL;
+  policy.verify(installation.binding.root, userDataDirectory);
   backend = spawn(node, [serverFile], {
     cwd: serverDir,
     env: childEnv,
@@ -208,7 +215,7 @@ async function start() {
   const openExternal = (url) => {
     try {
       const u = new URL(url);
-      if (u.protocol === "https:" && (allowed.has(u.hostname) || u.href === "https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/tree/3144d898d61492f8382ffcabec055733fc5b2a0e"))
+      if (u.protocol === "https:" && allowed.has(u.hostname))
         void shell.openExternal(u.href);
     } catch {}
   };
@@ -256,7 +263,7 @@ async function start() {
   const managerPath = process.env.SIAAS_SOURCE_MANAGER || sourceManager;
   updates = new DesktopUpdates({
     version: app.getVersion(),
-    supported: sourceExists(managerPath),
+    supported: false,
     notify: (state) => {
       if (win && !win.isDestroyed())
         win.webContents.send("siaas:update-state", state);
@@ -293,7 +300,7 @@ async function start() {
   handle("siaas:update-state", () => updates.state);
   handle("siaas:check-update", () => updates.check());
   handle("siaas:install-update", async () => {
-    if (updates.state.phase !== "available")
+    if (installation || updates.state.phase !== "available")
       throw new Error("No stable update available.");
     if (activeMutations.size || setupPending)
       throw new Error("Finish current work before updating.");

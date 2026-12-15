@@ -9,6 +9,7 @@ import {
   listSources,
   refreshSource,
   scanFolder,
+  setKnowledgeUse,
 } from "@/lib/local/knowledge";
 export const runtime = "nodejs";
 function failure(error: unknown) {
@@ -118,6 +119,27 @@ export async function DELETE(req: Request) {
     if (!source || source.assistant_id !== input.assistant_id)
       throw new HttpError(404, "Fonte non trovata.");
     disconnectFolder(db, input.source_id);
+    return Response.json({ ok: true });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const db = await database(req);
+    const input = z
+      .object({
+        assistant_id: uuid,
+        targets: z
+          .array(z.object({ kind: z.enum(["folder", "document"]), id: uuid }))
+          .min(1)
+          .max(200),
+        enabled: z.boolean(),
+      })
+      .strict()
+      .parse(await jsonBody(req));
+    setKnowledgeUse(db, input.assistant_id, input.targets, input.enabled);
     return Response.json({ ok: true });
   } catch (error) {
     return failure(error);

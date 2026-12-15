@@ -1,25 +1,36 @@
 import { createHash } from "node:crypto";
 
 export const REPOSITORY = "siaas-software/siaas-personal";
-export const NODE_VERSION = "24.22.0";
+export const NODE_VERSION = "24.24.0";
 export const stableVersion = (v) =>
   typeof v === "string" && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v);
 export const releaseVersion = (v) =>
   stableVersion(v) ||
   (typeof v === "string" &&
-    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)$/.test(v));
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.test(v));
+// Planned metadata only. Publication and platform acceptance remain separate.
+export function releaseTargets(version) {
+  if (version === "1.1.0-rc.7.1") return ["win32-x64", "linux-x64"];
+  return ["win32", "darwin", "linux"].flatMap((platform) =>
+    ["x64", "arm64"].map((arch) => `${platform}-${arch}`),
+  );
+}
 export function compareVersions(a, b) {
   if (!releaseVersion(a) || !releaseVersion(b))
     throw Error("Invalid release version");
   const [ac, ar] = a.split("-rc."),
     [bc, br] = b.split("-rc.");
-  const x = ac.split(".").map(Number),
-    y = bc.split(".").map(Number);
+  const x = ac.split(".").map(BigInt),
+    y = bc.split(".").map(BigInt);
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i] ? 1 : -1;
   if (ar === br) return 0;
   if (ar === undefined) return 1;
   if (br === undefined) return -1;
-  return Number(ar) > Number(br) ? 1 : -1;
+  const left = ar.split(".").map(BigInt), right = br.split(".").map(BigInt);
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
+  }
+  return Math.sign(left.length - right.length);
 }
 const digest = (value) =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -164,6 +175,7 @@ export function validateManifest(
     !m ||
     m.schemaVersion !== 1 ||
     !releaseVersion(m.version) ||
+    !releaseTargets(m.version).includes(`${platform}-${arch}`) ||
     m.platform !== platform ||
     m.arch !== arch
   )

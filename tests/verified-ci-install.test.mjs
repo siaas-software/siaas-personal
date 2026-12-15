@@ -19,7 +19,7 @@ import { create } from "tar";
 test(
   "pinned npm installs authenticated bytes and rejects bad inputs before ci",
   {
-    skip: process.versions.node !== "24.22.0" && "requires the release runtime",
+    skip: process.versions.node !== "24.24.0" && "requires the release runtime",
   },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "rc7-npm-ci-"));
@@ -66,6 +66,22 @@ test(
     await writeFile(
       monitor,
       `import fs from 'node:fs';
+    if (process.permission && process.platform === "linux") {
+      // Exercise V8 enforcement inside the real installer process.
+      const memory = new WebAssembly.Memory({initial: 1, maximum: 1025});
+      memory.grow(1023);
+      try {
+        memory.grow(1);
+        throw Error("Missing installer Wasm memory bound");
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+      const limits = fs.readFileSync("/proc/self/limits", "utf8");
+      for (const [label, value] of [["Max cpu time", "300"], ["Max address space", "4294967296"]]) {
+        if (!limits.split("\\n").some(l => l.startsWith(label) && l.includes(value)))
+          throw Error("Missing kernel limit " + label);
+      }
+    }
     globalThis.fetch=async () => {
       if(process.env.INPUT_CASE==='missing') throw Error('missing test archive');
       if(process.env.INPUT_CASE!=='fresh') throw Error('unexpected network fallback');
@@ -121,5 +137,16 @@ test(
     assert.match(damaged.stderr, /Archive integrity mismatch/);
     assert.equal(await readFile(sentinel, "utf8"), "old");
     assert.equal((await readdir(cache)).length, 1);
+    await writeFile(cached, bytes);
+    await writeFile(
+      join(project, "package.json"),
+      JSON.stringify({ ...manifest, workspaces: ["*"] }),
+    );
+    assert.match(install("warm").stderr, /No npm workspaces permitted/);
+    assert.equal(await readFile(sentinel, "utf8"), "old");
+    assert.deepEqual(
+      (await readdir(project)).filter((name) => name.startsWith(".install-")),
+      [],
+    );
   },
 );

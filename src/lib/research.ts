@@ -85,26 +85,6 @@ export const researchSettingsSchema = z.preprocess((raw) => {
 export type ResearchSettings = z.infer<typeof researchSettingsSchema>;
 export const DEFAULT_RESEARCH_SETTINGS = researchSettingsSchema.parse({});
 export type Website = z.infer<typeof websiteSchema>;
-export const decisionSchema = z.object({
-  coverage: z.enum(["sufficient", "partial", "insufficient"]),
-  needsFreshness: z.boolean(),
-  uncertain: z.boolean(),
-});
-export type ResearchDecision = z.infer<typeof decisionSchema>;
-export const webEvidenceSchema = z.object({
-  url: z.string().max(2000),
-  title: z.string().max(250),
-  content: z.string().min(1).max(6000),
-  fetchedAt: z.string().datetime(),
-});
-export const researchResponseSchema = z.object({
-  version: z.literal(1),
-  status: z.enum(["complete", "partial", "error"]),
-  evidence: z.array(webEvidenceSchema).max(12),
-  missing: z.array(z.string().max(300)).max(10),
-  searches: z.number().int().min(0).max(4),
-  pages: z.number().int().min(0).max(12),
-});
 export function withinWebsite(raw: string, site: Website) {
   try {
     const url = publicWebURL(raw),
@@ -116,13 +96,4 @@ export function withinWebsite(raw: string, site: Website) {
   } catch {
     return false;
   }
-}
-
-// Best-effort removal of common identifiers; never a promise of anonymisation.
-export function redactSearchQuery(query: string) {
-  return query
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
-    .replace(/\b(?:sk-|Bearer\s+)[A-Za-z0-9_-]{12,}/g, "[credenziale]")
-    .replace(/\+?\d[\d\s().-]{8,}\d/g, "[numero]")
-    .slice(0, 600);
 }

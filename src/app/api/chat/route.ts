@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
-import { localIntent } from "@/lib/local/chat-router";
+import { rejectRetiredCommand, localIntent } from "@/lib/local/chat-router";
 import { getAction } from "@/lib/local/actions";
 import {
   executeAssistantTask,
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
         question: z.string().trim().min(1).max(1800),
       })
       .parse(await jsonBody(req, 30_000));
+    rejectRetiredCommand(question);
     const { data: conversation, error: cError } = await db
       .from("conversations")
       .select("*")

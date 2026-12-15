@@ -1,6 +1,5 @@
 import { AnalysisError } from "./structured/types";
 import { ActionError } from "./actions";
-import { FeatureUnavailableError } from "./local/experimental-features";
 import "server-only";
 import { isDesktop, LOCAL_USER_ID } from "./runtime";
 import { z } from "zod";
@@ -14,15 +13,6 @@ export class HttpError extends Error {
   }
 }
 export function fail(error: unknown) {
-  if (error instanceof FeatureUnavailableError)
-    return Response.json(
-      {
-        error:
-          "Optional Beta feature unavailable. Refresh Docker status in Settings > Experimental Features. / Funzionalità Beta opzionale non disponibile. Aggiorna lo stato Docker in Impostazioni > Funzionalità sperimentali.",
-        code: error.code,
-      },
-      { status: 409 },
-    );
   if (
     error instanceof HttpError ||
     error instanceof OllamaError ||

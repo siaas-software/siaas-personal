@@ -1,4 +1,3 @@
-import { assertAssistantResearchChange } from "@/lib/local/research-services";
 import { verifyLocalChatModel } from "@/lib/ollama";
 import { localWorkspace, fail, jsonBody } from "@/lib/http";
 import { isDesktop } from "@/lib/runtime";
@@ -23,11 +22,6 @@ export async function POST(req: Request) {
 
     if (isDesktop() && input.model_id)
       await verifyLocalChatModel(input.model_id);
-    await assertAssistantResearchChange(
-      undefined,
-      "research" in input ? input.research : undefined,
-      db,
-    );
     const { data, error } = await db
       .from("assistants")
       .insert({ ...input, tenant_id: tenantId, project_id })

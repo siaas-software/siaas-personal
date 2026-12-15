@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { LOCAL_USER_ID } from "../runtime";
+import { retiredCapability } from "../tool-permission-gateway";
+import { retiredActionDigests } from "../templates";
 import type { TemplateProject, McpRequest } from "../templates";
 import { listActions } from "./actions";
 import type { LocalDatabase } from "./database";
@@ -48,6 +50,8 @@ export function portableTools(
     (requested?.rules ?? []).map((r) => [r.capability, r]),
   );
   for (const rule of rules) ruleRefs.set(rule.capability, rule);
+  for (const digest of retiredActionDigests) actionRefs.delete(digest);
+  for (const key of ruleRefs.keys()) if (retiredCapability(key)) ruleRefs.delete(key);
 
   const skillRefs = new Map<
     string,

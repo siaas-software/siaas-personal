@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useInterfaceLanguage } from "./interface-language";
 import { Monitor } from "lucide-react";
 import {
   recommendations,
@@ -13,10 +14,17 @@ import snapshot from "@/lib/ollama-catalog.json";
 export function HardwareAdvisor({
   desktop = false,
   renderCatalog,
+  layout,
 }: {
   desktop?: boolean;
+  layout?: (
+    hardware: React.ReactNode,
+    catalog: React.ReactNode,
+  ) => React.ReactNode;
   renderCatalog?: (advice: ModelAdvice) => React.ReactNode;
 }) {
+  const it = useInterfaceLanguage();
+  const t = (en: string, italian: string) => (it ? italian : en);
   const [hardware, setHardware] = useState<Hardware>({
     ram: 16,
     gpu: "cpu",
@@ -39,7 +47,7 @@ export function HardwareAdvisor({
         if (manual.current) return;
         setHardware(d.hardware);
         setDetected(
-          `${d.cpu} · ${d.gpuName}. RAM libera al rilevamento: ${d.freeRam} GB. ${d.note}`,
+          `${d.cpu} · ${d.gpuName}. ${it ? "RAM libera" : "Free RAM"}: ${d.freeRam} GB. ${d.note}`,
         );
       })
       .catch((e) => {
@@ -49,7 +57,7 @@ export function HardwareAdvisor({
           );
       });
     return () => controller.abort();
-  }, [desktop]);
+  }, [desktop, it]);
   const options = recommendations(hardware, catalog);
   const profiles = sizeProfiles(options);
   function updateHardware(next: Hardware) {
@@ -57,25 +65,37 @@ export function HardwareAdvisor({
     setHardware(next);
     setDetected("Using your manual specifications.");
   }
-  return (
-    <>
-      <section className="panel delivery-panel">
-        <div className="delivery-title">
-          <Monitor size={22} />
-          <div>
-            <span className="eyebrow">DESTINATION · YOUR PC</span>
-            <h2>Find the right model</h2>
-          </div>
+  const panel = (
+    <section className="panel delivery-panel settings-panel">
+      <div className="delivery-title">
+        <Monitor size={22} />
+        <div>
+          <span className="eyebrow">
+            {t("DESTINATION · YOUR PC", "RISORSE DEL PC")}
+          </span>
+          <h2>{t("Find the right model", "Trova il modello adatto")}</h2>
         </div>
-        <p className="muted">
-          {desktop
-            ? detected ||
-              "Detecting computer resources… Initial values are examples until detection completes."
-            : "Enter the specifications of the computer that will run the assistant. Initial values are examples."}
-        </p>
+      </div>
+      <p className="muted">
+        {desktop
+          ? detected ||
+            "Detecting computer resources… Initial values are examples until detection completes."
+          : "Enter the specifications of the computer that will run the assistant. Initial values are examples."}
+      </p>
+      <p className="hardware-summary">
+        {hardware.ram} GB RAM ·{" "}
+        {hardware.gpu === "cpu"
+          ? "CPU"
+          : hardware.gpu === "dedicated"
+            ? "GPU"
+            : "Apple Silicon"}{" "}
+        · {hardware.disk} GB {t("free", "liberi")}
+      </p>
+      <details>
+        <summary>{t("Adjust estimates", "Modifica stime")}</summary>
         <div className="hardware-fields">
           <label>
-            Total RAM (GB)
+            {t("Total RAM (GB)", "RAM totale (GB)")}
             <input
               type="number"
               min="1"
@@ -90,7 +110,7 @@ export function HardwareAdvisor({
             />
           </label>
           <label>
-            Graphics processor
+            {t("Graphics processor", "Processore grafico")}
             <select
               value={hardware.gpu}
               onChange={(e) =>
@@ -107,7 +127,7 @@ export function HardwareAdvisor({
           </label>
           {hardware.gpu === "dedicated" && (
             <label>
-              Dedicated VRAM (GB)
+              {t("Dedicated VRAM (GB)", "VRAM dedicata (GB)")}
               <input
                 type="number"
                 min="0"
@@ -123,7 +143,7 @@ export function HardwareAdvisor({
             </label>
           )}
           <label>
-            Free disk space (GB)
+            {t("Free disk space (GB)", "Spazio libero (GB)")}
             <input
               type="number"
               min="0"
@@ -138,48 +158,54 @@ export function HardwareAdvisor({
             />
           </label>
         </div>
-        <p className="notice" role="status">
-          Compatible parameter sizes from the Ollama catalog are shown below.
-          Each size has at least one entry within your memory and disk budgets;
-          other models or quantizations of the same size may not fit. Choose and
-          download a specific model in the catalog yourself.
-        </p>
-        <div className="hardware-models">
-          {profiles.map((profile) => (
-            <article className="hardware-card" key={profile.tier}>
-              <span className="eyebrow">{profile.tier}</span>
-              <h3>
-                {profile.sizes.length
-                  ? profile.sizes.map((n) => `${n}B`).join(" · ")
-                  : "No compatible sizes"}
-              </h3>
-              <p>{profile.description}</p>
-              <p role="status">
-                {profile.compatible.length} catalog entries fit the planning
-                budget.
-              </p>
-              {profile.compatible.length > 0 ? (
-                <p className="small">
-                  RAM budgets:{" "}
-                  {Math.min(...profile.compatible.map((m) => m.ramGB))}–
-                  {Math.max(...profile.compatible.map((m) => m.ramGB))} GB. Free
-                  disk budgets:{" "}
-                  {Math.min(...profile.compatible.map((m) => m.diskGB))}–
-                  {Math.max(...profile.compatible.map((m) => m.diskGB))} GB.{" "}
-                  {profile.compatible.some((m) => m.accelerated)
-                    ? "Some entries fit GPU memory; verify Ollama GPU support."
-                    : "CPU · slower response. GPU memory may be insufficient for full offload."}
-                </p>
-              ) : (
-                <p className="hardware-warning">
-                  {profile.entries.length
-                    ? "Increase RAM or free disk space; inspect individual requirements in the catalog."
-                    : "No catalog entries with a known parameter size in this profile."}
-                </p>
+      </details>
+      <p className="notice" role="status">
+        {t(
+          "At least one model fits for each listed size. Check its individual requirements before downloading.",
+          "Almeno un modello per ogni dimensione indicata è compatibile con le risorse stimate. Verifica i requisiti prima di scaricarlo.",
+        )}
+      </p>
+      <div className="hardware-models">
+        {profiles.map((profile) => (
+          <article className="hardware-card" key={profile.tier}>
+            <span className="eyebrow">{profile.tier}</span>
+            <h3>
+              {profile.sizes.length
+                ? profile.sizes.map((n) => `${n}B`).join(" · ")
+                : t("No compatible sizes", "Nessuna dimensione compatibile")}
+            </h3>
+            <p>{profile.description}</p>
+            <p role="status">
+              {profile.compatible.length}{" "}
+              {t(
+                "catalog entries fit the planning                 budget.",
+                "modelli entro i limiti stimati.",
               )}
-            </article>
-          ))}
-        </div>
+            </p>
+            {profile.compatible.length > 0 ? (
+              <p className="small">
+                RAM budgets:{" "}
+                {Math.min(...profile.compatible.map((m) => m.ramGB))}–
+                {Math.max(...profile.compatible.map((m) => m.ramGB))} GB. Free
+                disk budgets:{" "}
+                {Math.min(...profile.compatible.map((m) => m.diskGB))}–
+                {Math.max(...profile.compatible.map((m) => m.diskGB))} GB.{" "}
+                {profile.compatible.some((m) => m.accelerated)
+                  ? "Some entries fit GPU memory; verify Ollama GPU support."
+                  : "CPU · slower response. GPU memory may be insufficient for full offload."}
+              </p>
+            ) : (
+              <p className="hardware-warning">
+                {profile.entries.length
+                  ? "Increase RAM or free disk space; inspect individual requirements in the catalog."
+                  : "No catalog entries with a known parameter size in this profile."}
+              </p>
+            )}
+          </article>
+        ))}
+      </div>
+      <details>
+        <summary>{t("How estimates work", "Come funzionano le stime")}</summary>
         <p className="field-help">
           Planning estimates for one user at 4,096 tokens, not measured
           performance. Catalog metadata is used when available. Otherwise
@@ -199,12 +225,20 @@ export function HardwareAdvisor({
             Contesto e memoria ↗
           </a>
         </p>
-      </section>
-      {renderCatalog?.({
-        options,
-        hardware,
-        onCatalogChange: setCatalog,
-      })}
+      </details>
+    </section>
+  );
+  const list = renderCatalog?.({
+    options,
+    hardware,
+    onCatalogChange: setCatalog,
+  });
+  return layout ? (
+    layout(panel, list)
+  ) : (
+    <>
+      {panel}
+      {list}
     </>
   );
 }

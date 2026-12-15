@@ -144,6 +144,7 @@ function invalidate(db: LocalDatabase, doc: Row, error: string | null = null) {
     "documents",
     {
       ...doc,
+      binding_revision: randomUUID(),
       status: error ? "error" : "queued",
       error,
       chunk_count: 0,
@@ -157,12 +158,22 @@ function invalidate(db: LocalDatabase, doc: Row, error: string | null = null) {
 export function refreshSource(db: LocalDatabase, id: string) {
   const source = db.get("knowledge_sources", id);
   if (!source) throw new KnowledgeError("Fonte non trovata.");
+  const existing = db.rows("documents").filter((d) => d.source_id === id);
+  const commitScan = (apply: () => void) => db.transaction(() => {
+    const latest = db.rows("documents").filter((d) => d.source_id === id);
+    if (JSON.stringify(db.get("knowledge_sources", id)) !== JSON.stringify(source) ||
+        JSON.stringify(latest) !== JSON.stringify(existing))
+      throw new KnowledgeError("Folder changed during refresh. Retry.");
+    apply();
+  });
+  if (existing.some((d) => d.assistant_id !== source.assistant_id))
+    throw new KnowledgeError("Resource outside this assistant.");
   let scan: ReturnType<typeof scanFolder>;
   try {
     scan = scanFolder(db, source.path, source.recursive);
   } catch (e) {
     const error = (e as Error).message;
-    db.transaction(() => {
+    commitScan(() => {
       db.put(
         "knowledge_sources",
         {
@@ -182,7 +193,6 @@ export function refreshSource(db: LocalDatabase, id: string) {
   const files = scan.files.filter(
     (f) => !(source.excluded_paths ?? []).includes(f.relative_path),
   );
-  const existing = db.rows("documents").filter((d) => d.source_id === id);
   const others = db
     .rows("documents")
     .filter(
@@ -191,7 +201,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
   if (others.length + files.length > 100) {
     const error =
       "Limite di 100 documenti per assistente raggiunto. Riduci i documenti o scegli una sottocartella.";
-    db.transaction(() => {
+    commitScan(() => {
       db.put(
         "knowledge_sources",
         {
@@ -209,7 +219,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
   }
   const queued: string[] = [];
   let removed = 0;
-  db.transaction(() => {
+  commitScan(() => {
     for (const old of existing) {
       if (!files.some((f) => f.relative_path === old.relative_path)) {
         db.sql.prepare("DELETE FROM documents WHERE id=?").run(old.id);
@@ -223,6 +233,8 @@ export function refreshSource(db: LocalDatabase, id: string) {
           tenant_id: LOCAL_USER_ID,
           assistant_id: source.assistant_id,
           source_id: id,
+          enabled: source.enabled !== false,
+          chat_preference: true,
           title: basename(file.relative_path),
           kind: file.kind,
           relative_path: file.relative_path,
@@ -236,12 +248,16 @@ export function refreshSource(db: LocalDatabase, id: string) {
       ) {
         doc = invalidate(db, {
           ...doc,
+          enabled: source.enabled !== false && (doc.chat_preference ?? doc.enabled !== false),
           content_hash: file.hash,
           byte_size: file.byte_size,
           kind: file.kind,
         });
       }
-      if (doc.status === "queued" || doc.status === "error")
+      if (
+        doc.enabled !== false &&
+        (doc.status === "queued" || doc.status === "error")
+      )
         queued.push(doc.id);
     }
     db.put(
@@ -295,7 +311,10 @@ export function connectFolder(
     throw new KnowledgeError(
       "Limite di 100 documenti per assistente raggiunto.",
     );
-  const source = db.put(
+  const source = db.transaction(() => {
+    if (sourceId && JSON.stringify(db.get("knowledge_sources", sourceId)) !== JSON.stringify(previous))
+      throw new KnowledgeError("Folder changed during connection. Retry.");
+    return db.put(
     "knowledge_sources",
     {
       ...previous,
@@ -310,13 +329,20 @@ export function connectFolder(
     },
     !!previous,
   );
+  });
   return refreshSource(db, source.id);
 }
 export function readLinkedDocument(db: LocalDatabase, doc: Row) {
+  const stored = db.get("documents", doc.id);
+  if (!stored || stored.source_id !== doc.source_id ||
+      stored.binding_revision !== doc.binding_revision || stored.content_hash !== doc.content_hash ||
+      stored.assistant_id !== doc.assistant_id || stored.relative_path !== doc.relative_path)
+    throw new KnowledgeError("Percorso documento non valido.");
   const source = db.get("knowledge_sources", doc.source_id);
   if (
     !source ||
     source.assistant_id !== doc.assistant_id ||
+    source.enabled === false ||
     source.status !== "connected"
   )
     throw new KnowledgeError("Cartella non disponibile. Aggiorna la fonte.");
@@ -394,31 +420,184 @@ export function disconnectFolder(db: LocalDatabase, id: string) {
   });
   db.syncKnowledgeFiles(source.assistant_id);
 }
+// A failed hash update can leave bytes on disk despite SQLite rollback.
+// A fresh upload has never created its dedicated document directory.
+function unusedUploadPath(db: LocalDatabase, doc: Row) {
+  try {
+    const path = db.managedPath(doc.assistant_id, doc.id, doc.title, doc.kind);
+    if (path !== doc.storage_path) return false;
+    let parent = db.directory;
+    if (!lstatSync(parent).isDirectory()) return false;
+    for (const part of path.split("/").slice(0, -1)) {
+      parent = join(parent, part);
+      // Only ENOENT proves absence. A dangling link is an existing entry.
+      const stat = lstatSync(parent, { throwIfNoEntry: false });
+      if (!stat) return true;
+      if (!stat.isDirectory()) return false;
+    }
+  } catch {
+    // Invalid layout, inaccessible storage or other uncertainty.
+  }
+  return false;
+}
+
+// Called inside BEGIN IMMEDIATE for both first writes and implicit disposal.
+// The revision includes the assistant, its project and their generations.
+function uploadDraft(db: LocalDatabase, id: string, revision?: string) {
+  const snapshot = db.documentSnapshot(id);
+  const doc = snapshot.doc;
+  if (
+    !doc ||
+    doc.id !== id ||
+    doc.tenant_id !== LOCAL_USER_ID ||
+    !doc.input_revision ||
+    (revision !== undefined && snapshot.revision !== revision) ||
+    (doc.enabled !== undefined && doc.enabled !== true) ||
+    doc.status !== "queued" ||
+    doc.attempts !== 0 ||
+    doc.error !== null ||
+    doc.lease_token !== null ||
+    doc.lease_until !== null ||
+    doc.lease_revision != null ||
+    doc.lease_profile != null ||
+    doc.source_id != null ||
+    doc.relative_path != null ||
+    doc.source_url != null ||
+    doc.binding_revision != null ||
+    doc.resolved_url != null ||
+    doc.fetched_at != null ||
+    doc.raw_text != null ||
+    doc.content_hash != null ||
+    doc.import_revision != null ||
+    doc.chunk_count !== 0 ||
+    doc.embedding_model !== "pending-local" ||
+    !unusedUploadPath(db, doc)
+  )
+    return null;
+  if (
+    db.sql
+      .prepare("SELECT 1 FROM document_chunks WHERE document_id=? LIMIT 1")
+      .get(id)
+  )
+    return null;
+  // Structured tables are lazy. Every mapping and relationship depends on
+  // a dataset, including those hidden from normal ready-only queries.
+  if (
+    db.sql
+      .prepare("SELECT 1 FROM sqlite_schema WHERE name='structured_datasets'")
+      .get() &&
+    db.sql
+      .prepare("SELECT 1 FROM structured_datasets WHERE document_id=? LIMIT 1")
+      .get(id)
+  )
+    return null;
+  return doc;
+}
+
+export function discardEmptyUpload(
+  db: LocalDatabase,
+  id: string,
+  revision: string,
+) {
+  const owner = db.transaction(() => {
+    const draft = uploadDraft(db, id, revision);
+    if (!draft) return;
+    db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
+    return draft.assistant_id;
+  });
+  if (owner) db.syncKnowledgeFiles(owner);
+}
+
 export function saveImportedFile(
   db: LocalDatabase,
   id: string,
   bytes: Uint8Array,
+  expectedRevision?: string,
 ) {
-  const doc = db.get("documents", id);
-  if (!doc?.storage_path || doc.source_id)
-    throw new KnowledgeError("File non trovato.");
-  const hash = fingerprint(bytes);
-  const duplicate = db.rows("documents").find((d) => {
-    if (d.id === id || d.assistant_id !== doc.assistant_id || !d.storage_path)
-      return false;
-    if (d.content_hash) return d.content_hash === hash;
-    return (
-      existsSync(db.filePath(d.storage_path)) &&
-      fingerprint(readFileSync(db.filePath(d.storage_path))) === hash
-    );
+  const result = db.transaction(() => {
+    const doc = uploadDraft(db, id, expectedRevision);
+    if (!doc)
+      throw new KnowledgeError("File already imported or draft changed.");
+    if (!bytes.length || bytes.length !== doc.byte_size)
+      throw new KnowledgeError("File incompleto.");
+    const hash = fingerprint(bytes);
+    const duplicate = db.rows("documents").find((d) => {
+      if (d.id === id || d.assistant_id !== doc.assistant_id || !d.storage_path)
+        return false;
+      if (d.content_hash) return d.content_hash === hash;
+      return (
+        existsSync(db.filePath(d.storage_path)) &&
+        fingerprint(readFileSync(db.filePath(d.storage_path))) === hash
+      );
+    });
+    if (duplicate) {
+      db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
+      return { id: duplicate.id, duplicate: true, owner: doc.assistant_id };
+    }
+    db.saveFile(doc.storage_path, bytes);
+    db.put("documents", { ...doc, content_hash: hash }, true);
+    return { id, duplicate: false, owner: doc.assistant_id };
   });
-  if (duplicate) {
-    db.sql.prepare("DELETE FROM documents WHERE id=?").run(id);
-    db.syncKnowledgeFiles(doc.assistant_id);
-    return { id: duplicate.id, duplicate: true };
-  }
-  db.saveFile(doc.storage_path, bytes);
-  db.put("documents", { ...doc, content_hash: hash }, true);
-  db.syncKnowledgeFiles(doc.assistant_id);
-  return { id, duplicate: false };
+  db.syncKnowledgeFiles(result.owner);
+  return { id: result.id, duplicate: result.duplicate };
+}
+
+// Re-enabling a resource must not revive work admitted before revocation.
+function knowledgeUseState(doc: Row, enabled: boolean) {
+  return !enabled && doc.status === "processing"
+    ? { enabled, status: "queued", lease_token: null, lease_until: null }
+    : { enabled };
+}
+
+export function setKnowledgeUse(
+  db: LocalDatabase,
+  assistantId: string,
+  targets: { kind: "folder" | "document"; id: string }[],
+  enabled: boolean,
+) {
+  db.assistantDirectory(assistantId);
+  db.transaction(() => {
+    for (const { kind, id } of targets) {
+      const table = kind === "folder" ? "knowledge_sources" : "documents";
+      const source = db.get(table, id);
+      if (!source || source.assistant_id !== assistantId)
+        throw new KnowledgeError("Resource outside this assistant.");
+      if (kind === "folder") {
+        db.put(table, { ...source, enabled }, true);
+        for (const doc of db
+          .rows("documents")
+          .filter(
+            (d) => d.source_id === id && d.assistant_id === assistantId,
+          )) {
+          const preference = doc.chat_preference ?? doc.enabled !== false;
+          db.put(
+            "documents",
+            {
+              ...doc,
+              chat_preference: preference,
+              ...knowledgeUseState(doc, enabled && preference),
+            },
+            true,
+          );
+        }
+      } else {
+        const parent = source.source_id
+          ? db.get("knowledge_sources", source.source_id)
+          : null;
+        db.put(
+          table,
+          {
+            ...source,
+            chat_preference: enabled,
+            ...knowledgeUseState(source, enabled &&
+              (!source.source_id ||
+                (parent?.assistant_id === assistantId &&
+                  parent.enabled !== false))),
+          },
+          true,
+        );
+      }
+    }
+  });
+  db.syncKnowledgeFiles(assistantId);
 }

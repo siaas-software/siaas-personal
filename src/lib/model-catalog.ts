@@ -15,6 +15,8 @@ export function parseOllamaLibrary(html: string): CatalogModel[] {
     /<a href="\/library\/([a-zA-Z0-9._-]+)"[^>]*>([\s\S]*?)<\/a>/g,
   )) {
     const [, family, body] = match;
+    // Exclude retired beta names from the discovery catalog only.
+    if (/^(?:laya|morphic|searxng)$/i.test(family)) continue;
     const labels = [...body.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/g)].map(
       (m) => m[1].replace(/<[^>]*>/g, "").trim(),
     );

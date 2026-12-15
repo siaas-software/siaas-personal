@@ -25,7 +25,6 @@ test("active source and distributions have no removed SDK, account bridge or Ski
   for (const path of [
     "package.json",
     "package-lock.json",
-    "services/morphic/package-lock.json",
   ])
     assert(!/supabase/i.test(readFileSync(path, "utf8")), path);
   for (const path of [

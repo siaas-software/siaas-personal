@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 import { RequestScope } from "./request-scope.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkApprovalLayouts } from "./approval-visibility.mjs";
@@ -12,7 +13,7 @@ import { LocalDatabase } from "../src/lib/local/database.ts";
 import { LOCAL_USER_ID } from "../src/lib/runtime.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "siaas-project-api-"));
-const db = new LocalDatabase(directory);
+const db = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
 let calls = 0,
   generating = 0,
   aborted = 0;
@@ -98,7 +99,7 @@ const server = spawn(
       SIAAS_DESKTOP_DEV: "0",
       SIAAS_DESKTOP_KEY: headers["x-siaas-desktop-key"],
       SIAAS_DESKTOP_ORIGIN: origin,
-      SIAAS_DATA_DIR: directory,
+      ...fixtureEnv(directory),
       OLLAMA_BASE_URL: "http://127.0.0.1:" + ollama.address().port,
       VERCEL: "0",
       NEXT_TELEMETRY_DISABLED: "1",
@@ -126,8 +127,13 @@ async function api(path, method = "GET", body, expected = 200) {
   assert.equal(response.status, expected, path + " " + text);
   return text ? JSON.parse(text) : null;
 }
-async function until(check) {
+// An approval cannot exist while the corresponding direct request is
+// waiting for the server's admission window. Keep the original poll budget.
+const admissionWait = new WeakMap();
+async function until(check, request) {
   for (let i = 0; i < 100; i++) {
+    const wait = admissionWait.get(request);
+    if (wait) await wait;
     const value = await check();
     if (value) return value;
     await delay(50, undefined, { signal: requests.signal });
@@ -182,9 +188,11 @@ async function completeRequest(question, action_id) {
   );
 }
 function direct(assistant, question, action_id) {
-  return requests.track(() => directRequest(assistant, question, action_id));
+  // RequestScope starts the operation on the next microtask.
+  const run = requests.track(() => directRequest(assistant, question, action_id, run));
+  return run;
 }
-async function directRequest(assistant, question, action_id) {
+async function directRequest(assistant, question, action_id, run) {
   const conversation = await api(
     "/api/conversations",
     "POST",
@@ -202,13 +210,21 @@ async function directRequest(assistant, question, action_id) {
     }),
   });
   let response = await request();
-  // Combined media/MCP acceptance can fill the real workspace-wide minute
+  // Combined chat/MCP acceptance can fill the real workspace-wide minute
   // budget. Pace this fixture using the server's admission response.
   if (response.status === 429) {
-    const retrySeconds = Number(response.headers.get("Retry-After"));
+    const header = response.headers.get("Retry-After");
+    assert(header !== null && /^[0-9]+$/.test(header), "Expected Retry-After delay in seconds");
+    const retrySeconds = Number(header);
     assert(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 60);
     await response.arrayBuffer();
-    await delay(retrySeconds * 1000, undefined, { signal: requests.signal });
+    const wait = delay(retrySeconds * 1000, undefined, { signal: requests.signal });
+    admissionWait.set(run, wait);
+    try {
+      await wait;
+    } finally {
+      admissionWait.delete(run);
+    }
     response = await request();
   }
   assert.equal(response.status, 200);
@@ -233,6 +249,50 @@ try {
     }
   });
   assert.equal((await fetch(origin + path)).status, 403);
+  if (!process.argv.includes("--rate-limit")) {
+    const owner = assistants[0].id;
+    for (const route of ["/api/local/media", "/api/assistants/"+owner+"/media"]) {
+      for (const method of ["GET","POST","DELETE"])
+        assert.equal((await fetch(origin+route,{headers,method})).status,404);
+    }
+    const saved = db.get("workspaces",LOCAL_USER_ID);
+    db.put("workspaces",{...saved,media_settings:{enabled:true,threads:2},media_revision:7},true);
+    await api("/api/workspace","POST",{name:"Rejected",media_settings:{enabled:true}},400);
+    const { workspace } = await api("/api/workspace");
+    assert.equal(workspace.name,saved.name);
+    assert(!("media_settings" in workspace || "media_revision" in workspace));
+    assert.equal(db.get("workspaces",LOCAL_USER_ID).media_revision,7);
+    const renamed = await api("/api/workspace","POST",{name:"Renamed"});
+    assert.equal(renamed.name,"Renamed");
+    assert(!("media_settings" in renamed || "media_revision" in renamed));
+    assert.deepEqual(db.get("workspaces",LOCAL_USER_ID).media_settings,{enabled:true,threads:2});
+    const file = crypto.randomUUID();
+    const href = "/api/local/files/"+file+"?attachmentOwner=";
+    await api(href+owner,"GET",undefined,404);
+    db.sql.exec("CREATE TABLE media_files(id TEXT PRIMARY KEY, assistant_id TEXT, project_id TEXT, mime TEXT, digest TEXT, bytes BLOB)");
+    for (const mime of ["image/png","video/mp4"]) {
+      db.sql.prepare("INSERT OR REPLACE INTO media_files VALUES(?,?,?,?,?,?)").run(file,owner,project.id,mime,"fixture",Buffer.from("original"));
+      const download = await fetch(origin+href+owner,{headers});
+      assert.equal(download.headers.get("content-type"),mime);
+      assert.equal(download.headers.get("x-content-type-options"),"nosniff");
+      assert.equal(await download.text(),"original");
+      for (const otherOwner of [assistants[1].id,stranger.id])
+        await api(href+otherOwner,"GET",undefined,404);
+      db.sql.prepare("UPDATE media_files SET project_id=?").run(other.id);
+      await api(href+owner,"GET",undefined,404);
+    }
+    await api("/api/projects/"+project.id+"/actions","PUT",{ids:["builtin:media"]},400);
+    const before = db.rows("project_runs").length;
+    await api(path,"POST",{question:"/MEDIA {}"},422);
+    assert.equal(db.rows("project_runs").length,before);
+    const conversation = await api("/api/conversations","POST",{assistant_id:owner},201);
+    for (const action_id of [undefined,"builtin:list-sources"])
+      await api("/api/chat","POST",{conversation_id:conversation.id,question:'/media {"kind":"resize"}',action_id},422);
+    await api("/api/chat","POST",{conversation_id:conversation.id,question:"obsolete",action_id:"builtin:media"},404);
+    assert.equal((await api("/api/conversations/"+conversation.id)).messages.length,0);
+    db.sql.prepare("DELETE FROM conversations WHERE id=?").run(conversation.id);
+    console.log("PASS retired endpoints, settings, Actions, commands and scoped legacy downloads.");
+  }
   if (process.argv.includes("--rate-limit")) {
     const conversation = await api("/api/conversations", "POST", { assistant_id: stranger.id }, 201);
     const created_at = new Date(Date.now() - 40000).toISOString();
@@ -322,6 +382,8 @@ try {
       if (process.argv.includes("--mcp")) {
         await page.getByRole("button", { name: "Project actions", exact:true }).click();
         await page.getByRole("menuitem", { name: "Configuration", exact:true }).click();
+        await page.getByRole("button",{name:"MCP",exact:true}).click();
+        await page.getByRole("button",{name:"Add connection",exact:true}).click();
         const mcp = page.getByRole("group", {name:"MCP connections",exact:true});
         await mcp.getByLabel("Connection name").fill("Desktop fixture");
         await mcp.getByLabel("Endpoint", {exact:true}).fill("https://fixture.example/mcp");
@@ -332,35 +394,10 @@ try {
         await page.reload();
         console.log("PASS MCP desktop settings create, list and remove through Chromium.");
       }
-      if(process.argv.includes("--media-ui")){
-        await page.getByRole("button",{name:"Settings",exact:true}).click();
-        const mediaConfig = await api("/api/local/media");
-        const qualification = mediaConfig.components.qualification === true;
-        assert.equal(qualification, process.platform === "win32", "Windows UI requires its verified qualification helper");
-        assert.equal(mediaConfig.components.backend, false);
-        assert.equal(mediaConfig.components.model, false);
-        assert.equal(Boolean(mediaConfig.generation), false);
-        const toggle=page.getByLabel(qualification ? "Enable the local Media Engine for testing" : "Enable local CPU processing",{exact:true});
-        await toggle.click();
-        await until(async()=>(await api("/api/local/media")).enabled);
-        await page.getByLabel("Assistant files").selectOption(assistants[0].id);
-        await page.getByText(qualification ? "stable-diffusion.cpp · SDXS Vulkan" : "stable-diffusion.cpp · SDXS CPU",{exact:true}).click();
-        assert(await page.getByLabel(qualification ? "Allow a 256 × 256 Vulkan image test" : "Enable CPU image generation").isDisabled());
-        await page.setViewportSize({width:390,height:844});
-        const mediaPanel = page.locator(".media-settings");
-        await mediaPanel.locator("input[name=path]").first().fill("C:/".padEnd(300, "a"));
-        assert(await mediaPanel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings content overflows the panel");
-        const box = await toggle.boundingBox();
-        assert(box && box.width <= 24 && box.height <= 24, "Settings checkbox stretches to input width");
-        await page.screenshot({path:"test-results/rc7-ui/media-narrow.png",fullPage:true});
-        assert.equal(Boolean((await api("/api/local/media")).generation), false);
-        await page.setViewportSize({width:1280,height:720});
-        await until(async()=>await toggle.isChecked());
-        await toggle.click();
-        await until(async()=>!(await api("/api/local/media")).enabled);
-        await page.goto(origin+"/?project="+project.id);
-        console.log("PASS desktop Media Engine settings and separate generation opt-in.");
-      }
+      await page.getByRole("button",{name:"Settings",exact:true}).click();
+      await page.getByRole("button",{name:"Local storage",exact:true}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"Local media",exact:true}).count(),0);
+      await page.goto(origin+"/?project="+project.id);
       const panel = page.getByRole("region", {
         name: "Project chat",
         exact: true,
@@ -368,9 +405,14 @@ try {
       await panel
         .getByRole("textbox", { name: "Project request", exact: true })
         .fill("2+2");
-      await panel
-        .getByRole("textbox", { name: "Project request", exact: true })
-        .press("Enter");
+      const draft=panel.getByRole("textbox",{name:"Project request",exact:true});
+      if(await page.getByRole("button",{name:"Collapse navigation"}).isVisible()){
+        await page.getByRole("button",{name:"Collapse navigation"}).click();
+        assert.equal(await draft.inputValue(),"2+2");
+        if(process.env.SIAAS_PROJECT_SCREEN)await page.screenshot({path:process.env.SIAAS_PROJECT_SCREEN});
+        await page.getByRole("button",{name:"Expand navigation"}).click();
+      }
+      await draft.press("Enter");
       await until(async () => {
         const rows = await api(path);
         return (
@@ -421,7 +463,7 @@ try {
       // A direct approval belongs in its own conversation, even when the project
       // temporarily has a different chat in view.
       const directTrial = direct(assistants[0], "List sources", "builtin:list-sources");
-      const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      const directApproval = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0], directTrial);
       assert.equal(directApproval.delegated, false);
       await page.locator(".composer-approvals section").waitFor({state:"detached",timeout:4500});
       await page.goto(origin + "/?assistant=" + assistants[0].id + "&conversation=" + directApproval.sessionId + "&lang=en");
@@ -440,7 +482,7 @@ try {
       assert.equal((await directTrial).status, "error");
       await page.getByText("Operation rejected.", {exact:true}).waitFor();
       const expiringTrial = direct(assistants[0], "List sources", "builtin:list-sources");
-      const expiring = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0]);
+      const expiring = await until(async () => (await api("/api/projects/" + project.id + "/approvals")).pending[0], expiringTrial);
       // A second direct session for the same assistant must not expose its request here.
       await page.waitForResponse(response => response.url().endsWith("/approvals") && response.ok());
       assert.equal(await card.count(), 0);
@@ -664,6 +706,10 @@ try {
     const audit = db.sql.prepare("SELECT details FROM execution_events WHERE session_id=? AND kind='tool.permission_checked'").all(refused.id);
     assert.deepEqual(audit.map(row => JSON.parse(row.details).permission), [decision]);
   }
+  const beforeRetired = await api(permissionsPath);
+  for (const capability of ["media.image.generate", "media.video.generate", "media.process"])
+    await api(permissionsPath, "PUT", {rules:[{capability, decision:"allow"}]}, 400);
+  assert.deepEqual(await api(permissionsPath), beforeRetired);
   const staleRevision = (await api(permissionsPath)).revision;
   await api(permissionsPath, "PUT", { rules: [] });
   const staleSave = await fetch(origin + permissionsPath, { method: "PUT", headers: { ...headers, "If-Match": '"' + staleRevision + '"' },
@@ -706,16 +752,10 @@ try {
   );
   await api(permissionsPath, "PUT", askRules);
   const directRun = direct(assistants[0], "List sources", "builtin:list-sources");
-  const directRequest = await until(async () => (await api(approvalsPath)).pending[0]);
+  const directRequest = await until(async () => (await api(approvalsPath)).pending[0], directRun);
   await api(approvalsPath, "POST", { id: directRequest.id, outcome: "approved" });
   assert.match((await directRun).content, /Only-first/);
   await api(permissionsPath, "PUT", { rules: [] });
-  if(process.argv.includes("--media")){
-    const {checkMedia}=await import("./media-acceptance.mjs");
-    configure([assistants[0].id]);
-    await checkMedia({api,origin,headers,db,project,assistant:assistants[0],stranger,direct,complete,until});
-    configure();
-  }
   if(process.argv.includes("--mcp")){
     const {checkMcp}=await import("./mcp-acceptance.mjs");
     await checkMcp({api,project,assistant:assistants[0],stranger,direct,until,db});
@@ -828,11 +868,11 @@ try {
     true,
   );
   assert.equal((await fetch(origin + report, { headers })).status, 404);
-  const reopened = new LocalDatabase(directory);
+  const reopened = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
-    11,
+    12,
   );
   reopened.close();
   await api("/api/projects/" + project.id, "DELETE");

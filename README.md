@@ -1,5 +1,19 @@
 # SIAAS Personal
 
+**RC7.1 prerelease · installation on hold.** No platform is approved. Only fresh managed installations from the official source ZIP are planned on Windows x64 (PowerShell) and Ubuntu 22.04 x64 glibc (Bash), with a working Chromium sandbox. The compatible CLI is limited to fresh Personal installation on the same Ubuntu environment. Ubuntu 24.04 and other Linux distributions are outside this RC desktop scope. macOS, Arm64 and standalone packages are excluded.
+
+The installer needs the path `.siaas-personal-1.1.0-rc.7.1` in your home folder to be absent. It creates a separate profile and verifies ownership at launch. Keep RC7 and its data separate. Never reuse, copy, link or import another profile. Path overrides, reinstall, migration, in-place update and shared-profile rollback are unsupported. Never open RC7.1 data with RC7.
+
+If setup stops, preserve the entire directory, registration, logs and locks. Do not retry or use a channel uninstall command. It may target a previous installation. Close all instances and verify a separate cold backup before requesting manual recovery. Back up linked folders separately. Restore RC7 only from its own verified backup to a separate location. Keep all newer data. Instructions for published versions do not apply to RC7.1.
+
+### Security and unsigned distribution
+
+Use only a fresh, isolated test account without sensitive data or proxy credentials. Keep diagnostics private. If your environment needs an authenticated proxy, defer installation. Never paste raw logs into public reports.
+
+The desktop uses Electron 44.12.2 with embedded Node 24.23.0. Coverage of the [16 Node 24 security fixes released in December 2026](https://nodejs.org/en/blog/release/v24.24.0) is unverified in Electron. The separate managed Node 24.24.0 service does not correct the embedded runtime. No trigger was identified for 15 cases on the reviewed application paths. Inherited proxy configuration can still expose credentials in error messages (CVE-2026-144275). The test restriction limits exposure. Stable requires verified remediation.
+
+SIAAS scripts and locally assembled applications are unsigned by the publisher. Verify the release source, SHA-256 inventory and official runtime hashes. Checksums do not authenticate the publisher. Windows may display SmartScreen warnings or block execution. Stop if your security policy prevents use. Do not disable protections. Preserve LICENSE, THIRD_PARTY_NOTICES.md and supplier notices. Optional downloads remain subject to their own terms.
+
 <img src="src/app/icon.svg" alt="SIAAS hand and green stars" width="88">
 
 **Your projects, your knowledge, your local AI assistants.**
@@ -27,13 +41,7 @@ information you need for everyday work.
 
 ## Main features
 
-This README describes the current `develop` branch. **Release availability is
-separate:** the stable installer selects the latest stable release. Structured
-Data Analysis and automatic spreadsheet preparation are available in the published
-release candidate; the six-template catalog and semantic palettes were integrated
-after that candidate and currently require a development build. Check the
-[release notes](https://github.com/siaas-software/siaas-personal/releases) for the
-features included in the version you install.
+This branch tracks RC7.1 development. See the [official releases](https://github.com/siaas-software/siaas-personal/releases) for published functionality.
 
 | Feature | What you can do |
 | --- | --- |
@@ -45,10 +53,7 @@ features included in the version you install.
 | Templates | Start with prepared assistants, then personalize the project and select suitable models. |
 | Models and Overview | Choose and download local models, see which are loaded, and inspect available computer resource readings. |
 
-**Advanced Reasoning (Beta)** and **Advanced Web Research (Beta)** are independent,
-optional modules, off by default. Their supported stacks require Docker; web
-discovery also requires consent for the individual assistant. See the
-[research guide](docs/research-en.md) before enabling them.
+Configured public websites can be consulted on demand within each assistant’s saved scope, page budget and consent.
 
 AI answers can be wrong. Review cited sources, data assumptions and important
 conclusions; local execution does not guarantee answer quality.
@@ -75,7 +80,7 @@ Use the [installation guide](https://siaas.vercel.app/documentation/en/installat
 and [first conversation walkthrough](https://siaas.vercel.app/documentation/en/quickstart).
 Start with one assistant and a small set of documents. Knowledge is optional.
 
-### Installation
+### Installation of the published stable release
 
 The supported public distribution is a **source installer**: it downloads verified
 release files, provisions an application-managed Node.js runtime, builds the app
@@ -154,17 +159,16 @@ backups: local storage is not a promise of encrypted storage.
 Network access still occurs when you install or update software, download models,
 import or refresh a web source, or consult configured websites. Some study
 templates include public URLs that are fetched when their sources are prepared.
-Optional Advanced Web Research sends search queries derived from the current
-question to external search services. Its privacy filters are not guaranteed
-anonymization; avoid confidential questions when enabling discovery.
+Configured website consultation reads only approved URLs and allowed direct links;
+it does not send the question or local document contents to the website.
 
-For the distinction between saved web sources, configured websites and optional
-discovery, read [sources and research](docs/research-en.md). For backups, see
+For the distinction between saved web sources and configured websites,
+read [sources and research](docs/research-en.md). For backups, see
 [local data](https://siaas.vercel.app/documentation/en/data).
 
 ## Supported platforms
 
-The source distribution targets **Windows, macOS and Linux**, on **x64 and arm64**.
+The stable source channel targets **Windows, macOS and Linux**, on **x64 and arm64**.
 Platform support is a distribution target, not a claim that every native
 OS/architecture combination has passed acceptance testing; consult the selected
 release's notes and testing limitations.
@@ -197,17 +201,36 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for GitFlow and pull request requirements
 
 ### Development
 
-From a computer with Git, a graphical desktop and the Node.js version required by
-[package.json](package.json):
+Use Git, a graphical desktop and the Node.js version pinned in [runtime.json](runtime.json) with its bundled npm.
 
 ```bash
 git clone --branch develop https://github.com/siaas-software/siaas-personal.git
 cd siaas-personal
-npm ci
-npm run desktop:dev
+npm run desktop:install
+npm run desktop
 ```
 
 `desktop:dev` builds and launches Electron; run it again after source changes.
+Use a clean project directory without glob metacharacters. Run the repository
+npm scripts for development, builds and serving. They check the locked native
+compiler and disable both Next.js downloaders before Next starts. A missing or
+changed compiler stops the command. Restore the locked optional dependencies
+in a fresh tree. Direct framework invocations and alternate roots are outside
+this build procedure.
+
+The desktop installer verifies the locked archives before extraction. It skips
+the optional Next.js image optimizer and its private dependencies. The checked-in
+icons are copied unchanged. Run `npm run icons:check` to verify their provenance.
+A generic `npm ci` can install optional packages outside the managed selection.
+
+RC7.1 managed source installation requires an enforced resource limit before npm
+can unpack dependencies. Linux x64 uses /usr/bin/prlimit. Windows x64 requires the
+64-bit system Windows PowerShell, permission to run the local supervisor
+and compile its C# helper, and support for Job Object assignment at creation.
+Windows builds and directory packaging use the same job supervisor.
+If the host refuses these controls, stop and retain the error. Keep local
+execution policy, signatures and endpoint protections in place.
+
 The web-only `npm run dev` entry point does not provide the desktop workspace.
 For application changes run `npm test`, `npm run typecheck`, `npm run build` and
 `npm run desktop:build`, plus relevant regressions. For documentation changes,

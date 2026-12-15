@@ -1,4 +1,3 @@
-import { assertAssistantResearchChange } from "@/lib/local/research-services";
 import { verifyLocalChatModel } from "@/lib/ollama";
 import { removeAssistantFiles } from "@/lib/delete-resource";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
@@ -26,11 +25,6 @@ export async function PATCH(
       if (input.model_id !== previous.model_id)
         await verifyLocalChatModel(input.model_id);
     }
-    await assertAssistantResearchChange(
-      db.get("assistants", id)?.research,
-      "research" in input ? input.research : undefined,
-      db,
-    );
     const { data, error } = await db
       .from("assistants")
       .update(input)

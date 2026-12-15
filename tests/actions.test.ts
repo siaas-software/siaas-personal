@@ -85,7 +85,7 @@ function fixture(
 test("migration maps every compatible shortcut exactly; Data Cell retains its native prompt", () => {
   assert.deepEqual(
     BUILTIN_ACTIONS.map((a) => a.id),
-    ["builtin:mindmap", "builtin:report", "builtin:flashcards", "builtin:quiz", "builtin:list-sources","builtin:media"],
+    ["builtin:mindmap", "builtin:report", "builtin:flashcards", "builtin:quiz", "builtin:list-sources"],
   );
   for (const legacy of SHORTCUT_ACTIONS.filter((a) => a.id !== "table")) {
     const action = BUILTIN_ACTIONS.find(
@@ -176,7 +176,7 @@ test("SQLite create/edit/delete, read-only builtins, duplicate names, persistenc
     // Damaged definitions can still be inspected and deleted to recover.
     deleteAction(db, action.id);
     assert.throws(() => getAction(db, action.id), /not found/);
-    assert.equal(listActions(db).length, 6);
+    assert.equal(listActions(db).length, 5);
     // A real SQLite write failure must surface, not return a successful save.
     db.sql.exec("PRAGMA query_only=ON");
     assert.throws(() => saveAction(db, { name: "Cannot write", markdown }));
@@ -333,12 +333,10 @@ test("navigation and chat structure retain Data Cell modal and shared Zap icon",
   assert.match(ui, /shortcutPrompt\("table", details\)/);
   const workspace = readFileSync("src/components/workspace.tsx", "utf8");
   const nav = workspace.slice(
-    workspace.indexOf("<nav>"),
+    workspace.search(/<nav(?:\s|>)/),
     workspace.indexOf("</nav>"),
   );
-  assert(
-    nav.indexOf('navigate("actions")') < nav.indexOf('navigate("templates")'),
-  );
+  assert.match(nav, /navigate\("actions"\)[\s\S]*navigate\("templates"\)/);
   assert.match(workspace, /action_id: action.id/);
 });
 

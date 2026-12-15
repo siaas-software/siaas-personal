@@ -1,5 +1,6 @@
 param([ValidateSet('update','rollback','uninstall','check','status')][string]$Action = 'update')
 $ErrorActionPreference = 'Stop'
+if ($env:SIAAS_INSTALL_DIR) { throw "Maintenance via path override is unavailable." }
 $root = if ($env:SIAAS_INSTALL_DIR) { $env:SIAAS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'SIAAS Personal Source' }
 $record = Get-Content -LiteralPath (Join-Path $root 'current.json') -Raw | ConvertFrom-Json
 $node = $record.runtime.node

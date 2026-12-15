@@ -1,6 +1,6 @@
 import type { LocalDatabase } from "./database";
 import { LOCAL_USER_ID } from "../runtime";
-import { templateProjectSchema, materializeTemplateOrchestration } from "../templates";
+import { requestsRetiredMedia, templateProjectSchema, materializeTemplateOrchestration } from "../templates";
 import { registerWebSource } from "./web-knowledge";
 
 // Register the complete project in one transaction before any network operation.
@@ -11,6 +11,7 @@ export function importLocalTemplate(
   templateId?: string,
 ) {
   const config = templateProjectSchema.parse(input);
+  if (requestsRetiredMedia(config)) throw new Error("Unsupported media template.");
   const result = db.transaction(() => {
     const existing = projectId ? db.get("projects", projectId) : null;
     if (projectId && !existing) throw new Error("Project not found.");

@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Opt-in desktop HTTP + Chromium measurement. Run after desktop:build with tsx.
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -17,7 +18,7 @@ import { inspectSkillArchive } from "../src/lib/local/skill-archive.ts";
 const count = Number(process.argv[2]);
 assert(Number.isInteger(count) && count >= 1 && count <= 500);
 const directory = await mkdtemp(join(tmpdir(), "siaas-skills-capacity-"));
-const db = new LocalDatabase(directory);
+const db = new LocalDatabase(fixtureEnv(directory).SIAAS_DATA_DIR);
 let server, exited, browser;
 try {
   const project = db.put("projects", {
@@ -44,7 +45,7 @@ try {
     assignSkill(db, project.id, assistant.id, id, pack.digest, true);
   }
   db.sql.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-  const dbBytes = (await stat(join(directory, "siaas.sqlite"))).size;
+  const dbBytes = (await stat(join(fixtureEnv(directory).SIAAS_DATA_DIR, "siaas.sqlite"))).size;
   const packageBytes = db.sql
     .prepare(
       "SELECT sum(length(CAST(package AS BLOB))) AS n FROM project_skills",
@@ -62,7 +63,7 @@ try {
     stdio: "ignore",
     env: {
       ...process.env,
-      SIAAS_DATA_DIR: directory,
+      ...fixtureEnv(directory),
       SIAAS_RUNTIME: "desktop",
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
@@ -91,6 +92,7 @@ try {
   await page
     .getByRole("menuitem", { name: "Configuration", exact: true })
     .click();
+  await page.getByRole("button", { name: "Skills", exact:true }).click();
   const group = page.getByRole("group", { name: "Procedural Skills" });
   const boxes = group.getByRole("checkbox");
   await boxes.nth(count - 1).waitFor({ state: "attached" });

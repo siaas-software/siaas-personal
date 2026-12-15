@@ -137,8 +137,10 @@ export async function verifyRuntime(runtime, version) {
     );
   return runtime;
 }
-export async function provisionRuntime(root, spec) {
+export async function provisionRuntime(root, spec, prepared = null) {
   const paths = runtimePaths(root, spec.version);
+  if (prepared && existsSync(paths.folder))
+    throw Error("Runtime already exists.");
   if (existsSync(paths.folder)) {
     try {
       return await verifyRuntime(
@@ -155,7 +157,18 @@ export async function provisionRuntime(root, spec) {
   const stage = await mkdtemp(join(root, "runtimes", ".stage-"));
   try {
     const archive = join(stage, spec.name);
-    await download(spec.url, archive, spec.sha256);
+    if (prepared) {
+      const { copyFile } = await import("node:fs/promises");
+      await copyFile(
+        join(
+          prepared,
+          process.platform === "win32" ? "node.zip" : "node.tar.gz",
+        ),
+        archive,
+      );
+      if ((await sha256(archive)) !== spec.sha256)
+        throw Error("Runtime integrity verification failed.");
+    } else await download(spec.url, archive, spec.sha256);
     const tar =
       process.platform === "win32"
         ? join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")

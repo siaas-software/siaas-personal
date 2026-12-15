@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./siaas-tokens.css";
+import "./workspace-design.css";
 
 export const metadata: Metadata = {
   title: "SIAAS Personal · Local-first AI assistants",

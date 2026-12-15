@@ -1,0 +1,276 @@
+// RC7.1 only. A partial installation is evidence for manual recovery, never a retry target.
+const fs = require("node:fs");
+const { join, dirname, resolve, basename, isAbsolute } = require("node:path");
+const { randomUUID, createHash } = require("node:crypto");
+const version = "1.1.0-rc.7.1",
+  runtimeVersion = "24.24.0";
+const leaf = ".siaas-personal-" + version;
+const reject = () => {
+  throw Error(
+    "RC7.1 requires a fresh, private installation and its bound profile. Explicit recovery required.",
+  );
+};
+// This is an RC desktop support boundary, not a sandbox bypass.
+function ubuntu2204(text) {
+  const values = { ID: [], VERSION_ID: [] };
+  for (const line of text.split("\n")) {
+    const i = line.indexOf("=");
+    if (i < 0) continue;
+    const key = line.slice(0, i);
+    if (Object.hasOwn(values, key)) values[key].push(line.slice(i + 1));
+  }
+  return values.ID.length === 1 && values.VERSION_ID.length === 1 &&
+    ["ubuntu", '"ubuntu"'].includes(values.ID[0]) &&
+    ["22.04", '"22.04"'].includes(values.VERSION_ID[0]);
+}
+function requireLinuxDesktop() {
+  if (process.platform !== "linux") return;
+  let admitted = false;
+  try {
+    admitted = process.arch === "x64" && ubuntu2204(fs.readFileSync("/etc/os-release", "utf8"));
+  } catch { /* Missing or unreadable identity is not supported. */ }
+  if (!admitted) throw Error("RC7.1 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.");
+}
+function present(path) {
+  try {
+    fs.lstatSync(path);
+    return true;
+  } catch (e) {
+    if (e.code === "ENOENT") return false;
+    throw e;
+  }
+}
+function identity(path, file = false) {
+  if (
+    !path ||
+    !isAbsolute(path) ||
+    path !== resolve(path) ||
+    /[\r\n%]/.test(path)
+  )
+    reject();
+  const st = fs.lstatSync(path, { bigint: true });
+  if (file ? !st.isFile() || st.nlink !== 1n : !st.isDirectory()) reject();
+  for (let p = path; ; p = dirname(p)) {
+    if (fs.lstatSync(p).isSymbolicLink() || fs.realpathSync.native(p) !== p)
+      reject();
+    if (dirname(p) === p) break;
+  }
+  if (
+    process.getuid &&
+    (st.uid !== BigInt(process.getuid()) || st.mode & 0o022n)
+  )
+    reject();
+  return String(st.dev) + ":" + String(st.ino);
+}
+function record(path) {
+  identity(path, true);
+  if (fs.statSync(path).size > 65536) reject();
+  return JSON.parse(fs.readFileSync(path, "utf8"));
+}
+function write(path, data) {
+  fs.writeFileSync(path, JSON.stringify(data), { mode: 0o600, flag: "wx" });
+}
+function rootPath(root) {
+  if (!["win32", "linux"].includes(process.platform) || process.arch !== "x64" ||
+      !/^(x86_64|amd64)$/i.test(require("node:os").machine())) reject();
+  if (!root || basename(root) !== leaf || resolve(root) !== root) reject();
+  const parent = dirname(root);
+  identity(parent);
+  for (let p = parent; dirname(p) !== p; p = dirname(p)) {
+    if (
+      [
+        "current.json",
+        "cli-owner.json",
+        "telemetry.sqlite",
+        "telemetry.sqlite-wal",
+        "telemetry.sqlite-shm",
+        "siaas.sqlite",
+        ".rc71-owner.json",
+        leaf,
+      ].some((n) => present(join(p, n)) && !(p === parent && n === leaf))
+    )
+      reject();
+  }
+}
+function claim(root, cli) {
+  rootPath(root);
+  if (root !== join(require("node:os").userInfo().homedir, leaf)) reject();
+  if (cli) {
+    if (process.platform !== "linux") reject();
+    const owner = record(join(root, "cli-owner.json"));
+    identity(join(root, ".cli-lock"));
+    if (
+      owner.root !== root ||
+      owner.channel !== "candidate" ||
+      owner.protocol !== "siaas.personal.first-party-m2" ||
+      owner.schemaVersion !== 1 ||
+      !/^[0-9a-f]{64}$/.test(owner.attempt || "") ||
+      owner.attempt !== process.env.SIAAS_RC71_ATTEMPT
+    )
+      reject();
+    delete process.env.SIAAS_RC71_ATTEMPT;
+  } else fs.mkdirSync(root, { mode: 0o700 });
+  const proof = { id: randomUUID(), root, rootId: identity(root), version };
+  pending(proof);
+  return proof;
+}
+function pending(proof) {
+  const { root, rootId } = proof;
+  if (identity(root) !== rootId) reject();
+  for (const name of [
+    "current.json",
+    "profile",
+    "versions",
+    "launch-rc.sh",
+    "launch-rc.cmd",
+    "runtime-path",
+    "source-manager.mjs",
+    "instance.json",
+  ])
+    if (present(join(/* turbopackIgnore: true */ root, name))) reject();
+}
+function runtime(root, item) {
+  const r = item.runtime;
+  const dir = join(
+    root,
+    "runtimes",
+    "node-v" + runtimeVersion + "-" + process.platform + "-" + process.arch,
+  );
+  const win = process.platform === "win32";
+  if (
+    !r ||
+    r.version !== runtimeVersion ||
+    r.folder !== dir ||
+    r.node !== join(dir, win ? "node.exe" : "bin/node") ||
+    r.npm !==
+      join(
+        dir,
+        win
+          ? "node_modules/npm/bin/npm-cli.js"
+          : "lib/node_modules/npm/bin/npm-cli.js",
+      ) ||
+    !/^[0-9a-f]{64}$/.test(r.binarySha256)
+  )
+    reject();
+  identity(r.node, true);
+  identity(r.npm, true);
+}
+function bind(proof, item) {
+  const { root } = proof,
+    profile = join(root, "profile");
+  if (
+    identity(root) !== proof.rootId ||
+    item.profile !== profile ||
+    item.version !== version ||
+    item.previous ||
+    present(join(root, "current.json"))
+  )
+    reject();
+  runtime(root, item);
+  fs.mkdirSync(profile, { mode: 0o700 });
+  const profileId = identity(profile);
+  if (fs.readdirSync(profile).length) reject();
+  if (fs.statSync(root).dev !== fs.statSync(profile).dev) reject();
+  const bound = {
+    ...proof,
+    profileId,
+    runtimeId: identity(item.runtime.node, true),
+    npmId: identity(item.runtime.npm, true),
+  };
+  item.binding = bound;
+  const digest = createHash("sha256")
+    .update(JSON.stringify(item))
+    .digest("hex");
+  write(join(profile, ".rc71-owner.json"), { ...bound, digest });
+  if (
+    identity(root) !== proof.rootId ||
+    identity(profile) !== profileId ||
+    fs.readdirSync(profile).length !== 1
+  )
+    reject();
+  write(join(root, "current.json"), item);
+}
+function verify(root, profile) {
+  rootPath(root);
+  if (profile !== join(root, "profile")) reject();
+  const item = record(join(root, "current.json"));
+  const owner = record(join(profile, ".rc71-owner.json"));
+  const b = item.binding;
+  if (
+    !b ||
+    b.version !== version ||
+    b.root !== root ||
+    !/^[a-f0-9-]{36}$/.test(b.id) ||
+    identity(root) !== b.rootId ||
+    identity(profile) !== b.profileId ||
+    Object.keys(b).some((k) => owner[k] !== b[k]) ||
+    owner.digest !==
+      createHash("sha256").update(JSON.stringify(item)).digest("hex") ||
+    item.version !== version ||
+    item.tag !== "v" + version ||
+    item.previous ||
+    item.profile !== profile ||
+    !/^1\.1\.0-rc\.7\.1-[0-9]+$/.test(item.folder)
+  )
+    reject();
+  if (item.cliManaged) {
+    if (process.platform !== "linux") reject();
+    const cli = record(join(root, "cli-owner.json"));
+    if (
+      cli.root !== root ||
+      cli.channel !== "candidate" ||
+      cli.schemaVersion !== 1 ||
+      cli.protocol !== "siaas.personal.first-party-m2" ||
+      item.cliManaged !== 1 ||
+      item.instanceProtocol !== 1 ||
+      cli.attempt !== item.attempt
+    )
+      reject();
+  }
+  runtime(root, item);
+  if (
+    identity(item.runtime.node, true) !== b.runtimeId ||
+    identity(item.runtime.npm, true) !== b.npmId
+  )
+    reject();
+  for (const n of [
+    "telemetry.sqlite",
+    "telemetry.sqlite-wal",
+    "telemetry.sqlite-shm",
+    "siaas.sqlite",
+    "siaas.sqlite-wal",
+    "siaas.sqlite-shm",
+    "siaas.sqlite-journal",
+  ])
+    if (present(join(/* turbopackIgnore: true */ profile, n)))
+      identity(join(/* turbopackIgnore: true */ profile, n), true);
+  return item;
+}
+function service() {
+  const root = process.env.SIAAS_INSTALL_DIR,
+    profile = process.env.SIAAS_DATA_DIR;
+  const item = verify(root, profile);
+  if (
+    process.versions.node !== runtimeVersion ||
+    process.env.SIAAS_INSTALLATION_ID !== item.binding.id
+  )
+    reject();
+  return profile;
+}
+module.exports = {
+  version,
+  ubuntu2204,
+  requireLinuxDesktop,
+  runtimeVersion,
+  leaf,
+  identity,
+  present,
+  record,
+  claim,
+  pending,
+  bind,
+  verify,
+  runtime,
+  service,
+  reject,
+};

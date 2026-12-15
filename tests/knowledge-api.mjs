@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real packaged HTTP routes + SQLite/filesystem, deterministic local Ollama fixture.
 // Run after npm run desktop:build. Uses temporary data only.
 import { createServer } from "node:http";
@@ -16,7 +17,7 @@ import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 const root = await mkdtemp(join(tmpdir(), "siaas-knowledge-api-")),
   folder = join(root, "manuals"),
-  dataDir = join(root, "data");
+  dataDir = fixtureEnv(root).SIAAS_DATA_DIR;
 await mkdir(folder);
 await writeFile(
   join(folder, "manual.txt"),
@@ -86,7 +87,7 @@ try {
       SIAAS_DESKTOP_DEV: "0",
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
-      SIAAS_DATA_DIR: dataDir,
+      ...fixtureEnv(root),
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
       VERCEL: "0",
     },
@@ -208,6 +209,85 @@ try {
     id: one.id,
     duplicate: true,
   });
+  const draft = (title) =>
+    api("/api/documents", "POST", {
+      assistant_id: a.id,
+      title,
+      kind: "txt",
+      byte_size: Buffer.byteLength(bytes),
+    });
+  const put = (id, body) =>
+    fetch(origin + `/api/local/files/${id}?discardEmptyDraft=true`, {
+      method: "PUT",
+      headers,
+      body,
+    });
+  const other = await draft("other.txt");
+  const different = "b".repeat(bytes.length);
+  assert.equal((await put(other.id, different)).status, 200);
+  await api(`/api/documents/${one.id}/process`, "POST");
+  const before = await api(`/api/documents?assistant=${a.id}`);
+  assert.equal(before.find((d) => d.id === one.id).status, "ready");
+  assert.equal((await put(one.id, different)).status, 409);
+  assert.equal((await put(one.id, "short")).status, 400);
+  const empty = await draft("incomplete.txt");
+  assert.equal((await put(empty.id, "short")).status, 400);
+  assert.deepEqual(await api(`/api/documents?assistant=${a.id}`), before);
+  assert.equal(await readFile(join(dataDir, one.storage_path), "utf8"), bytes);
+  assert.equal(
+    await readFile(join(dataDir, other.storage_path), "utf8"),
+    different,
+  );
+  console.log(
+    "PASS retry conflicts preserve populated rows and files, only an empty draft is discarded",
+  );
+  // A transfer can fail after an exclusive file write but before hash commit.
+  const { DatabaseSync } = await import("node:sqlite");
+  const peer = new DatabaseSync(join(dataDir, "siaas.sqlite"));
+  try {
+    const row = (id) =>
+      peer.prepare("SELECT body FROM documents WHERE id=?").get(id)?.body;
+    const pending = await draft("pending.txt");
+    const processEarly = await fetch(
+      origin + "/api/documents/" + pending.id + "/process",
+      {
+        method: "POST",
+        headers,
+      },
+    );
+    assert.equal(processEarly.status, 422);
+    const attempted = row(pending.id);
+    assert.equal(JSON.parse(attempted).attempts, 1);
+    assert.equal((await put(pending.id, bytes)).status, 409);
+    assert.equal(row(pending.id), attempted);
+
+    const interrupted = await draft("interrupted.txt");
+    const original = row(interrupted.id);
+    const copy = join(dataDir, interrupted.storage_path);
+    const payload = "c".repeat(bytes.length);
+    assert.match(interrupted.id, /^[a-f0-9-]{36}$/);
+    peer.exec(`CREATE TRIGGER stop_hash BEFORE UPDATE ON documents
+      WHEN OLD.id='${interrupted.id}' BEGIN SELECT RAISE(ABORT,'hash abort'); END`);
+    try {
+      assert.equal((await put(interrupted.id, payload)).status, 500);
+    } finally {
+      peer.exec("DROP TRIGGER stop_hash");
+    }
+    assert.equal(row(interrupted.id), original);
+    assert.equal(await readFile(copy, "utf8"), payload);
+    assert.equal((await put(interrupted.id, bytes)).status, 409);
+    assert.equal((await put(interrupted.id, "short")).status, 400);
+    assert.equal(row(interrupted.id), original);
+    assert.equal(await readFile(copy, "utf8"), payload);
+    await api(`/api/documents/${interrupted.id}?deleteCopy=true`, "DELETE");
+    assert.equal(row(interrupted.id), undefined);
+    await assert.rejects(access(copy), { code: "ENOENT" });
+    console.log(
+      "PASS attempted and interrupted uploads preserved until explicit removal",
+    );
+  } finally {
+    peer.close();
+  }
   await api(`/api/documents/${one.id}`, "DELETE");
   assert.equal(await readFile(join(dataDir, one.storage_path), "utf8"), bytes);
   await api(`/api/projects/${p.id}`, "DELETE");

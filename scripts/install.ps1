@@ -33,6 +33,7 @@ try {
     $extracted = Join-Path $stage ([IO.Path]::GetFileNameWithoutExtension($nodeName))
     $env:NODE_OPTIONS = $null; $env:NODE_PATH = $null
     if ((& (Join-Path $extracted 'node.exe') --version) -cne "v$($m.runtime.version)" -or $LASTEXITCODE -ne 0) { throw 'The runtime is incompatible with this computer.' }
+    if ($env:SIAAS_INSTALL_DIR) { throw "Stable installer refuses installation path overrides." }
     $root = if ($env:SIAAS_INSTALL_DIR) { $env:SIAAS_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'SIAAS Personal Source' }
     if (-not [IO.Path]::IsPathRooted($root)) { throw 'SIAAS_INSTALL_DIR must be an absolute path.' }
     $runtime = Join-Path $root "runtimes/node-v$($m.runtime.version)-win32-$arch"

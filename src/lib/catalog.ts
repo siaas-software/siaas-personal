@@ -57,6 +57,7 @@ export type Assistant = {
   research?: import("./research").ResearchSettings;
 };
 export type DocumentRecord = {
+  chat_preference?: boolean;
   enabled?: boolean;
   source_url?: string;
   resolved_url?: string;

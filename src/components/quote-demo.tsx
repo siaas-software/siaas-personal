@@ -1,4 +1,5 @@
 "use client";
+import { Button, Input, Textarea } from "@fluentui/react-components";
 import { useState } from "react";
 import { Cloud, Clock3 } from "lucide-react";
 import { EXTERNAL_PROVIDER, estimateExternal } from "@/lib/external-quote";
@@ -32,14 +33,14 @@ export function QuoteDemo() {
         </p>
         <label>
           Provider and model
-          <input
+          <Input
             value={`${EXTERNAL_PROVIDER.name} · ${EXTERNAL_PROVIDER.model}`}
             disabled
           />
         </label>
         <label>
           Text to estimate
-          <textarea
+          <Textarea
             rows={6}
             maxLength={150000}
             value={text}
@@ -54,14 +55,14 @@ export function QuoteDemo() {
           to the provider. Editing it clears the previous estimate.
         </p>
         <div className="button-row">
-          <button
-            className="button primary"
+          <Button
+            appearance="primary" className="button primary"
             disabled={!text.trim()}
             onClick={() => setQuote(estimateExternal(text))}
           >
             Calculate estimate
-          </button>
-          <button
+          </Button>
+          <Button
             className="button"
             onClick={() => {
               setText(EXAMPLE_TEXT);
@@ -69,7 +70,7 @@ export function QuoteDemo() {
             }}
           >
             Restore example
-          </button>
+          </Button>
         </div>
         {quote && (
           <div className="quote-result" role="status">
@@ -112,9 +113,9 @@ export function QuoteDemo() {
           assistant online. This uses RAG: it prepares knowledge without
           changing model weights.
         </p>
-        <button className="button" disabled>
+        <Button className="button" disabled>
           External preparation · Coming soon
-        </button>
+        </Button>
       </section>
     </div>
   );

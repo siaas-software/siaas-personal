@@ -29,6 +29,7 @@ test('managed source installation stages updates, retains matching rollback, and
       process.argv=[process.execPath,npm,"--prefix",source,"--global=false","ci","--ignore-scripts","--include=dev","--include=optional","--no-audit","--no-fund"];
       await import(pathToFileURL(npm));`);
 
+   mkdirSync(join(source,'.desktop'));
    mkdirSync(join(source,'node_modules/electron-builder'),{recursive:true});
    writeFileSync(join(source,'node_modules/electron-builder/cli.js'),`const fs=require('node:fs');fs.mkdirSync('dist/unpacked',{recursive:true});fs.writeFileSync('dist/unpacked/siaas','#!/bin/sh\\nexit 0\\n',{mode:0o755});`);
    writeFileSync(join(source,'package.json'),JSON.stringify({version,failBuild}));writeFileSync(join(source,'runtime.json'),JSON.stringify({nodeVersion:process.versions.node}));
@@ -60,4 +61,27 @@ test('managed source installation stages updates, retains matching rollback, and
   assert(!existsSync(join(root,'launch-rc.sh')));assert.equal(readFileSync(stableLauncher,'utf8'),launcherBefore);
   assert.equal(readFileSync(join(root,'profile','retained.txt'),'utf8'),'private test data');
  } finally {rmSync(base,{recursive:true,force:true});}
+});
+
+test("RC7.1 rollback refuses to launch RC7 against a shared profile", () => {
+  const root = mkdtempSync(join(tmpdir(), "rc71-refuse-"));
+  try {
+    const profile = join(root, "profile");
+    mkdirSync(profile);
+    writeFileSync(join(profile, "new.txt"), "newer changes");
+    const current = join(root, "current.json");
+    const before = JSON.stringify({
+      version: "1.1.0-rc.7.1", folder: "new", profile,
+      previous: { version: "1.1.0-rc.7", folder: "old", profile },
+    });
+    writeFileSync(current, before);
+    const result = spawnSync(process.execPath, ["scripts/source-manager.mjs", "rollback"], {
+      env: { ...process.env, SIAAS_INSTALL_DIR: root }, encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /separate verified pre-upgrade profile/);
+    assert.equal(readFileSync(current, "utf8"), before);
+    assert.equal(readFileSync(join(profile, "new.txt"), "utf8"), "newer changes");
+    assert(!existsSync(join(root, ".operation-lock")));
+  } finally { rmSync(root, {recursive:true, force:true}); }
 });

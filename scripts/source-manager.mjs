@@ -5,8 +5,9 @@ import {
   writeFileSync,
   renameSync,
   rmSync,
+  rmdirSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 import {
   resolveManifest,
   validateManifest,
@@ -16,6 +17,8 @@ import { provisionRuntime, verifyRuntime } from "./lib/managed-runtime.mjs";
 import { createSourceState } from "./lib/source-state.mjs";
 import { createSourceDesktop, executable } from "./lib/source-desktop.mjs";
 import { buildSource } from "./lib/source-build.mjs";
+import policy from "./lib/rc71.cjs";
+let proof, lockId;
 const action = process.argv[2];
 // Explicit CLI-managed entry point; legacy install/update still launch the app.
 const cliInstallOnly = action === "install-cli" || action === "update-cli";
@@ -40,7 +43,7 @@ const newer = (a, b) => compareVersions(a, b) > 0;
 async function install() {
   emit(
     "checking",
-    "Checking the public stable release. Ensure at least 10 GB free disk space.",
+    proof ? "Checking RC7.1. Ensure at least 10 GB free disk space." : "Checking the public stable release. Ensure at least 10 GB free disk space.",
   );
   const args = process.argv;
   const manifestFile = args.includes("--manifest")
@@ -54,6 +57,8 @@ async function install() {
       ? JSON.parse(readFileSync(manifestFile, "utf8"))
       : await resolveManifest(process.platform, process.arch),
   );
+  if ((manifest.version === policy.version) !== Boolean(proof)) policy.reject();
+  if (proof) policy.pending(proof);
   const old = installed();
   if (cliInstallOnly && old && old.cliManaged !== 1)
     throw Error("Unmanaged installation; adoption refused.");
@@ -74,15 +79,42 @@ async function install() {
     return;
   }
   emit("runtime", "Verifying the application-managed Node.js runtime");
-  const runtime = await provisionRuntime(root, manifest.runtime);
+  if (proof && cliInstallOnly)
+    policy.runtime(root, {
+      runtime: policy.record(
+        join(root, "runtimes", `node-v${policy.runtimeVersion}-linux-x64`, "runtime.json"),
+      ),
+    });
+  const runtime = await provisionRuntime(
+    root,
+    manifest.runtime,
+    proof && !cliInstallOnly ? prepared : null,
+  );
+  const guard = () => {
+    if (!proof) return;
+    if (policy.identity(lock) !== lockId) policy.reject();
+    policy.pending(proof);
+    policy.runtime(root, { runtime });
+  };
+  guard();
   const id = manifest.version + "-" + Date.now(),
     stage = join(root, "stage-" + id),
     source = join(stage, "source"),
     dest = join(versions, id);
-  mkdirSync(source, { recursive: true });
+  if (proof) mkdirSync(stage, { mode: 0o700 });
+  mkdirSync(source, { recursive: !proof });
   try {
-    await buildSource({ manifest, prepared, stage, source, runtime, emit });
-    mkdirSync(versions, { recursive: true });
+    await buildSource({
+      manifest,
+      prepared,
+      stage,
+      source,
+      runtime,
+      emit,
+      guard,
+    });
+    guard();
+    mkdirSync(versions, { recursive: !proof });
     renameSync(source, dest);
     const next = {
       version: manifest.version,
@@ -95,6 +127,28 @@ async function install() {
       runtime,
       previous: snapshot(old),
     };
+    if (proof) {
+      if (policy.identity(lock) !== lockId) policy.reject();
+      await verifyRuntime(runtime, policy.runtimeVersion);
+      if (policy.identity(lock) !== lockId) policy.reject();
+      if (cliInstallOnly)
+        next.attempt = policy.record(join(root, "cli-owner.json")).attempt;
+      policy.bind(proof, next);
+      policy.verify(root, next.profile);
+      launcher(next);
+      emit("completed", "Activated isolated RC7.1");
+      if (!cliInstallOnly) await launch(next);
+      else
+        console.log(
+          JSON.stringify({
+            schemaVersion: 1,
+            operation: action,
+            version: manifest.version,
+            launched: false,
+          }),
+        );
+      return;
+    }
     // Each release retains its own manager so rollback selects matching app, manager and runtime.
     writeFileSync(
       managerFile,
@@ -134,15 +188,71 @@ try {
         }),
       );
   } finally {
-    rmSync(stage, { recursive: true, force: true });
+    if (!proof) rmSync(stage, { recursive: true, force: true });
+    else if (
+      policy.identity(root) === proof.rootId &&
+      policy.present(current)
+    ) {
+      // Only a successful activation may remove its own empty staging directory.
+      try {
+        rmdirSync(stage);
+      } catch {
+        /* Leave ambiguous contents untouched. */
+      }
+    }
   }
 }
 async function main() {
-  if (cliManaged) {
-    if (process.platform !== "linux" || process.arch !== "x64")
+  const argv = process.argv.slice(3);
+  const index = argv.indexOf("--manifest");
+  const input =
+    index < 0
+      ? null
+      : validateManifest(JSON.parse(readFileSync(argv[index + 1], "utf8")));
+  if (cliManaged && (process.platform !== "linux" || process.arch !== "x64"))
+    throw Error("CLI lifecycle native acceptance unavailable on this target.");
+  const active = installed();
+  if (
+    import.meta.filename.split(/[\\\/]/).includes(policy.leaf) &&
+    !import.meta.filename.startsWith(
+      join(root, "versions") + (process.platform === "win32" ? "\\" : "/"),
+    ) &&
+    action !== "install-cli"
+  )
+    policy.reject();
+  const reserved =
+    basename(root).toLowerCase() === policy.leaf ||
+    root.split(/[\\/]/).some((part) => part.toLowerCase() === policy.leaf) ||
+    active?.version === policy.version ||
+    active?.binding ||
+    input?.version === policy.version;
+  if (reserved) {
+    if (["install", "install-cli", "launch"].includes(action))
+      policy.requireLinuxDesktop();
+    if (action === "rollback")
       throw Error(
-        "CLI lifecycle native acceptance unavailable on this target.",
+        "RC7 rollback requires a separate verified pre-upgrade profile. The active profile was left unchanged.",
       );
+    if (process.env.SIAAS_INSTALL_DIR !== root || process.env.SIAAS_DATA_DIR)
+      policy.reject();
+    if (action === "status" || action === "launch")
+      policy.verify(root, active?.profile);
+    else {
+      if (
+        !["install", "install-cli"].includes(action) ||
+        active ||
+        input?.version !== policy.version ||
+        input.runtime.version !== policy.runtimeVersion ||
+        argv.length !== 4 ||
+        argv[0] !== "--prepared" ||
+        index !== 2 ||
+        process.versions.node !== policy.runtimeVersion
+      )
+        policy.reject();
+      proof = policy.claim(root, cliInstallOnly);
+    }
+  }
+  if (cliManaged) {
     if (action === "uninstall-cli") {
       if (process.argv.length !== 3)
         throw Error("Unexpected uninstall arguments.");
@@ -166,7 +276,7 @@ async function main() {
     if (action === "update-cli" && !installed())
       throw Error("No existing installation to update.");
   }
-  mkdirSync(root, { recursive: true });
+  if (!reserved) mkdirSync(root, { recursive: true });
   if (action === "status") {
     console.log(JSON.stringify(installed()));
     return;
@@ -204,6 +314,10 @@ async function main() {
     );
   try {
     mkdirSync(lock);
+    if (proof) {
+      lockId = policy.identity(lock);
+      policy.pending(proof);
+    }
   } catch {
     throw Error(
       "Another operation is running. Inspect " +
@@ -223,6 +337,12 @@ async function main() {
     if (action === "rollback") {
       const i = installed();
       if (!i?.previous) throw Error("No previous version is available.");
+      // RC7 cannot enforce a newer profile's linked-folder exclusions.
+      // Never hand it the shared live profile through the legacy dispatcher.
+      if (i.version === "1.1.0-rc.7.1" && i.previous.version === "1.1.0-rc.7")
+        throw Error(
+          "RC7 rollback requires a separate verified pre-upgrade profile. The active profile was left unchanged.",
+        );
       executable(folder(i.previous));
       await verifyRuntime(i.previous.runtime, i.previous.runtime?.version);
       const next = { ...i.previous, previous: snapshot(i) };
@@ -286,7 +406,12 @@ async function main() {
     }
     await install();
   } finally {
-    rmSync(lock, { recursive: true, force: true });
+    if (!proof) rmSync(lock, { recursive: true, force: true });
+    else if (
+      policy.identity(root) === proof.rootId &&
+      policy.identity(lock) === lockId
+    )
+      rmdirSync(lock);
   }
 }
 main().catch((error) => {

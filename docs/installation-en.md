@@ -1,12 +1,20 @@
 # Installation, managed runtime and updates
 
-SIAAS Personal runs locally with Electron and Ollama. No account, paid AI API, global Node.js, npm, Git or NVM changes are required by the distributed source installer. Developers can still use their own Node.js with `npm ci` and `npm run desktop:dev`.
+**RC7.1 prerelease · installation on hold.** No platform is approved. Only fresh managed installations from the official source ZIP are planned on Windows x64 (PowerShell) and Ubuntu 22.04 x64 glibc (Bash), with a working Chromium sandbox. The compatible CLI is limited to fresh Personal installation on the same Ubuntu environment. Ubuntu 24.04 and other Linux distributions are outside this RC desktop scope. macOS, Arm64 and standalone packages are excluded.
+
+The installer needs the path `.siaas-personal-1.1.0-rc.7.1` in your home folder to be absent. It creates a separate profile and verifies ownership at launch. Keep RC7 and its data separate. Never reuse, copy, link or import another profile. Path overrides, reinstall, migration, in-place update and shared-profile rollback are unsupported. Never open RC7.1 data with RC7.
+
+If setup stops, preserve the entire directory, registration, logs and locks. Do not retry or use a channel uninstall command. It may target a previous installation. Close all instances and verify a separate cold backup before requesting manual recovery. Back up linked folders separately. Restore RC7 only from its own verified backup to a separate location. Keep all newer data. Instructions for published versions do not apply to RC7.1.
+
+## Published stable channel
+
+SIAAS Personal runs locally with Electron and Ollama. No account, paid AI API, global Node.js, npm, Git or NVM changes are required by the distributed source installer. Developers can still use their own Node.js with `npm run desktop:install` and `npm run desktop`.
 
 ## Requirements and availability
 
 Use a 64-bit Windows, macOS or Linux desktop (x64 or arm64), an Internet connection for installation/model downloads, and adequate disk and memory. Allow at least 10 GB of free space as a starting point. Linux needs the system libraries required by Electron and a graphical session; native dependency builds may require the OS compiler toolchain. macOS security restrictions remain active. The scripts do not bypass TLS verification, Gatekeeper or PowerShell execution policy.
 
-The bootstrap requires no existing Node.js. Windows uses PowerShell 5.1+ and Windows archive tools. macOS/Linux require Bash, curl, tar, unzip, and sha256sum or shasum. Normal usage requires no Docker. Advanced Reasoning (Beta) and Advanced Web Research (Beta) are optional, independent features, both off by default; enabling either requires Docker Engine 20.10+ (Linux containers, x64/arm64), Compose v2 and explicit opt-in in Settings → Experimental Features. Advanced Web Research also requires the assistant-level toggle; documents and configured websites share a standard workflow without Docker. See the research guide.
+The bootstrap requires no existing Node.js. Windows uses PowerShell 5.1+ and Windows archive tools. macOS/Linux require Bash, curl, tar, unzip, and sha256sum or shasum. Normal usage requires no Docker.
 
 
 ## Existing installations
@@ -36,7 +44,7 @@ The installer detects the OS/architecture, verifies artifacts, builds locally an
 
 ## Application-managed Node.js
 
-The distribution pins **Node.js 24.22.0 LTS**. The application's desktop packager requires Node 24's Zstandard support; the version is recorded in `runtime.json` and the per-release installation specification. Official runtime archives cover Windows/macOS/Linux x64 and arm64. The Linux x64 runtime and application build have been exercised here; Windows, macOS and arm64 still require native acceptance testing.
+The distribution pins **Node.js 24.24.0 LTS**. The application's desktop packager requires Node 24's Zstandard support; the version is recorded in `runtime.json` and the per-release installation specification. Official runtime archives cover Windows/macOS/Linux x64 and arm64. The Linux x64 runtime and application build have been exercised here; Windows, macOS and arm64 still require native acceptance testing.
 
 Default application installation roots:
 

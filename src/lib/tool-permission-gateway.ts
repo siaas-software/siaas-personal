@@ -24,10 +24,11 @@ const BASELINE = new Map<string, ToolDecision>([
   ["mcp.read", "ask"],
   ["mcp.write", "ask"],
   ["files.write", "ask"],
-  ["media.process", "ask"],
-  ["media.image.generate", "ask"],
-  ["media.video.generate", "ask"],
 ]);
+export function retiredCapability(key: string) {
+  return key.startsWith("media.") || key === "process_local_media" || key === "process_assistant_media";
+}
+
 const IMMUTABLE_DENY = new Set([
   "workspace.cross-project",
   "secrets.read",
@@ -40,7 +41,7 @@ export function defaultToolPermissions(): ProjectToolPermissions {
 }
 
 /** Stored/project-template input validation. Never parse permissions by trusting the model. */
-export function parseProjectToolPermissions(input: unknown): ProjectToolPermissions {
+export function parseProjectToolPermissions(input: unknown, writing = false): ProjectToolPermissions {
   if (input == null) return { rules: [] };
   if (typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid project permissions.");
   const record = input as Record<string, unknown>;
@@ -56,6 +57,10 @@ export function parseProjectToolPermissions(input: unknown): ProjectToolPermissi
         (rule.decision !== "allow" && rule.decision !== "ask" && rule.decision !== "deny") ||
         seen.has(rule.capability)) throw new Error("Invalid or duplicate permission rule.");
     seen.add(rule.capability);
+    if (retiredCapability(rule.capability)) {
+      if (writing) throw new Error("Unsupported media permission.");
+      continue;
+    }
     rules.push({ capability: rule.capability, decision: rule.decision as ToolDecision });
   }
   return { rules };
@@ -72,7 +77,7 @@ export function resolveToolPermission(input: {
   registered: boolean;
   assistantScopeAllowed: boolean;
 }): PermissionResolution {
-  if (IMMUTABLE_DENY.has(input.capability))
+  if (retiredCapability(input.capability) || IMMUTABLE_DENY.has(input.capability))
     return { decision: "deny", reason: "hard-deny" };
   if (!CAPABILITY.test(input.capability) || !input.registered)
     return { decision: "deny", reason: "unregistered" };

@@ -1,3 +1,4 @@
+import { retiredCapability } from "./tool-permission-gateway";
 import { z } from "zod";
 import {
   isProjectPaletteKey,
@@ -111,12 +112,29 @@ export const templateProjectSchema = z
   })
   .transform(resolvePaletteColor);
 
+// Exact references of the former built-in. Keep unrelated custom Actions with the same name.
+export const retiredActionDigests: ReadonlySet<string> = new Set([
+  "cec6004f0f2c8c425ce77b59fbc08d3bbd550b5f102d8508b5d0dfa97cb63962",
+  "9546dc991ae6e0975e64141b69d6679eb0395ad008f29205f13d7cca91d1177b",
+]);
+
+export function requestsRetiredMedia(project: TemplateProject): boolean {
+  const names = new Set(project.assistants.map(a => a.name));
+  return /^AI (Image|Video) Studio$/i.test(project.name) ||
+    (names.has("Image Prompt Planner") && names.has("Image Generation Reviewer")) ||
+    (names.has("Video Storyboard Planner") && names.has("Video Render & QA Reviewer")) ||
+    Boolean(project.requested_tools?.rules.some(rule => retiredCapability(rule.capability)) ||
+      project.requested_tools?.actions.some(action => retiredActionDigests.has(action.digest)));
+}
+
 export const templateBundleSchema = z
   .object({
     format: z.enum(["siaas-project-v1", "siaas-project-v2", "siaas-project-v3"]),
     project: templateProjectSchema,
   })
   .superRefine((bundle, ctx) => {
+    if (requestsRetiredMedia(bundle.project))
+      ctx.addIssue({code:"custom",message:"Unsupported media template."});
     if (Boolean(bundle.project.requested_tools) !== (bundle.format === "siaas-project-v3"))
       ctx.addIssue({code:"custom",message:"Portable tool requests require v3."});
     if (bundle.format === "siaas-project-v1" && bundle.project.orchestration)

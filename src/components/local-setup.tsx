@@ -1,8 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Download, HardDrive, LoaderCircle, Check, X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import { EMBEDDING_MODEL } from "@/lib/catalog";
 import type { OllamaRuntime } from "@/lib/ollama";
+import { SettingsLayout } from "./settings-sections";
+import { SettingsRow } from "./settings-controls";
+import { Button, Select } from "@fluentui/react-components";
+import { AgentStatus } from "./agent-status";
+import { useInterfaceLanguage } from "./interface-language";
 import { ModelCatalog } from "./model-catalog";
 import { HardwareAdvisor } from "./hardware-advisor";
 export function LocalSetup({
@@ -13,9 +18,15 @@ export function LocalSetup({
 }: {
   runtime: OllamaRuntime;
   model?: string | null;
-  onModel?: (id: string) => Promise<void>;
+  onModel?: (id: string | null) => Promise<void>;
   refresh: () => Promise<unknown>;
 }) {
+  const it = useInterfaceLanguage(),
+    t = (en: string, italian: string) => (it ? italian : en);
+  const [choice, choose] = useState(model ?? "");
+  useEffect(() => choose(model ?? ""), [model]);
+  const installed = runtime.models.filter((m) => m.available);
+  const assigned = installed.find((m) => m.id === model);
   const [selecting, setSelecting] = useState(false);
   const [downloading, setDownloading] = useState("");
   const [progress, setProgress] = useState("");
@@ -119,127 +130,274 @@ export function LocalSetup({
       abort.current = null;
     }
   }
-  function selectModel(id: string) {
+  function selectModel(id: string | null) {
     if (!onModel) return;
     setSelecting(true);
     setError("");
-    void onModel("ollama/" + id)
+    void onModel(id)
       .catch((e) => setError(e.message))
       .finally(() => setSelecting(false));
   }
-  return (
-    <div className="delivery-stack local-setup">
-      <section className="panel delivery-panel">
-        <div className="delivery-title">
-          <HardDrive size={24} />
+  const locked = selecting || !!downloading || setup;
+  const assignment = (
+    <section className="panel settings-panel">
+      <h2>{t("Assistant model", "Modello assistente")}</h2>
+      <SettingsRow
+        label={t("Current assignment", "Assegnazione corrente")}
+        hint={t(
+          "Native actions and calculations work without a chat model.",
+          "Azioni native e calcoli funzionano anche senza un modello di chat.",
+        )}
+      >
+        <span className="model-tag">
+          {assigned?.name ?? model ?? t("Software only", "Solo software")}
+        </span>
+      </SettingsRow>
+      {model && <AgentStatus model={model} />}
+      <SettingsRow
+        label={t("Runtime", "Ambiente locale")}
+        hint={t(
+          "Ollama runs locally on this computer.",
+          "Ollama viene eseguito su questo computer.",
+        )}
+      >
+        <strong>
+          {runtime.connected
+            ? t("Ollama connected", "Ollama connesso")
+            : t("Ollama unavailable", "Ollama non disponibile")}
+        </strong>
+      </SettingsRow>
+      {!runtime.connected ? (
+        <div className="notice">
           <div>
-            <span className="eyebrow">ON YOUR PC · LOCAL AI</span>
-            <h2>Set up your local AI</h2>
-          </div>
-        </div>
-        <p>
-          Documents and conversations stay on this PC. No API fees: you use your
-          computer’s resources and energy.
-        </p>
-        {!runtime.connected ? (
-          <div className="notice">
-            <div>
-              <strong>Open Ollama to begin</strong>
-              <p>
-                SIAAS Personal can find and start an existing Ollama
-                installation, or download it for this PC. Choose models in the
-                next step.
-              </p>
-              {desktopBridge && (
-                <p>
-                  <button
-                    className="button primary"
-                    disabled={setup}
-                    onClick={() => void setupOllama()}
-                  >
-                    {setup ? "Setting up…" : "Set up Ollama automatically"}
-                  </button>
-                </p>
+            <strong>
+              {t("Open Ollama to begin", "Apri Ollama per iniziare")}
+            </strong>
+            <p>
+              {t(
+                "Start an existing installation or install Ollama to use local models.",
+                "Avvia o installa Ollama per utilizzare i modelli locali.",
               )}
-              <a
-                href="https://ollama.com/download"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Manual installation ↗
-              </a>
+            </p>
+            {desktopBridge && (
               <p>
-                <button className="button" onClick={() => void refresh()}>
-                  Check connection
+                <button
+                  className="button primary"
+                  disabled={setup}
+                  onClick={() => void setupOllama()}
+                >
+                  {setup
+                    ? t("Setting up…", "Configurazione…")
+                    : t(
+                        "Set up Ollama automatically",
+                        "Configura Ollama automaticamente",
+                      )}
                 </button>
               </p>
-            </div>
-          </div>
-        ) : (
-          <p className="status ready">
-            <Check size={14} /> Ollama connected
-          </p>
-        )}
-        {setupMessage && (
-          <div className="notice" role="status">
-            {setup && <LoaderCircle className="spin" size={18} />}
-            <span>{setupMessage}</span>
-            {setup && (
-              <button
-                className="button compact"
-                onClick={() => void window.siaasDesktop?.cancelSetup()}
-              >
-                Cancel download
-              </button>
             )}
-          </div>
-        )}
-        <div className="model-download-row">
-          <div>
-            <strong>Document understanding</strong>
-            <p className="muted small">
-              EmbeddingGemma · about 0.6 GB. Finds relevant passages in your
-              sources.
+            <a
+              href="https://ollama.com/download"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("Manual installation ↗", "Installazione manuale ↗")}
+            </a>
+            <p>
+              <button className="button" onClick={() => void refresh()}>
+                {t("Check connection", "Verifica connessione")}
+              </button>
             </p>
           </div>
-          <button
-            className="button"
-            disabled={
-              !runtime.connected || !!downloading || runtime.embeddingReady
-            }
-            onClick={() => void download(EMBEDDING_MODEL)}
-          >
-            {runtime.embeddingReady ? "Ready" : "Download for documents"}
-          </button>
         </div>
-        {error && (
-          <p className="notice error" role="alert">
-            {error}
-          </p>
+      ) : null}
+      <SettingsRow
+        label={t("Chat model", "Modello di chat")}
+        htmlFor="assistant-model-choice"
+        hint={t(
+          "Apply to this assistant only. Removing the assignment keeps the local files.",
+          "Applica solo a questo assistente. Rimuovere l’assegnazione conserva i file locali.",
         )}
-        {downloading && (
-          <div className="notice" role="status">
-            <LoaderCircle className="spin" size={18} />
-            {downloading} · {progress}
+      >
+        <Select
+          id="assistant-model-choice"
+          value={choice}
+          disabled={locked}
+          onChange={(_, x) => choose(x.value)}
+        >
+          <option value="">{t("Software only", "Solo software")}</option>
+          {model && !assigned && (
+            <option disabled value={model}>
+              {model} · {t("Unavailable", "Non disponibile")}
+            </option>
+          )}
+          {installed.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </Select>
+      </SettingsRow>
+      <div className="settings-actions">
+        <Button
+          disabled={locked || choice === (model ?? "")}
+          onClick={() => choose(model ?? "")}
+        >
+          {t("Cancel", "Annulla")}
+        </Button>
+        <Button
+          appearance="primary"
+          disabled={
+            locked ||
+            choice === (model ?? "") ||
+            (!!choice && !installed.some((m) => m.id === choice))
+          }
+          onClick={() => selectModel(choice || null)}
+        >
+          {choice
+            ? t("Assign model", "Assegna modello")
+            : t("Use software only", "Usa solo software")}
+        </Button>
+      </div>
+      <h3>
+        {t("Installed chat models", "Modelli di chat installati")} ·{" "}
+        {installed.length}
+      </h3>
+      {installed.map((m) => (
+        <SettingsRow key={m.id} label={m.name} hint={m.id.slice(7)}>
+          <Button
+            disabled={locked || m.id === model}
+            onClick={() => selectModel(m.id)}
+          >
+            {m.id === model
+              ? t("Assigned", "Assegnato")
+              : t("Use for assistant", "Usa per assistente")}
+          </Button>
+        </SettingsRow>
+      ))}
+      {!installed.length && (
+        <p>
+          {runtime.connected
+            ? t(
+                "Choose a model from the catalog to download it.",
+                "Scegli un modello dal catalogo per scaricarlo.",
+              )
+            : t(
+                "Connect Ollama to detect installed models.",
+                "Connetti Ollama per rilevare i modelli installati.",
+              )}
+        </p>
+      )}
+      <details>
+        <summary>{t("Runtime details", "Dettagli ambiente locale")}</summary>
+        <p>{runtime.message}</p>
+      </details>
+    </section>
+  );
+  const documents = (
+    <section className="panel settings-panel">
+      <h2>{t("Document processing", "Elaborazione documenti")}</h2>
+      <p>
+        {t(
+          "The document model finds relevant passages. It is separate from the chat model. Excel and CSV analysis runs without embeddings.",
+          "Il modello per i documenti trova passaggi pertinenti ed è indipendente dalla chat. L’analisi Excel e CSV non richiede embedding.",
+        )}
+      </p>
+      <SettingsRow
+        label="EmbeddingGemma"
+        hint={t(
+          "About 0.6 GB · local indexing",
+          "Circa 0,6 GB · indicizzazione locale",
+        )}
+      >
+        <Button
+          disabled={!runtime.connected || locked || runtime.embeddingReady}
+          onClick={() => void download(EMBEDDING_MODEL)}
+        >
+          {runtime.embeddingReady
+            ? t("Ready", "Pronto")
+            : t("Download for documents", "Scarica per i documenti")}
+        </Button>
+      </SettingsRow>
+      {!runtime.connected && (
+        <p>
+          {t(
+            "Connect Ollama to download.",
+            "Connetti Ollama per scaricare il modello.",
+          )}
+        </p>
+      )}
+    </section>
+  );
+  return (
+    <div className="local-setup model-settings">
+      {setupMessage && (
+        <div className="notice" role="status">
+          {setup && <LoaderCircle className="spin" size={18} />}
+          <span>{setupMessage}</span>
+          {setup && (
             <button
               className="button compact"
-              onClick={() => abort.current?.abort()}
+              onClick={() => void window.siaasDesktop?.cancelSetup()}
             >
-              <X size={14} />
-              Cancel
+              Cancel download
             </button>
-          </div>
-        )}
-      </section>
+          )}
+        </div>
+      )}
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {downloading && (
+        <div className="notice" role="status">
+          <LoaderCircle className="spin" size={18} />
+          {downloading} · {progress}
+          <button
+            className="button compact"
+            onClick={() => abort.current?.abort()}
+          >
+            <X size={14} />
+            Cancel
+          </button>
+        </div>
+      )}
       <HardwareAdvisor
+        layout={(hardware, catalog) => (
+          <SettingsLayout
+            italian={it}
+            sections={[
+              {
+                id: "assignment",
+                label: t("Assignment", "Assegnazione"),
+                content: assignment,
+              },
+              {
+                id: "catalog",
+                label: t("Catalog", "Catalogo"),
+                content: catalog,
+              },
+              {
+                id: "hardware",
+                label: t("Compatibility", "Compatibilità"),
+                content: hardware,
+              },
+              {
+                id: "documents",
+                label: t("Documents", "Documenti"),
+                content: documents,
+              },
+            ]}
+          />
+        )}
         renderCatalog={(advice) => (
           <ModelCatalog
             runtime={runtime}
             advice={advice}
             selected={model}
-            busy={selecting || !!downloading}
+            busy={locked}
             onDownload={(id) => void download(id)}
-            onSelect={onModel ? selectModel : undefined}
+            onSelect={onModel ? (id) => selectModel("ollama/" + id) : undefined}
           />
         )}
         desktop

@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Run after npm run desktop:build. Uses a real local SQLite store and the shipped
 // server, with deterministic Ollama responses. No external service or GPU needed.
 import assert from "node:assert/strict";
@@ -110,7 +111,7 @@ try {
       SIAAS_RUNTIME: "desktop",
       SIAAS_DESKTOP_DEV: "1",
       VERCEL: "0",
-      SIAAS_DATA_DIR: directory,
+      ...fixtureEnv(directory),
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
@@ -278,6 +279,7 @@ try {
       exact: true,
     })
     .waitFor();
+  assert.equal(await page.locator(".overview-table").isVisible(), false, "Empty inventory exposes its status without a header-only table");
   empty = false;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await page

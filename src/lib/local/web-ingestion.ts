@@ -20,7 +20,7 @@ export function processWebSource(
   refresh = false,
   dependencies: Dependencies = {},
 ) {
-  const key = `${db.directory}:${id}`;
+  const key = `${db.directory}:${id}:${db.documentSnapshot(id).revision}`;
   const active = running.get(key);
   if (active) return active;
   const job = processSource(db, id, refresh, dependencies).finally(() =>
@@ -36,27 +36,33 @@ async function processSource(
   refresh: boolean,
   dependencies: Dependencies,
 ) {
-  let doc = db.get("documents", id);
+  let { doc, revision } = db.documentSnapshot(id);
   if (!doc?.source_url) return { status: "removed" };
   if (doc.enabled === false) return { status: doc.status };
   try {
     if (refresh || !doc.fetched_at) {
-      await saveWebKnowledge(
+      const saved = await saveWebKnowledge(
         db,
         doc.assistant_id,
         { documentId: id },
         dependencies.read,
       );
-      doc = db.get("documents", id);
+      ({ doc, revision } = db.documentSnapshot(id));
+      if (revision !== saved.revision) return { status: "revoked" };
     }
   } catch {
     const current = db.get("documents", id);
     const error =
       "Page unavailable. Check your connection or the website, then retry. Only readable public HTML and text pages are supported.";
-    if (current) {
-      db.put("documents", { ...current, error }, true);
-      db.syncKnowledgeFiles(current.assistant_id);
-    }
+    const written = db.transaction(() => {
+      const latest = db.documentSnapshot(id);
+      if (!latest.doc || latest.revision !== revision || latest.doc.lease_token)
+        return false;
+      db.put("documents", { ...latest.doc, error }, true);
+      return true;
+    });
+    if (written && current) db.syncKnowledgeFiles(current.assistant_id);
+    else return { status: "revoked" };
     return { status: current?.status ?? "removed", error };
   }
   if (!doc || doc.enabled === false)
@@ -68,6 +74,8 @@ async function processSource(
   } catch {
     // The acquired page can still be chunked and searched locally.
   }
+  if (db.documentSnapshot(id).revision !== revision)
+    return { status: "revoked" };
   const profile = embeddingProfile || LEXICAL_PROFILE;
   if (
     doc.status === "ready" &&
@@ -75,6 +83,7 @@ async function processSource(
   )
     return { status: "ready" };
   const claim = await db.rpc("claim_document_local", {
+    expected_revision: revision,
     target_profile: profile,
     target_document: id,
   });
@@ -106,20 +115,13 @@ async function processSource(
   } catch {
     const current = db.get("documents", id);
     const error = "Indexing failed. Check the local document model and retry.";
-    if (current && current.lease_token === claim.data) {
-      db.put(
-        "documents",
-        {
-          ...current,
-          status: "error",
-          error,
-          lease_token: null,
-          lease_until: null,
-        },
-        true,
-      );
-      db.syncKnowledgeFiles(current.assistant_id);
-    }
+    const failed = await db.rpc("fail_document_local", {
+      target_document: id,
+      target_profile: profile,
+      token: claim.data,
+      error,
+    });
+    if (failed.error) return { status: "revoked" };
     return { status: current ? "error" : "removed", error };
   }
 }

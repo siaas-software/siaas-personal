@@ -1,9 +1,6 @@
-import { installMediaAuthorization } from "./media-authorization";
-import {cleanMediaStaging} from "./media/worker";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
 import { researchSettingsSchema } from "../research";
-import { migrateExperimentalFeatures } from "../experimental";
 import { DatabaseSync } from "node:sqlite";
 import {
   copyFileSync,
@@ -14,9 +11,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import policy from "../../../scripts/lib/rc71.cjs";
 import { join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { removeEmptyLegacyDirectories } from "./legacy-cleanup";
 import { EMBEDDING_DIMENSIONS } from "../catalog";
 import { LOCAL_USER_ID } from "../runtime";
@@ -61,10 +58,9 @@ const relations: Record<Table, Record<string, Table>> = {
   },
 };
 export function dataDirectory() {
-  return resolve(
-    /* turbopackIgnore: true */ process.env.SIAAS_DATA_DIR ||
-      join(homedir(), ".siaas"),
-  );
+  const profile = policy.service();
+  if (!profile) throw Error("Missing verified profile.");
+  return profile;
 }
 export class LocalDatabase {
   readonly sql: DatabaseSync;
@@ -77,7 +73,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 11)
+    if (version.user_version > 12)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -123,17 +119,6 @@ export class LocalDatabase {
             true,
           );
       }
-    }
-    const workspace = this.get("workspaces", LOCAL_USER_ID)!;
-    if (!workspace.experimental_features) {
-      this.put(
-        "workspaces",
-        {
-          ...workspace,
-          experimental_features: migrateExperimentalFeatures(undefined),
-        },
-        true,
-      );
     }
     for (const assistant of this.rows("assistants")) {
       if (assistant.research?.version === 2) continue;
@@ -211,29 +196,19 @@ export class LocalDatabase {
         PRAGMA user_version=8;
       `));
     }
-    if (version.user_version < 9) this.transaction(() => this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS media_files (
-        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-        assistant_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
-        mime TEXT NOT NULL, digest TEXT NOT NULL, bytes BLOB NOT NULL
-      );
-      CREATE TRIGGER IF NOT EXISTS clear_moved_media AFTER UPDATE OF project_id ON assistants
-      WHEN OLD.project_id <> NEW.project_id BEGIN DELETE FROM media_files WHERE assistant_id=NEW.id; END;
-      PRAGMA user_version=9;
+    // Retire old hooks without touching stored files, settings or trace history.
+    if (version.user_version < 12) this.transaction(() => this.sql.exec(`
+      DROP TRIGGER IF EXISTS clear_moved_media;
+      DROP TRIGGER IF EXISTS media_assistant_update;
+      DROP TRIGGER IF EXISTS media_assistant_delete;
+      DROP TRIGGER IF EXISTS media_project_media_process_update;
+      DROP TRIGGER IF EXISTS media_project_media_process_delete;
+      DROP TRIGGER IF EXISTS media_workspace_media_process_update;
+      DROP TRIGGER IF EXISTS media_project_media_image_generate_update;
+      DROP TRIGGER IF EXISTS media_project_media_image_generate_delete;
+      DROP TRIGGER IF EXISTS media_workspace_media_image_generate_update;
+      PRAGMA user_version=12;
     `));
-    if (version.user_version < 10) this.transaction(() => this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS media_qualification (
-        file_id TEXT PRIMARY KEY REFERENCES media_files(id) ON DELETE CASCADE,
-        peak_job_commit_bytes INTEGER NOT NULL CHECK(peak_job_commit_bytes BETWEEN 1 AND 4831838208),
-        wall_ms INTEGER NOT NULL CHECK(wall_ms BETWEEN 1 AND 90000)
-      );
-      PRAGMA user_version=10;
-    `));
-    if (version.user_version < 11) this.transaction(() => {
-      installMediaAuthorization(this.sql);
-      this.sql.exec("PRAGMA user_version=11");
-    });
-    cleanMediaStaging(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,
@@ -258,19 +233,60 @@ export class LocalDatabase {
       throw e;
     }
   }
+  // RC7 can add a child without an enabled flag while a folder is off.
+  // Compute effective access on read. Do not migrate the stored profile or
+  // erase individual preferences when the folder is later turned back on.
+  readonly folderAllowsUse = `(
+    json_extract(d.body, '$.source_id') IS NULL OR EXISTS (
+      SELECT 1 FROM knowledge_sources f
+      WHERE f.id = json_extract(d.body, '$.source_id')
+        AND f.assistant_id = d.assistant_id
+        AND json_extract(f.body, '$.status') = 'connected'
+        AND coalesce(json_extract(f.body, '$.enabled'), 1) != 0
+    )
+  )`;
+  private selectRows(table: Table) {
+    if (table !== "documents") return `SELECT body FROM ${table}`;
+    return `SELECT CASE
+      WHEN coalesce(json_extract(d.body, '$.enabled'), 1) = 0 OR ${this.folderAllowsUse}
+        THEN d.body
+      ELSE json_set(json_insert(d.body, '$.chat_preference', json('true')),
+                    '$.enabled', json('false'))
+      END AS body FROM documents d`;
+  }
   get(table: Table, id: string): Row | null {
     const row = this.sql
-      .prepare(`SELECT body FROM ${table} WHERE id=?`)
+      .prepare(`${this.selectRows(table)} WHERE id=?`)
       .get(id) as { body: string } | undefined;
     return row ? JSON.parse(row.body) : null;
   }
   rows(table: Table): Row[] {
     return this.sql
-      .prepare(`SELECT body FROM ${table}`)
+      .prepare(this.selectRows(table))
       .all()
       .map((r) => JSON.parse(r.body as string));
   }
+  // Snapshot only the identities relevant to work on this document.
+  documentRevision(doc: Row) {
+    const source = doc.source_id && this.get("knowledge_sources", doc.source_id);
+    const assistant = this.get("assistants", doc.assistant_id);
+    return createHash("sha256").update(JSON.stringify([
+      doc.id, doc.import_revision, doc.assistant_id, assistant?.project_id, assistant?.project_revision,
+      doc.source_id, source?.link_revision, doc.relative_path, doc.storage_path,
+      doc.kind, doc.content_hash, doc.input_revision, doc.binding_revision,
+    ])).digest("hex");
+  }
+  // Capture the row and its parent generations under the same SQLite snapshot.
+  documentSnapshot(id: string) {
+    const read = () => {
+      const doc = this.get("documents", id);
+      return { doc, revision: doc && this.documentRevision(doc) };
+    };
+    return this.sql.isTransaction ? read() : this.transaction(read);
+  }
   put(table: Table, input: Row, replace = false): Row {
+    if (replace && !this.sql.isTransaction)
+      return this.transaction(() => this.put(table, input, true));
     const defaults: Partial<Record<Table, Row>> = {
       projects: { description: "", template_id: null, color: "#FFFFFF" },
       project_runs: { status: "running", steps: [], result: null },
@@ -322,6 +338,33 @@ export class LocalDatabase {
       )
         throw new Error("Risorsa collegata non valida.");
     }
+    // A round trip through another owner, exclusion or refresh must
+    // invalidate in-flight work even when the final bytes are identical.
+    if (table === "knowledge_sources" || table === "documents" || table === "assistants") {
+      const prior = replace ? this.get(table, row.id) : null;
+      const rotate = (key: string, fields: string[]) => {
+        if (!prior || fields.some((field) => row[field] !== prior[field]))
+          row[key] = randomUUID();
+        else row[key] = prior[key];
+      };
+      if (table === "knowledge_sources")
+        rotate("link_revision", ["path", "assistant_id", "enabled", "status", "recursive"]);
+      if (table === "assistants")
+        rotate("project_revision", ["project_id"]);
+      if (table === "documents") {
+        rotate("input_revision", [
+          "enabled", "source_id", "assistant_id", "relative_path",
+          "storage_path", "content_hash", "kind", "raw_text", "source_url",
+          "resolved_url", "fetched_at", "binding_revision",
+          // A concurrent parser that finishes second must not reset mappings.
+          ...(["csv", "xlsx"].includes(row.kind) ? ["status"] : []),
+        ]);
+        if (!row.lease_token) {
+          delete row.lease_revision;
+          delete row.lease_profile;
+        }
+      }
+    }
     const keys = ["id", "body", ...Object.keys(relations[table])];
     const params = [
       row.id,
@@ -352,7 +395,7 @@ export class LocalDatabase {
   async rpc(name: string, args: Row): Promise<Result> {
     try {
       const data = this.transaction(() => this.call(name, args));
-      if (name === "complete_document_local") {
+      if (name === "complete_document_local" || name === "fail_document_local") {
         const doc = this.get("documents", args.target_document);
         if (doc) this.syncKnowledgeFiles(doc.assistant_id);
       }
@@ -432,6 +475,8 @@ export class LocalDatabase {
       if (
         !d ||
         d.enabled === false ||
+        ["csv","xlsx"].includes(d.kind) ||
+        (a.expected_revision !== undefined && this.documentRevision(d) !== a.expected_revision) ||
         (d.status === "ready" && d.embedding_model === a.target_profile) ||
         (d.status === "processing" && d.lease_until > new Date().toISOString())
       )
@@ -444,6 +489,8 @@ export class LocalDatabase {
           status: "processing",
           error: null,
           attempts: d.attempts + 1,
+          lease_revision: this.documentRevision(d),
+          lease_profile: a.target_profile,
           lease_token: token,
           lease_until: new Date(Date.now() + 300_000).toISOString(),
         },
@@ -451,10 +498,17 @@ export class LocalDatabase {
       );
       return token;
     }
-    if (name === "complete_document_local") {
+    if (name === "complete_document_local" || name === "fail_document_local") {
       const d = this.get("documents", a.target_document);
-      if (!d || d.status !== "processing" || d.lease_token !== a.token)
+      if (!d || d.enabled === false || d.status !== "processing" || !a.token ||
+          d.lease_token !== a.token || d.lease_profile !== a.target_profile || !(Date.parse(d.lease_until) > Date.now()) ||
+          d.lease_revision !== this.documentRevision(d))
         throw new Error("Elaborazione scaduta.");
+      if (name === "fail_document_local") {
+        this.put("documents", { ...d, status: "error", error: a.error,
+          lease_token: null, lease_until: null }, true);
+        return null;
+      }
       if (!Array.isArray(a.chunks) || !a.chunks.length || a.chunks.length > 150)
         throw new Error("Frammenti non validi.");
       for (const c of a.chunks) {
@@ -494,6 +548,7 @@ export class LocalDatabase {
         },
         true,
       );
+      if (!(Date.parse(d.lease_until) > Date.now())) throw new Error("Elaborazione scaduta.");
       return null;
     }
     if (name === "match_documents_local") {

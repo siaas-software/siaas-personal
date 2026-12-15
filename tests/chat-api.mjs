@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Run after npm run desktop:build. Exercises the shipped server without access
 // to the project's node_modules, using SQLite and a deterministic Ollama fixture.
 import { createServer } from "node:http";
@@ -201,7 +202,7 @@ try {
       SIAAS_RUNTIME: "desktop",
       SIAAS_DESKTOP_DEV: "1",
       VERCEL: "0",
-      SIAAS_DATA_DIR: join(directory, "data"),
+      ...fixtureEnv(directory),
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,

@@ -1,3 +1,4 @@
+import { NODE_VERSION } from "./lib/distribution.mjs";
 import {
   cp,
   mkdir,
@@ -9,28 +10,28 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { checkBuildRoot, checkOutput, assertNoImageRuntime } from "./build-policy.mjs";
+checkBuildRoot();
+checkOutput(".next/standalone");
+assertNoImageRuntime(".next/standalone");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
-if (Number(process.versions.node.split(".")[0]) < 24)
+const runtimePin = JSON.parse(await readFile("runtime.json", "utf8"));
+if (process.versions.node !== NODE_VERSION || runtimePin.nodeVersion !== NODE_VERSION)
   throw new Error(
-    "Packaging requires Node 24+ (private runtime with Zstandard support).",
+    "Packaging requires the exact private Node version in runtime.json.",
   );
 await rm(".desktop", { recursive: true, force: true });
 await mkdir(".desktop/app", { recursive: true });
 await cp("desktop", ".desktop/app/desktop", { recursive: true });
 await cp("LICENSE", ".desktop/app/LICENSE");
 await cp("THIRD_PARTY_NOTICES.md", ".desktop/app/THIRD_PARTY_NOTICES.md");
-await mkdir(".desktop/app/services/morphic", { recursive: true });
-await cp("services/morphic/LICENSE", ".desktop/app/services/morphic/LICENSE");
-await cp("services/morphic/NOTICE", ".desktop/app/services/morphic/NOTICE");
-await mkdir(".desktop/app/services/laya", { recursive: true });
-await cp("services/laya/LICENSE", ".desktop/app/services/laya/LICENSE");
 await writeFile(
   ".desktop/app/package.json",
   JSON.stringify(
     {
-      name: pkg.name,
-      productName: "SIAAS Personal",
-      desktopName: "siaas.desktop",
+      name: "siaas-personal-rc71",
+      productName: "SIAAS Personal RC7.1",
+      desktopName: "siaas-rc71.desktop",
       version: pkg.version,
       description: pkg.description,
       author: pkg.author,
@@ -69,6 +70,16 @@ await cp(".next/standalone", ".desktop/resources/server", {
   recursive: true,
   dereference: true,
 });
+const service = ".desktop/resources/server";
+// Only one server entry may ship. Do not ship the standalone wrapper separately.
+const compiled = join(service, "server-bound.js");
+await cp("scripts/lib/rc71-packaged.cjs", join(service, "rc71-packaged.cjs"));
+await writeFile(
+  join(service, "server.js"),
+  'import rc71Guard from "./rc71-packaged.cjs";\nrc71Guard.start(import.meta.url);\n' +
+    (await readFile(compiled, "utf8")),
+);
+await rm(compiled);
 const runtime = join(
   ".desktop/resources/runtime",
   process.platform === "win32" ? "node.exe" : "node",
@@ -103,6 +114,7 @@ const helperBuild = await build({
 // Inventory the actual bundled dependency inputs, not merely production npm edges.
 const tarInputs = Object.keys(helperBuild.metafile.inputs).filter(path => path.startsWith("node_modules/tar/"));
 if (!tarInputs.length) throw new Error("Missing bundled tar dependency evidence.");
+await cp("node_modules/tar/LICENSE.md", ".desktop/resources/helpers/tar-LICENSE.md");
 const tarPackage = JSON.parse(await readFile("node_modules/tar/package.json", "utf8"));
 await writeFile(".desktop/resources/helpers/dependencies.json", JSON.stringify({
   tar: { version: tarPackage.version, inputs: tarInputs.sort() },

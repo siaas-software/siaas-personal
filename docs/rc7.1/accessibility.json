@@ -1,0 +1,152 @@
+{
+  "productRevision": "05b57be1dd31ea47c1abbc723519c25cb0633aef",
+  "tool": "axe-core 4.14.1",
+  "rules": [
+    "wcag2a",
+    "wcag2aa",
+    "wcag21a",
+    "wcag21aa"
+  ],
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "states": {
+    "projects": {
+      "passes": 22,
+      "violations": [],
+      "incomplete": []
+    },
+    "overview": {
+      "passes": 23,
+      "violations": [],
+      "incomplete": []
+    },
+    "actions": {
+      "passes": 21,
+      "violations": [],
+      "incomplete": []
+    },
+    "templates": {
+      "passes": 22,
+      "violations": [],
+      "incomplete": []
+    },
+    "settings": {
+      "passes": 21,
+      "violations": [],
+      "incomplete": []
+    },
+    "assistant": {
+      "passes": 27,
+      "violations": [],
+      "incomplete": []
+    },
+    "inspector": {
+      "passes": 29,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": [
+            {
+              "target": [
+                ".web-knowledge > h3"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                ".web-knowledge > .small.muted"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "label[for=\"knowledge-uri\"]"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                ".section-toolbar > div:nth-child(1) > h2"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ]
+    },
+    "shortcuts": {
+      "passes": 28,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "nodes": [
+            {
+              "target": [
+                ".web-knowledge > h3"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                ".web-knowledge > .small.muted"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                "label[for=\"knowledge-uri\"]"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            },
+            {
+              "target": [
+                ".section-toolbar > div:nth-child(1) > h2"
+              ],
+              "summary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+            }
+          ]
+        }
+      ]
+    },
+    "project": {
+      "passes": 24,
+      "violations": [],
+      "incomplete": []
+    },
+    "project-configuration": {
+      "passes": 22,
+      "violations": [],
+      "incomplete": []
+    }
+  },
+  "inspectorChecksAfterScroll": [
+    {
+      "selector": ".web-knowledge > h3",
+      "passes": 1,
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "selector": ".web-knowledge > .small.muted",
+      "passes": 1,
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "selector": "label[for=\"knowledge-uri\"]",
+      "passes": 1,
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "selector": ".section-toolbar > div:nth-child(1) > h2",
+      "passes": 1,
+      "violations": [],
+      "incomplete": []
+    }
+  ]
+}

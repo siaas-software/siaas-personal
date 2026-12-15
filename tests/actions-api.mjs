@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Real compiled desktop HTTP + SQLite; Ollama is a deterministic local fixture.
 // Run after npm run desktop:build. No real-model quality or Docker claim.
 import assert from "node:assert/strict";
@@ -131,7 +132,7 @@ async function start() {
       NODE_ENV: "production",
       VERCEL: "0",
       SIAAS_RUNTIME: "desktop",
-      SIAAS_DATA_DIR: directory,
+      ...fixtureEnv(directory),
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
       OLLAMA_BASE_URL: ollamaURL,
@@ -209,7 +210,7 @@ try {
   const builtins = (await api("/api/actions")).body;
   assert.deepEqual(
     builtins.map((a) => a.id),
-    ["builtin:mindmap", "builtin:report", "builtin:flashcards", "builtin:quiz", "builtin:list-sources","builtin:media"],
+    ["builtin:mindmap", "builtin:report", "builtin:flashcards", "builtin:quiz", "builtin:list-sources"],
   );
   for (const action of builtins) {
     assert.equal(
@@ -324,7 +325,7 @@ try {
     (await api(`/api/actions/${id}`)).body.markdown,
     edited.body.markdown,
   );
-  assert.equal((await api("/api/actions")).body.length, 7);
+  assert.equal((await api("/api/actions")).body.length, builtins.length + 1);
   assert.equal(
     (await api("/api/actions/models")).body.modelId,
     "ollama/test:3b",
@@ -369,7 +370,7 @@ try {
       assert.equal(result.body.preview, null);
       assert.equal(result.body.markdown, null);
     } else assert(result.status >= 400, JSON.stringify(result));
-    assert.equal((await api("/api/actions")).body.length, 7);
+    assert.equal((await api("/api/actions")).body.length, builtins.length + 1);
   }
   behavior = "normal";
   const project = (

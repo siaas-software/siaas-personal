@@ -1,3 +1,4 @@
+import { fixtureEnv } from "./rc71-profile.mjs";
 // Acceptance test against the real standalone desktop HTTP server and SQLite.
 // Only Ollama model discovery is simulated; no personal data or installed app is used.
 import { chromium } from "playwright";
@@ -73,7 +74,7 @@ async function start() {
       SIAAS_DESKTOP_DEV: "1",
       SIAAS_DESKTOP_KEY: key,
       SIAAS_DESKTOP_ORIGIN: origin,
-      SIAAS_DATA_DIR: join(directory, "data"),
+      ...fixtureEnv(directory),
       VERCEL: "0",
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
       NEXT_TELEMETRY_DISABLED: "1",
@@ -177,10 +178,8 @@ try {
   );
   expected.push(
     ["business-launch-plan", "Business Launch & Business Plan", "rgb(249, 243, 217)", "rgb(98, 80, 22)", "#F9F3D9"],
-    ["ai-image-studio", "AI Image Studio", "rgb(251, 234, 240)", "rgb(121, 52, 78)", "#FBEAF0"],
-    ["ai-video-studio", "AI Video Studio", "rgb(233, 237, 241)", "rgb(52, 68, 83)", "#E9EDF1"],
   );
-  assert.equal(templates.length, 11);
+  assert.equal(templates.length, 9);
   const contrast = (a, b) => {
     const luminance = (color) => {
       const [r, g, b] = color
@@ -363,7 +362,7 @@ try {
   assert.deepEqual(await api("/api/templates"), templates);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: all eleven cards/previews, normal/hover/focus contrast at 1440/390px, browser project creation, template/project exports and HTTP/SQLite restart persistence.",
+    "PASS: all nine cards/previews, normal/hover/focus contrast at 1440/390px, browser project creation, template/project exports and HTTP/SQLite restart persistence.",
   );
 } finally {
   await browser?.close();

@@ -2,6 +2,15 @@
 // These assertions are not a substitute for actually running a browser.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+export async function openDataConfiguration(page) {
+  await page.getByRole("button", { name: "orders.csv", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Data configuration", exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: "Structured Data Analysis", exact: true })
+    .waitFor();
+}
 export async function verifyRc2Visuals(
   page,
   api,
@@ -20,15 +29,8 @@ export async function verifyRc2Visuals(
       name: project.name,
       color,
     });
-    await page.goto(
-      new URL(`/?project=${project.id}&assistant=${assistant.id}`, page.url())
-        .href,
-    );
-    await page.locator(".assistant-workbench").waitFor();
-    await page
-      .getByRole("heading", { name: "Structured Data Analysis", exact: true })
-      .waitFor();
-    await page.waitForFunction(expected => {
+    await page.goto(new URL(`/?project=${project.id}`, page.url()).href);
+    await page.waitForFunction((expected) => {
       const main = document.querySelector(".project-detail");
       return main && getComputedStyle(main).backgroundColor === expected;
     }, rgb);
@@ -38,39 +40,35 @@ export async function verifyRc2Visuals(
         .evaluate((el) => getComputedStyle(el).backgroundColor),
       rgb,
     );
-    for (const selector of [
-      ".knowledge-panel",
-      ".workbench-chat",
-      ".chat-layout",
-      ".shortcut-sidebar",
-      ".assistant-heading .assistant-icon",
-      ".chat-top .assistant-icon",
-      ".app-footer",
-    ])
+    await page.goto(
+      new URL(`/?project=${project.id}&assistant=${assistant.id}`, page.url())
+        .href,
+    );
+    await page.locator(".assistant-workbench").waitFor();
+    await openDataConfiguration(page);
+    for (const selector of [".ds-knowledge", ".workbench-chat", ".ds-context"])
       assert.equal(
         await page
           .locator(selector)
           .first()
           .evaluate((el) => getComputedStyle(el).backgroundColor),
-        "rgb(255, 255, 255)",
+        selector === ".ds-knowledge"
+          ? "rgba(0, 0, 0, 0)"
+          : "rgb(255, 255, 255)",
         selector,
       );
-    assert.equal(
-      await page.locator(".structured-advanced").getAttribute("open"),
-      null,
-    );
-    assert.equal(
-      await page
-        .getByRole("button", { name: "Confirm mapping", exact: true })
-        .first()
-        .isVisible(),
-      false,
-    );
+    for (const selector of [".structured-advanced", ".column-options"])
+      assert.equal(
+        await page.locator(selector).first().getAttribute("open"),
+        null,
+      );
+    assert.equal(await page.locator(".structured-knowledge table").count(), 0);
+    const confirm = page
+      .getByRole("button", { name: "Confirm mapping", exact: true })
+      .first();
+    assert(await confirm.isVisible());
     assert.notEqual(
-      await page
-        .locator(".knowledge-panel .button.primary")
-        .first()
-        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      await confirm.evaluate((el) => getComputedStyle(el).backgroundColor),
       "rgb(255, 255, 255)",
     );
     await page.screenshot({
@@ -87,11 +85,8 @@ export async function verifyRc2Visuals(
     [otherProject, otherAssistant, "rgb(229, 247, 238)"],
     [project, assistant, "rgb(233, 240, 250)"],
   ]) {
-    await page.goto(
-      new URL(`/?project=${p.id}&assistant=${a.id}`, page.url()).href,
-    );
-    await page.locator(".assistant-workbench").waitFor();
-    await page.waitForFunction(expected => {
+    await page.goto(new URL(`/?project=${p.id}`, page.url()).href);
+    await page.waitForFunction((expected) => {
       const main = document.querySelector(".project-detail");
       return main && getComputedStyle(main).backgroundColor === expected;
     }, rgb);
@@ -102,6 +97,11 @@ export async function verifyRc2Visuals(
       rgb,
     );
   }
+  await page.goto(
+    new URL(`/?project=${project.id}&assistant=${assistant.id}`, page.url())
+      .href,
+  );
+  await page.locator(".assistant-workbench").waitFor();
   const button = page.locator(".send-button");
   assert(await button.isDisabled(), "idle empty composer remains disabled");
   await page.getByPlaceholder("Type a message…").fill("Quanto fa 2 + 2?");
@@ -170,6 +170,6 @@ export async function verifyRc2Visuals(
     await page.emulateMedia({ reducedMotion: "no-preference" });
   }
   console.log(
-    "PASS actual browser: three palettes, white panels, retained functional green, advanced settings hidden, idle/generating/disabled states, original stars, reduced motion and screenshots.",
+    "PASS actual browser: three palettes, white panels, distinct primary action, advanced settings hidden, idle/generating/disabled states, original stars, reduced motion and screenshots.",
   );
 }

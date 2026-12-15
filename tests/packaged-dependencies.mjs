@@ -12,13 +12,54 @@ const helper=await readFile(join(root,'helpers/install-ollama.cjs'));
 assert(helper.includes(Buffer.from('node_modules/tar/')));
 assert(!helper.includes(Buffer.from('node_modules/app-builder-lib/')));
 assert(!helper.includes(Buffer.from('node_modules/node-gyp/')));
+for (const [packaged, upstream] of [
+  ['server/licenses/zod/LICENSE', 'node_modules/zod/LICENSE'],
+  ['server/licenses/react-markdown/license', 'node_modules/react-markdown/license'],
+  ['server/licenses/@langchain/core/LICENSE', 'node_modules/@langchain/core/LICENSE'],
+  ['server/licenses/@fluentui/react-components/LICENSE', 'node_modules/@fluentui/react-components/LICENSE'],
+  ['server/licenses/@griffel/react/LICENSE.md', 'node_modules/@griffel/react/LICENSE.md'],
+  ...['fluent-system-icons-2.0.348-LICENSE', 'embla-carousel-8.6.0-LICENSE'].map(file => [
+    'server/docs/licensing/notices/' + file, 'docs/licensing/notices/' + file,
+  ]),
+  ['helpers/tar-LICENSE.md', 'node_modules/tar/LICENSE.md'],
+]) {
+  assert.deepEqual(await readFile(join(root, packaged)), await readFile(upstream), packaged);
+}
+// Compare the entire upstream license set independently of Next's file trace.
+// The supplemental directory must never introduce executables or package stubs.
+const upstream = resolve('node_modules/next/dist/compiled');
+const supplemental = join(root, 'server/licenses/next-compiled');
+const expected = (await readdir(upstream, {recursive:true}))
+  .filter(path => /(^|[\\/])LICENSE$/.test(path)).sort();
+assert.equal(expected.length, 131, 'Review compiled notices when changing the pinned Next.js package');
+const actual = [];
+async function collectNotices(folder = '') {
+  for (const entry of await readdir(join(supplemental, folder), {withFileTypes:true})) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) await collectNotices(path);
+    else {
+      assert(entry.isFile(), path);
+      actual.push(path);
+    }
+  }
+}
+await collectNotices();
+assert.deepEqual(actual.sort(), expected, 'Unexpected Next.js compiled notice set');
+for (const path of expected) {
+  assert.deepEqual(await readFile(join(supplemental, path)), await readFile(join(upstream, path)), path);
+}
+for (const icon of ['icon.png', 'icon.ico', 'icon.icns', 'icon-provenance.json']) {
+  assert.deepEqual(await readFile(join(root,'branding',icon)), await readFile(join('build',icon)), icon);
+}
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){
   const path=join(dir,ent.name);
+  assert.doesNotMatch(ent.name, /^(?:sharp|libvips)(?:$|[-.])/i, path);
   if(ent.isDirectory())await scan(path);
   else if(ent.name==='package.json'){
    const pkg=JSON.parse(await readFile(path,'utf8'));
+   assert.doesNotMatch(pkg.name ?? "", /^(?:sharp|@img\/sharp-.*|libvips)$/i, path);
    if(['tar','glob','node-gyp','app-builder-lib'].includes(pkg.name))vulnerable.push([pkg.name,pkg.version??null,path.slice(root.length+1).replaceAll('\\','/')]);
   }
  }
@@ -34,15 +75,17 @@ if (process.argv.includes('--managed')) {
  assert.deepEqual(files, [
    'LICENSE','THIRD_PARTY_NOTICES.md','desktop/main.cjs','desktop/ollama-assets.json',
    'desktop/ollama-manager.cjs','desktop/preload.cjs','desktop/safe-zip.cjs','desktop/updates.cjs',
-   'package.json','services/laya/LICENSE','services/morphic/LICENSE','services/morphic/NOTICE'
+   'package.json'
  ], 'Unexpected selection in installed application archive');
- assert.deepEqual(vulnerable, [], 'Managed server must exclude build tools and compiler archive parser');
- const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');
- assert.equal(guard,'throw new Error("Compiler archive acquisition disabled in managed installation");\n');
-} else {
- assert.deepEqual(vulnerable,[['tar',null,'server/node_modules/next/dist/compiled/tar/package.json']],'Unexpected packaged tar/build tooling');
- const compiledTar=await readFile(join(root,'server/node_modules/next/dist/compiled/tar/index.min.js'));
- assert.deepEqual(compiledTar,await readFile('node_modules/next/dist/compiled/tar/index.min.js'));
- compiledTarDigest=createHash('sha256').update(compiledTar).digest('hex');
+}
+// Developer and managed builds now enforce the same acquisition policy.
+assert.deepEqual(vulnerable, [], 'Server must exclude build tools and compiler archive parser');
+const guard = await readFile(join(root,'server/node_modules/next/dist/lib/download-swc.js'),'utf8');
+assert.equal(guard,'throw new Error("Compiler archive acquisition disabled in managed installation");\n');
+const native = 'docs/licensing/notices/native';
+const hashes = JSON.parse(await readFile(join(native, 'sha256.json')));
+for (const [file, digest] of Object.entries(hashes)) {
+ const bytes = await readFile(join(root, 'server', native, file));
+ assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, file);
 }
 console.log(JSON.stringify({tar:manifest.tar.version,tarInputs:manifest.tar.inputs.length,helperSha256:createHash('sha256').update(helper).digest('hex'),additionalTarInventory:vulnerable, nextCompiledTarSha256:compiledTarDigest,result:'PASS'}));

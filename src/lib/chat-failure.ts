@@ -2,8 +2,6 @@
 // means a non-idempotent server operation did not complete.
 export function chatFailureMessage(error: unknown, italian = false) {
   const message = error instanceof Error ? error.message : "";
-  if (/\[media-[a-z-]+(?:, exit \d+)?(?:, sd-cli \d+)?\]$/.test(message))
-    return message;
   const reason =
     (error instanceof Error && error.name === "AbortError") ||
     message === "Approval cancelled."

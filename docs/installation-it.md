@@ -1,12 +1,20 @@
 # Installazione, runtime gestito e aggiornamenti
 
-SIAAS Personal funziona localmente con Electron e Ollama. L’installer distribuito non richiede account, API AI a pagamento, Node.js globale, npm o Git e non modifica NVM. Gli sviluppatori possono continuare a usare il proprio Node.js con `npm ci` e `npm run desktop:dev`.
+**RC7.1 in anteprima · installazione sospesa.** Nessuna piattaforma è approvata. Sono previste solo nuove installazioni gestite dallo ZIP ufficiale dei sorgenti su Windows x64 (PowerShell) e Ubuntu 22.04 x64 glibc (Bash), con la sandbox di Chromium funzionante. La CLI compatibile è limitata alla prima installazione di Personal nello stesso ambiente Ubuntu. Ubuntu 24.04 e le altre distribuzioni Linux sono escluse per questa versione desktop. Sono esclusi macOS, Arm64 e i pacchetti autonomi.
+
+La cartella `.siaas-personal-1.1.0-rc.7.1` deve essere assente nella home dell’utente. Il programma crea un profilo separato e ne verifica l’appartenenza a ogni avvio. Conserva RC7 e i suoi dati separatamente. Non riutilizzare, copiare, collegare o importare altri profili. Percorsi personalizzati, reinstallazione, migrazione, aggiornamento sul posto e ritorno a RC7 con il profilo condiviso non sono supportati. Non aprire i dati di RC7.1 con RC7.
+
+Se l’installazione si interrompe, conserva la cartella intera, i dati di registrazione, i log e i file di blocco. Non riprovare e non usare la disinstallazione per canale, che potrebbe agire sulla versione precedente. Chiudi tutte le istanze, verifica un backup a freddo e richiedi assistenza. Salva a parte le cartelle collegate. Ripristina RC7 solo da un suo backup verificato in un percorso separato. Mantieni tutti i dati più recenti. Le istruzioni per le versioni pubblicate non si applicano a RC7.1.
+
+## Canale stabile già pubblicato
+
+SIAAS Personal funziona localmente con Electron e Ollama. L’installer distribuito non richiede account, API AI a pagamento, Node.js globale, npm o Git e non modifica NVM. Gli sviluppatori possono continuare a usare il proprio Node.js con `npm run desktop:install` e `npm run desktop`.
 
 ## Requisiti e disponibilità
 
 Serve un desktop Windows, macOS o Linux a 64 bit (x64 o arm64), connessione Internet per l’installazione e i modelli, memoria e spazio adeguati; considera almeno 10 GB liberi come punto di partenza. Linux richiede le librerie di Electron e una sessione grafica; le dipendenze native possono richiedere gli strumenti di compilazione del sistema. Le protezioni macOS restano attive. Gli script non aggirano TLS, Gatekeeper o le policy di PowerShell.
 
-Il bootstrap non richiede Node.js preinstallato. Windows usa PowerShell 5.1+ e gli strumenti archivio di Windows. macOS/Linux richiedono Bash, curl, tar, unzip e sha256sum o shasum. L’uso normale non richiede Docker. Ragionamento avanzato (Beta) e Ricerca web avanzata (Beta) sono opzionali e indipendenti, entrambi disattivati per impostazione predefinita; attivarli richiede Docker Engine 20.10+ (container Linux, x64/arm64), Compose v2 e consenso esplicito in Impostazioni → Funzionalità sperimentali. Ricerca web avanzata richiede anche il consenso per assistente; documenti e siti configurati condividono il percorso standard senza Docker. Vedi la guida alla ricerca.
+Il bootstrap non richiede Node.js preinstallato. Windows usa PowerShell 5.1+ e gli strumenti archivio di Windows. macOS/Linux richiedono Bash, curl, tar, unzip e sha256sum o shasum. L’uso normale non richiede Docker.
 
 
 ## Installazioni esistenti
@@ -36,7 +44,7 @@ Lo script rileva sistema e architettura, verifica gli archivi, compila l’app e
 
 ## Node.js gestito dall’applicazione
 
-La distribuzione usa **Node.js 24.22.0 LTS**, registrato in `runtime.json` e nella specifica di ogni release. Il packaging desktop richiede il supporto Zstandard di Node 24. Gli archivi ufficiali coprono Windows/macOS/Linux x64 e arm64. Runtime e build Linux x64 sono stati verificati in questo ambiente; Windows, macOS e arm64 richiedono ancora prove native.
+La distribuzione usa **Node.js 24.24.0 LTS**, registrato in `runtime.json` e nella specifica di ogni release. Il packaging desktop richiede il supporto Zstandard di Node 24. Gli archivi ufficiali coprono Windows/macOS/Linux x64 e arm64. Runtime e build Linux x64 sono stati verificati in questo ambiente; Windows, macOS e arm64 richiedono ancora prove native.
 
 Cartelle predefinite:
 

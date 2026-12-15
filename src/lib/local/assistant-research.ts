@@ -145,8 +145,8 @@ export async function retrieveAssistantSources(
       return sources
         .filter((s) => {
           options.signal.throwIfAborted();
-          const doc = docs.get(s.document_id);
-          if (!doc) return false;
+          const doc = options.db.get("documents", s.document_id);
+          if (!docs.has(s.document_id) || !doc || doc.assistant_id !== options.assistantId || doc.enabled === false || doc.status !== "ready") return false;
           if (doc.source_id && !checked.has(doc.id)) {
             readLinkedDocument(options.db, doc);
             checked.add(doc.id);
@@ -165,6 +165,9 @@ export async function prepareAssistantResearch(
   return runResearchWorkflow({
     ...options,
     sources,
+    websiteEnabled: (url) => !options.db.rows("documents").some(d =>
+      d.assistant_id === options.assistantId && d.enabled === false &&
+      (d.source_url === url || d.resolved_url === url)),
     settings: researchSettingsSchema.parse(
       options.db.get("assistants", options.assistantId)?.research ?? {},
     ),

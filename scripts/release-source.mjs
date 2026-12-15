@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { releaseVersion, runtimeAsset } from "./lib/distribution.mjs";
+import { releaseTargets, releaseVersion, runtimeAsset } from "./lib/distribution.mjs";
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const runtime = JSON.parse(readFileSync("runtime.json", "utf8"));
 if (!releaseVersion(pkg.version))
@@ -73,40 +73,40 @@ if (pkg.version.includes("-rc.")) {
   const bytes = readFileSync(join("dist-source", prefix + "-source.zip"));
   const all = {},
     lines = [];
-  for (const platform of ["win32", "darwin", "linux"])
-    for (const arch of ["x64", "arm64"]) {
-      const r = runtimeAsset(runtime.nodeVersion, platform, arch),
-        sha = hashes.get(r.name);
-      if (!/^[a-f0-9]{64}$/.test(sha || ""))
-        throw Error("Missing runtime hash");
-      const m = {
-        schemaVersion: 1,
-        version: pkg.version,
+  for (const target of releaseTargets(pkg.version)) {
+    const [platform, arch] = target.split("-");
+    const r = runtimeAsset(runtime.nodeVersion, platform, arch),
+      sha = hashes.get(r.name);
+    if (!/^[a-f0-9]{64}$/.test(sha || ""))
+      throw Error("Missing runtime hash");
+    const m = {
+      schemaVersion: 1,
+      version: pkg.version,
+      platform,
+      arch,
+      name: prefix + "-source.zip",
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      downloadUrl: `https://github.com/siaas-software/siaas-personal/releases/download/v${pkg.version}/${prefix}-source.zip`,
+      runtime: { version: runtime.nodeVersion, ...r, sha256: sha },
+    };
+    all[platform + "-" + arch] = m;
+    lines.push(
+      [
         platform,
         arch,
-        name: prefix + "-source.zip",
-        size: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-        downloadUrl: `https://github.com/siaas-software/siaas-personal/releases/download/v${pkg.version}/${prefix}-source.zip`,
-        runtime: { version: runtime.nodeVersion, ...r, sha256: sha },
-      };
-      all[platform + "-" + arch] = m;
-      lines.push(
-        [
-          platform,
-          arch,
-          m.version,
-          m.name,
-          m.size,
-          m.sha256,
-          m.downloadUrl,
-          m.runtime.version,
-          m.runtime.name,
-          m.runtime.sha256,
-          m.runtime.url,
-        ].join("\t"),
-      );
-    }
+        m.version,
+        m.name,
+        m.size,
+        m.sha256,
+        m.downloadUrl,
+        m.runtime.version,
+        m.runtime.name,
+        m.runtime.sha256,
+        m.runtime.url,
+      ].join("\t"),
+    );
+  }
   writeFileSync(
     join("dist-source", "rc-manifests.json"),
     JSON.stringify(all, null, 2) + "\n",

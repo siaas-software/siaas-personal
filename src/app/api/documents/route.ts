@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     if (isDesktop())
       fields.push(
         "enabled",
+        "chat_preference",
         "source_id",
         "relative_path",
         "source_url",
