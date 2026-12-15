@@ -1,14 +1,18 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
+  images: { unoptimized: true },
   ...(process.env.SIAAS_BUILD_DESKTOP === "1"
     ? { output: "standalone" as const }
     : {}),
   outputFileTracingExcludes: {
     "/*": [
+      "./node_modules/sharp/**",
+      "./node_modules/@img/sharp-*/**",
       "./test-results/**",
       "./.env*",
       "./desktop/**",
       "./tests/**",
+      "./scripts/generate-icons.mjs",
       "./scripts/wan-worker/**",
       "./scripts/verify-rc7-video.mjs",
       // RC7 engineering instructions and qualification receipts stay in Git.

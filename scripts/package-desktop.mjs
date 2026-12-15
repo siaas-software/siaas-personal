@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkBuildRoot, checkOutput, runBuild } from "./build-policy.mjs";
+import { assertNoImageRuntime, checkBuildRoot, checkOutput, runBuild } from "./build-policy.mjs";
 
 const options = process.argv.slice(2);
 assert(
@@ -8,6 +8,7 @@ assert(
 );
 checkBuildRoot();
 checkOutput(".desktop");
+assertNoImageRuntime(".desktop");
 await runBuild(
   [
     "node_modules/electron-builder/cli.js",

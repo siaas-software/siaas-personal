@@ -48,21 +48,18 @@ assert.deepEqual(actual.sort(), expected, 'Unexpected Next.js compiled notice se
 for (const path of expected) {
   assert.deepEqual(await readFile(join(supplemental, path)), await readFile(join(upstream, path)), path);
 }
-if (process.platform === 'win32' && process.arch === 'x64') {
-  const binding = 'node_modules/@img/sharp-win32-x64';
-  const installed = join(root, 'server', binding);
-  for (const file of ['package.json', 'index.cjs', 'LICENSE', 'README.md', 'versions.json',
-    'lib/sharp-win32-x64-0.35.5.node', 'lib/libvips-42.dll', 'lib/libvips-cpp-8.18.7.dll']) {
-    assert.deepEqual(await readFile(join(installed, file)), await readFile(join(binding, file)), file);
-  }
+for (const icon of ['icon.png', 'icon.ico', 'icon.icns', 'icon-provenance.json']) {
+  assert.deepEqual(await readFile(join(root,'branding',icon)), await readFile(join('build',icon)), icon);
 }
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){
   const path=join(dir,ent.name);
+  assert.doesNotMatch(ent.name, /^(?:sharp|libvips)(?:$|[-.])/i, path);
   if(ent.isDirectory())await scan(path);
   else if(ent.name==='package.json'){
    const pkg=JSON.parse(await readFile(path,'utf8'));
+   assert.doesNotMatch(pkg.name ?? "", /^(?:sharp|@img\/sharp-.*|libvips)$/i, path);
    if(['tar','glob','node-gyp','app-builder-lib'].includes(pkg.name))vulnerable.push([pkg.name,pkg.version??null,path.slice(root.length+1).replaceAll('\\','/')]);
   }
  }

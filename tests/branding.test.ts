@@ -2,7 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import sharp from "sharp";
+function pngSize(data: Buffer) {
+  assert.equal(data.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(data.toString("ascii", 12, 16), "IHDR");
+  assert.equal(data[25], 6, "Expected RGBA");
+  assert.equal(data.readUInt32BE(16), data.readUInt32BE(20));
+  return data.readUInt32BE(16);
+}
 const source = readFileSync(new URL("../src/app/icon.svg", import.meta.url));
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -12,6 +18,7 @@ test("desktop icon provenance binds every platform artifact to the original hand
   const provenance = JSON.parse(artifact("icon-provenance.json").toString());
   assert.equal(provenance.sourceSha256, digest(source));
   assert.equal(provenance.source, "src/app/icon.svg");
+  assert.deepEqual(Object.keys(provenance.icons).sort(), ["icon.icns", "icon.ico", "icon.png"]);
   for (const [name, metadata] of Object.entries(provenance.icons) as [
     string,
     { sha256: string; bytes: number },
@@ -21,7 +28,7 @@ test("desktop icon provenance binds every platform artifact to the original hand
     assert.equal(bytes.length, metadata.bytes);
   }
 });
-test("Windows ICO contains seven correctly sized images matching the original artwork", async () => {
+test("Windows ICO contains seven correctly sized RGBA images", () => {
   const ico = artifact("icon.ico");
   assert.equal(ico.readUInt16LE(0), 0);
   assert.equal(ico.readUInt16LE(2), 1);
@@ -32,25 +39,13 @@ test("Windows ICO contains seven correctly sized images matching the original ar
       length = ico.readUInt32LE(at + 8),
       offset = ico.readUInt32LE(at + 12);
     assert(offset >= 118 && offset + length <= ico.length);
-    const png = ico.subarray(offset, offset + length),
-      meta = await sharp(png).metadata();
-    assert.equal(meta.width, size);
-    assert.equal(meta.height, size);
-    assert(meta.hasAlpha);
-    const original = await sharp(source, {
-      density: Math.ceil((size / 120) * 72),
-    })
-      .resize(size, size)
-      .ensureAlpha()
-      .raw()
-      .toBuffer();
-    assert.deepEqual(await sharp(png).ensureAlpha().raw().toBuffer(), original);
+    assert.equal(size, [16, 24, 32, 48, 64, 128, 256][i]);
+    assert.equal(ico[at + 1] || 256, size);
+    assert.equal(pngSize(ico.subarray(offset, offset + length)), size);
   }
 });
-test("macOS ICNS and Linux PNG contain full-size valid raster images", async () => {
-  const png = await sharp(artifact("icon.png")).metadata();
-  assert.equal(png.width, 1024);
-  assert.equal(png.height, 1024);
+test("macOS ICNS and Linux PNG contain full-size valid raster images", () => {
+  assert.equal(pngSize(artifact("icon.png")), 1024);
   const icns = artifact("icon.icns");
   assert.equal(icns.subarray(0, 4).toString(), "icns");
   assert.equal(icns.readUInt32BE(4), icns.length);
@@ -59,10 +54,7 @@ test("macOS ICNS and Linux PNG contain full-size valid raster images", async () 
   while (offset < icns.length) {
     const length = icns.readUInt32BE(offset + 4);
     assert(length > 8 && offset + length <= icns.length);
-    const meta = await sharp(
-      icns.subarray(offset + 8, offset + length),
-    ).metadata();
-    sizes.push(meta.width);
+    sizes.push(pngSize(icns.subarray(offset + 8, offset + length)));
     offset += length;
   }
   assert.deepEqual(sizes, [16, 32, 64, 128, 256, 512, 1024]);

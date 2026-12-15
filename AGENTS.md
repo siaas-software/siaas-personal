@@ -47,7 +47,7 @@ Use the GitHub SIAAS Design System for RC7.1 and subsequent releases. The pinned
 
 ## Development commands and validation
 
-Run commands from the repository root. Use the Node engine in [package.json](package.json) (currently `>=22.16.0`) and [runtime.json](runtime.json) for managed distribution; do not hard-code remembered dependency versions. Install with `npm ci`, preserving the lockfile and integrity/TLS checks. `npm run desktop:install` additionally installs Electron and builds the desktop runtime. Prefer writable external caches when the cloud home is restricted.
+Run commands from the repository root. Use the Node engine in [package.json](package.json) (currently `>=22.16.0`) and [runtime.json](runtime.json) for managed distribution; do not hard-code remembered dependency versions. Use `npm run desktop:install` with the pinned Node and bundled npm for verified dependency selection, Electron installation and the desktop build. Preserve the lockfile and integrity/TLS checks. Prefer writable external caches when the cloud home is restricted.
 
 | Check/workflow                  | Commands and prerequisites                                                                                                                                                                                                                                                                                                   |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

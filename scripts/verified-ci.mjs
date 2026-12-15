@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { constants, lstatSync } from "node:fs";
 import { budgetInputs } from "./archive-budget.mjs";
-import { fixedRoot, checkOutput, runInstaller } from "./build-policy.mjs";
+import { fixedRoot, checkOutput, runInstaller, assertNoImageRuntime } from "./build-policy.mjs";
 import {
   chmod,
   symlink,
@@ -97,6 +97,46 @@ function supported(values, platform) {
   );
 }
 
+// The public lock and the extracted Next manifest keep upstream metadata.
+// Only npm ci's private staging copy omits the optional optimizer subtree.
+// Fail on changed ownership rather than losing a shared or required dependency.
+export function managedPackages(packages) {
+  const next = "node_modules/next";
+  const excluded = new Set(["sharp", "@img/colour", "detect-libc", "@emnapi/runtime"]);
+  for (const path of Object.keys(packages)) {
+    if (path.startsWith("node_modules/@img/sharp-"))
+      excluded.add(path.slice("node_modules/".length));
+  }
+  const selected = {};
+  for (const [path, pkg] of Object.entries(packages)) {
+    const name = path.split("node_modules/").at(-1);
+    if (excluded.has(name)) {
+      assert(pkg.optional && path === "node_modules/" + name,
+        "Unexpected native dependency: " + path);
+      continue;
+    }
+    // Reject new nested variants and aliases before any archive is requested.
+    const native = /(?:^|\/)(?:sharp|libvips)(?:$|[-./])/i;
+    for (const id of [path, pkg.name, pkg.resolved]) {
+      if (id) assert(!native.test(decodeURIComponent(id)),
+        "Unexpected image runtime in lock: " + path);
+    }
+    const entry = { ...pkg };
+    if (path === next && pkg.optionalDependencies?.sharp) {
+      const { sharp, ...rest } = pkg.optionalDependencies;
+      assert.equal(sharp, "^0.35.5", "Review changed Next optimizer");
+      entry.optionalDependencies = rest;
+    }
+    for (const edges of [entry.dependencies, entry.optionalDependencies,
+      entry.peerDependencies, !path && entry.devDependencies]) {
+      for (const dep of Object.keys(edges || {}))
+        assert(!excluded.has(dep), "Unexpected dependency on " + dep + " from " + path);
+    }
+    selected[path] = entry;
+  }
+  return selected;
+}
+
 export async function prepareArchives(
   project,
   cache,
@@ -107,6 +147,7 @@ export async function prepareArchives(
   );
   assert.equal(lock.lockfileVersion, 3);
   assert(Object.keys(lock.packages).length <= 2048, "Unexpected lockfile size");
+  const selected = managedPackages(lock.packages);
   const required = new Map();
   for (const [name, pkg] of Object.entries(lock.packages)) {
     if (!name) continue;
@@ -118,6 +159,7 @@ export async function prepareArchives(
       "Unsupported locked dependency: " + name,
     );
     if (
+      !Object.hasOwn(selected, name) ||
       pkg.optional &&
       (!supported(pkg.os, process.platform) ||
         !supported(pkg.cpu, process.arch))
@@ -178,9 +220,9 @@ export async function install(npmCli, project, cache) {
       !process.permission.has("fs.write", resolve(project, "..")),
     "The dependency worker requires isolated writes and disabled child processes",
   );
-  const { packages } = JSON.parse(
-    await readFile(join(project, "package-lock.json")),
-  );
+  const lockPath = join(project, "package-lock.json");
+  const lock = JSON.parse(await readFile(lockPath));
+  const { packages } = lock;
   for (const name of Object.keys(packages)) {
     if (name)
       assert(
@@ -218,7 +260,9 @@ export async function install(npmCli, project, cache) {
   console.log(
     "Authenticated " + inputs.size + " locked package archives before npm ci",
   );
-  console.log("Installation budget", budgetInputs(inputs, packages));
+  const selected = managedPackages(packages);
+  console.log("Installation budget", budgetInputs(inputs, selected));
+  await writeFile(lockPath, JSON.stringify({ ...lock, packages: selected }));
   const pacote = arborist("pacote");
   const base = Object.getPrototypeOf(pacote.RemoteFetcher.prototype);
   assert(
@@ -308,7 +352,7 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const [npmCli, project, cache] = process.argv.slice(2);
+  const [npmCli = process.env.npm_execpath, project = ".", cache] = process.argv.slice(2);
   const source = fixedRoot(resolve(project));
   const store = resolve(cache || join(homedir(), ".siaas-verified-archives"));
   await mkdir(store, { recursive: true, mode: 0o700 });
@@ -353,6 +397,8 @@ if (
     const modules = join(stage, "node_modules");
     if (process.platform !== "win32") await linkCommands(stage);
     checkOutput(modules);
+    // Verify actual extraction before replacing any existing installation.
+    assertNoImageRuntime(modules);
     const old = lstatSync(target, { throwIfNoEntry: false });
     if (old) {
       assert(old.isDirectory(), "Linked dependency destination");

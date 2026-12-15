@@ -8,7 +8,7 @@ If setup stops, preserve the entire directory, registration, logs and locks. Do 
 
 ## Published stable channel
 
-SIAAS Personal runs locally with Electron and Ollama. No account, paid AI API, global Node.js, npm, Git or NVM changes are required by the distributed source installer. Developers can still use their own Node.js with `npm ci` and `npm run desktop:dev`.
+SIAAS Personal runs locally with Electron and Ollama. No account, paid AI API, global Node.js, npm, Git or NVM changes are required by the distributed source installer. Developers can still use their own Node.js with `npm run desktop:install` and `npm run desktop`.
 
 ## Requirements and availability
 

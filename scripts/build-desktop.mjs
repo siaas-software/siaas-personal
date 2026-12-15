@@ -1,6 +1,6 @@
 import { disableCompilerDownloads, verifyCompiler } from "./check-rc7-compiler.mjs";
 import { buildStructuredParser } from "./build-structured-parser.mjs";
-import { checkBuildRoot, checkOutput, runBuild } from "./build-policy.mjs";
+import { assertNoImageRuntime, checkBuildRoot, checkOutput, runBuild } from "./build-policy.mjs";
 checkBuildRoot();
 import { cpSync, existsSync, rmSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -43,21 +43,21 @@ await buildStructuredParser();
 // Tracing keeps some packages as directories and inlines others into chunks.
 // Preserve upstream notices for installed production dependencies in either form.
 const standalone = ".next/standalone";
+assertNoImageRuntime(standalone);
 const { packages } = JSON.parse(readFileSync("package-lock.json", "utf8"));
 for (const [path, metadata] of Object.entries(packages)) {
   if (!path.startsWith("node_modules/") || !existsSync(path)) continue;
+  if (/^node_modules\/(sharp$|@img\/sharp-)/.test(path)) continue;
   const tracedPath = join(standalone, path);
   const traced = existsSync(tracedPath);
   if (!traced && metadata.dev) continue;
   const destination = traced
     ? tracedPath
     : join(standalone, "licenses", path.slice("node_modules/".length));
-  const nativeLibrary = path.startsWith("node_modules/@img/sharp-libvips-");
   for (const entry of readdirSync(path, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const upstreamNotice = /^(?:licen[cs]es?|notices?|copying|copyright|authors)(?:[._-]|$)/i.test(entry.name);
-    const nativeInventory = nativeLibrary && ["README.md", "versions.json"].includes(entry.name);
-    if (upstreamNotice || nativeInventory) {
+    if (upstreamNotice) {
       mkdirSync(destination, { recursive: true });
       cpSync(join(path, entry.name), join(destination, entry.name));
     }
