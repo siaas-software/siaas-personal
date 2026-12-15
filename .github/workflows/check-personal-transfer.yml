@@ -1,0 +1,130 @@
+name: Read-only retained personal publication transfer check
+'on':
+  push:
+    branches: ['qualification/personal-transfer-20261215']
+    paths: ['.github/workflows/check-personal-transfer.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  transfer:
+    if: github.actor == 'davideabbatiello' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Check existing publication input without draft, tag or release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import os, json, re, subprocess as sp, hashlib, io, zipfile, tarfile, http.client
+          from pathlib import Path
+          assert __debug__
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+
+          def envelope(archive, size, outer, inner, names, sums, container, prefix):
+              assert len(archive)==size and sha(archive)==outer
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  assert z.namelist()==[container]
+                  raw=z.read(container)
+              assert sha(raw)==inner
+              with tarfile.open(fileobj=io.BytesIO(raw),mode='r:') as t:
+                  members=t.getmembers()
+                  assert len(members)==len(names)+2
+                  assert {m.name for m in members}=={'payload','receipt.txt'}|{'payload/'+n for n in names}
+                  assert all(m.isdir() if m.name=='payload' else m.isfile() for m in members)
+                  receipt=t.extractfile('receipt.txt').read().decode().splitlines()
+                  assert receipt[:len(prefix)]==prefix
+                  data={n:t.extractfile('payload/'+n).read() for n in names}
+              rows=data[sums].decode().splitlines()
+              assert sorted(rows)==sorted(sha(b)+'  '+n for n,b in data.items() if n!=sums)
+              for n,b in data.items():
+                  assert b and receipt.count(sha(b)+'  payload/'+n)==1
+                  assert receipt.count(f'payload/{n} {len(b)}'+(' bytes' if sums.endswith('.txt') else ''))==1
+              return data
+
+          repo='siaas-software/siaas-personal'
+          tag='v1.1.0-rc.7.1'
+          source='2d7a70d99b8c3b0753c2f9e91ca1ebe0ca27275c'
+          tree='76cbc3a7b55193f55d139c8ba88bc44f66f4df06'
+          branch='release/1.1.0-rc.7.1'
+          personal=repo.endswith('-personal')
+          intent='PROMOTE v1.1.0-rc.7.1 IMMUTABLE-PRERELEASE 49536378300 16875714701 2a051bb4a8870c9d679bf7a362055b280c07fbfd80546cd7121411e0613ad2e1 7d1888aaf1e981387a0dbb648c179a364f2b40eab7b7bfa53bf163a5daf059ce 25fa9cdb05a6aca2731d1e416d54fb59d7244dc5'
+          line=intent
+          assert line==intent and re.fullmatch(r'PROMOTE v1\.1\.0\-rc\.7\.1 IMMUTABLE-PRERELEASE [0-9]+ [0-9]+ [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{40}',line)
+          run,aid,outer,inner,workflow=line.split()[3:]
+          base='repos/'+repo+'/'
+          def api(path, body=None, method='GET', pages=False):
+              args=['gh','api',base+path,'--method',method]
+              if pages:
+                  args+=['--paginate','--slurp']
+              if body is not None:
+                  args+=['--input','-']
+              return json.loads(sp.check_output(args,input=json.dumps(body).encode() if body is not None else None))
+
+          q=api('actions/runs/'+run)
+          assert q['head_sha']==workflow and q['run_attempt']==1 and q['conclusion']=='success'
+          assert q['head_branch']=='qualification/rc71-bound-l3-20261215' and q['path']=='.github/workflows/rc71-final-native.yml'
+          assert q['event']=='push' and q['actor']['id']==13166191 and q['head_repository']['full_name']==repo
+          jobs=api('actions/runs/'+run+'/jobs?per_page=100')
+          assert jobs['total_count']==4 and sorted(j['name'] for j in jobs['jobs'])==sorted(['assemble', 'managed-windows', 'desktop-linux (bash)', 'desktop-linux (cli)'])
+          assert all(j['conclusion']=='success' for j in jobs['jobs'])
+          artifact=api('actions/artifacts/'+aid)
+          assert not artifact['expired'] and artifact['digest']=='sha256:'+outer
+          assert artifact['name']=='rc71-personal-canonical' and artifact['workflow_run']['id']==int(run)
+          assert artifact['workflow_run']['head_sha']==workflow
+          archive=sp.check_output(['gh','api',base+'actions/artifacts/'+aid+'/zip'])
+          src='SIAAS-Personal-1.1.0-rc.7.1-source.zip'
+          names=set('SIAAS-Personal-1.1.0-rc.7.1-install.json install-siaas.ps1 install-siaas.sh rc-manifests.json rc-manifests.tsv install-rc.ps1 install-rc.sh RELEASE_NOTES.md READINESS.md WINDOWS_TESTING.md SHA256SUMS.txt'.split())|{src}
+          prefix=['source='+source,'tree='+tree,'software_l3_receipt=49502605878','workflow='+workflow,'run='+run]
+          data=envelope(archive,artifact['size_in_bytes'],outer,inner,names,'SHA256SUMS.txt','personal-source.tar',prefix)
+          assert zipfile.ZipFile(io.BytesIO(data[src])).comment.decode()==source
+          manifest=json.loads(data['rc-manifests.json'])
+          rows=data['rc-manifests.tsv'].decode().splitlines()
+          assert len(rows)==len(manifest)==2
+          targets={'win32-x64','linux-x64'}
+          for row in rows:
+              platform,arch,v,name,size,digest,url,rv,rn,rh,ru=row.split(chr(9))
+              key=platform+'-'+arch
+              targets.remove(key)
+              m=manifest[key]
+              assert v==m['version']==tag[1:] and name==m['name']==src
+              assert int(size)==m['size']==len(data[src]) and digest==m['sha256']==sha(data[src])
+              assert url==m['downloadUrl'] and rv==m['runtime']['version']=='24.24.0'
+              assert [rn,rh,ru]==[m['runtime'][k] for k in ('name','sha256','url')]
+              assert rh=={'win32-x64':'97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc','linux-x64':'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937'}[key]
+          assert not targets
+          ledger={n:[len(b),'sha256:'+sha(b)] for n,b in data.items()}
+          assert ledger=={'READINESS.md': [3322, 'sha256:f4115b2f581ac3ba984a5f20b692282fd3026ecbafe3a126961bc4c71b2fd804'], 'RELEASE_NOTES.md': [7935, 'sha256:0f97fec5856d1778ab6996615fce0d45e9d7374781560c8da2c53488113148fc'], 'SHA256SUMS.txt': [954, 'sha256:2f9765159485a3c18fdd29df0f8f85900f7af86ee8ac215260765c07cc4b902a'], 'SIAAS-Personal-1.1.0-rc.7.1-install.json': [82, 'sha256:af15e07cc31a3f1a7617aa230279cd2aef70df25e37a70024dcf05ba5bea0a9c'], 'SIAAS-Personal-1.1.0-rc.7.1-source.zip': [1936884, 'sha256:70cfc328c029134b1f153e3b10a8040476c3cf865c943fbc294c96c1a09abd86'], 'WINDOWS_TESTING.md': [2330, 'sha256:71f0ce731c58712e596bb3dc6401b0903e66ce14b221f32d2d5b40efa4d6c25a'], 'install-rc.ps1': [5655, 'sha256:98e94f46227dcf5104f6f510f30f3bd8bc486d853414ac5b8949549047b9dbda'], 'install-rc.sh': [5526, 'sha256:c537a10ce7ea4ab50660e0d92ed507ec0a89cfe8babb16e981ec814f1efb6c25'], 'install-siaas.ps1': [5674, 'sha256:80feff756a6a7aa166b8ff026bce9d11fa2666bc128333504f9b90bcf46277bd'], 'install-siaas.sh': [5116, 'sha256:153d315c5c2318f1ab0e52f54c215accb5c8f03d8dd440234085a84ff68f10ee'], 'rc-manifests.json': [1357, 'sha256:2f265cbfda8ddee556235f2a1fb883b0f506130af5fe5a322330105b450a46a9'], 'rc-manifests.tsv': [836, 'sha256:f5339d84f180695a3b3442359c922211f4551bc9d1e41d4a8c0537629abc9c32']}
+          print(json.dumps(ledger,sort_keys=True),flush=True)
+
+          import fnmatch
+          git=api('git/trees/'+tree+'?recursive=1')
+          assert git['sha']==tree and not git['truncated']
+          blobs={f['path']:f for f in git['tree'] if f['type']=='blob'}
+          assert all(f['type'] in ('tree','blob') for f in git['tree'])
+          with zipfile.ZipFile(io.BytesIO(data[src])) as z:
+              attrs=z.read('.gitattributes').decode().splitlines()
+              exclusions=[a.split()[0] for a in attrs if a.endswith(' export-ignore')]
+              expected={n for n in blobs if not any(fnmatch.fnmatchcase(n,p) or n.startswith(p+'/') for p in exclusions)}
+              assert sorted(f.filename for f in z.infolist() if not f.is_dir())==sorted(expected)
+              for n in expected:
+                  raw=z.read(n)
+                  assert blobs[n]['mode'] in ('100644','100755')
+                  assert bool((z.getinfo(n).external_attr>>16)&0o111)==(blobs[n]['mode']=='100755'), n
+                  assert hashlib.sha1(f'blob {len(raw)}'.encode()+bytes([0])+raw).hexdigest()==blobs[n]['sha'], n
+              assert {'LICENSE','THIRD_PARTY_NOTICES.md','docs/licensing/notices/native/sha256.json'}<=expected
+              print('Git blobs and modes verified',len(expected),'excluded by attributes',len(blobs)-len(expected))
+          def preflight():
+              head=api('commits/'+branch)
+              assert head['sha']==source and head['commit']['tree']['sha']==tree
+              assert api('releases/latest')['id']==421455029
+              assert not api('git/matching-refs/tags/'+tag)
+              if personal:
+                  old=api('releases/476613645')
+                  assert old['tag_name']=='v1.1.0-rc.7' and old['immutable'] and not old['draft']
+
+          preflight()
+          assert all(x['tag_name']!=tag for page in api('releases?per_page=100',pages=True) for x in page)
+          print('PASS read-only transfer, inventory, receipt, manifests, release preconditions')
