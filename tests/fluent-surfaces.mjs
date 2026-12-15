@@ -223,10 +223,8 @@ export async function reviewSurfaces({
     await shot("permissions");
     await button("MCP", dialog).click();
     await dialog.getByText("Workshop service", { exact: true }).waitFor();
-    await dialog
-      .locator("summary")
-      .filter({ hasText: "inspection_schedule" })
-      .click();
+    const toolSummary=dialog.locator("summary").filter({hasText:"inspection_schedule"});
+    assert(await toolSummary.evaluate(s=>s.parentElement.open));
     const toggle = role("switch", "Available to selected assistant", dialog);
     await toggle.scrollIntoViewIfNeeded();
     assert(await toggle.isDisabled());
@@ -365,7 +363,7 @@ export async function reviewSurfaces({
     await role("tab", "Configuration").click();
     await url.waitFor();
     assert(!(await consent.isChecked()));
-    await button("Research limits and source selection").click();
+    assert.equal(await button("Research limits and source selection").getAttribute("aria-expanded"), "true");
     await button("Save settings").scrollIntoViewIfNeeded();
     await shot("assistant-advanced");
     await size(1024, 768);

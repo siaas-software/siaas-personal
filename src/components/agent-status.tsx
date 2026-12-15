@@ -5,7 +5,13 @@ import { useInterfaceLanguage } from "./interface-language";
 import { useEffect, useState } from "react";
 import { agentStatusText, type AgentEligibility } from "@/lib/agent-policy";
 
-export function AgentStatus({ model }: { model: string | null }) {
+export function AgentStatus({
+  model,
+  runtime,
+}: {
+  model: string | null;
+  runtime: import("@/lib/ollama").OllamaRuntime;
+}) {
   const [result, setResult] = useState<{
     model: string;
     status?: AgentEligibility;
@@ -25,7 +31,7 @@ export function AgentStatus({ model }: { model: string | null }) {
         if (!controller.signal.aborted) setResult({ model });
       });
     return () => controller.abort();
-  }, [model]);
+  }, [model, runtime]);
   const it = useInterfaceLanguage();
   if (!model) return null;
   const checking = result?.model !== model;

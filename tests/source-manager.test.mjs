@@ -85,3 +85,20 @@ test("RC7.1 rollback refuses to launch RC7 against a shared profile", () => {
     assert(!existsSync(join(root, ".operation-lock")));
   } finally { rmSync(root, {recursive:true, force:true}); }
 });
+
+test("RC7.2 manager leaves partial RC7.1 roots untouched", () => {
+  const home = mkdtempSync(join(tmpdir(), "previous-isolated-"));
+  const root = join(home, ".siaas-personal-1.1.0-rc.7.1");
+  try {
+    mkdirSync(root);
+    const sentinel = join(root, "launch-rc.sh");
+    writeFileSync(sentinel, "preserve");
+    const result = spawnSync(process.execPath, ["scripts/source-manager.mjs", "uninstall"], {
+      env: { ...process.env, SIAAS_INSTALL_DIR: root }, encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /fresh, private installation/);
+    assert.equal(readFileSync(sentinel, "utf8"), "preserve");
+    assert(!existsSync(join(root, ".operation-lock")));
+  } finally { rmSync(home, {recursive:true, force:true}); }
+});

@@ -136,8 +136,8 @@ export function ModelCatalog({
           <h2>{t("Local model catalog", "Catalogo dei modelli locali")}</h2>
           <p className="muted small">
             {t(
-              "Curated tags, not the full Ollama library. Availability can change. Check the author’s license and usage restrictions before installing. Assign separately.",
-              "Selezione di tag, non l’intera libreria Ollama. La disponibilità può cambiare. Verifica licenza e limiti d’uso prima di installare. Assegna separatamente.",
+              "This selection covers part of the Ollama library. Availability may change. Hardware estimates describe possible performance. Check the author’s license before installing, then assign separately.",
+              "Selezione di tag della libreria Ollama. Disponibilità variabile e prestazioni stimate. Verifica licenza e limiti d’uso prima di installare. Assegna separatamente.",
             )}
           </p>
         </div>
@@ -224,11 +224,13 @@ export function ModelCatalog({
                     : t("CATALOG", "CATALOGO")}
             </span>
             <h3>{m.name}</h3>
-            {!m.installed && (
-              <ModelHardwareNote
-                model={compatibility.find((option) => option.id === m.id)}
-              />
-            )}
+            <ModelHardwareNote
+              model={compatibility.find(
+                (option) =>
+                  option.id === m.id &&
+                  (!m.installed || option.label !== "Insufficient disk space"),
+              )}
+            />
             {m.installed && <InstalledDetails id={m.id} runtime={runtime} />}
             <details open>
               <summary>{t("Requirements", "Requisiti")}</summary>
@@ -338,6 +340,7 @@ function InstalledDetails({
   const [capability, setCapability] = useState("");
   useEffect(() => {
     const controller = new AbortController();
+    setCapability("");
     fetch("/api/local/models?model=" + encodeURIComponent("ollama/" + id), {
       signal: controller.signal,
     })
@@ -356,7 +359,7 @@ function InstalledDetails({
           );
       });
     return () => controller.abort();
-  }, [id, it]);
+  }, [id, it, runtime]);
   return (
     <span className="small">
       {bytes ? (bytes / 1e9).toFixed(2) + " GB · " : ""}

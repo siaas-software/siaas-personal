@@ -36,11 +36,11 @@ test(
           CPU,
           TSV,
           PATH: home + ":/usr/bin:/bin",
-          SIAAS_RELEASE_TAG: "v1.1.0-rc.7.1",
+          SIAAS_RELEASE_TAG: "v1.1.0-rc.7.2",
         },
       });
       assert.equal(result.status, 1, result.stderr);
-      assert(!existsSync(join(home, ".siaas-personal-1.1.0-rc.7.1")));
+      assert(!existsSync(join(home, ".siaas-personal-1.1.0-rc.7.2")));
       return result.stderr;
     };
     for (const [os, arch] of [
@@ -69,7 +69,7 @@ test(
       both + row("darwin"),
       both.replace("x64", "arm64"),
     ])
-      assert.match(run("Linux", "x86_64", rows), /Invalid RC7.1 platform list/);
+      assert.match(run("Linux", "x86_64", rows), /Invalid RC7.2 platform list/);
     assert.match(
       run("Linux", "x86_64", both),
       /Invalid release\/runtime version/,

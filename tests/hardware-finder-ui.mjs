@@ -144,7 +144,7 @@ try {
   await page.goto(`${origin}/?assistant=${a.id}`);
   await page.getByRole("tab", { name: "Models", exact: true }).click();
   await page.getByRole("button",{name:"Compatibility",exact:true}).click();
-  await page.getByText("Adjust estimates",{exact:true}).click();
+  assert(await page.getByLabel("Total RAM (GB)").isVisible());
   await page
     .getByRole("heading", { name: "Find the right model", exact: true })
     .waitFor();
@@ -221,7 +221,7 @@ try {
     .locator(".model-catalog .hardware-card")
     .filter({ hasText: "testfamily:7b-q4_K_M" });
   await card
-    .getByRole("button", { name: "Download model", exact: true })
+    .getByRole("button", { name: "Install", exact: true })
     .click();
   await card.getByText("INSTALLED",{exact:true}).waitFor();
   assert.equal(pulls, 1);
@@ -254,7 +254,7 @@ try {
   await page.reload();
   await page.getByRole("tab", { name: "Models", exact: true }).click();
   await page.getByRole("button",{name:"Compatibility",exact:true}).click();
-  await page.getByText("Adjust estimates",{exact:true}).click();
+  assert(await page.getByLabel("Total RAM (GB)").isVisible());
   await page.getByLabel("Total RAM (GB)").fill("12");
   await page.waitForTimeout(1300);
   assert.equal(await page.getByLabel("Total RAM (GB)").inputValue(), "12");

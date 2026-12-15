@@ -134,9 +134,13 @@ export function LocalSetup({
         );
       setSetupMessage(id + t(" installed.", " installato."));
     } catch (e) {
+      if ((e as Error).name !== "AbortError") await refresh();
       setError(
         (e as Error).name === "AbortError"
-          ? "Download stopped. Ollama may retain partial data."
+          ? t(
+              "Download stopped. Ollama may retain partial data.",
+              "Download interrotto. Ollama potrebbe conservare dati parziali.",
+            )
           : (e as Error).message,
       );
     } finally {
@@ -167,7 +171,7 @@ export function LocalSetup({
           {assigned?.name ?? model ?? t("Software only", "Solo software")}
         </span>
       </SettingsRow>
-      {model && <AgentStatus model={model} />}
+      {model && <AgentStatus runtime={runtime} model={model} />}
       <SettingsRow
         label={t("Runtime", "Ambiente locale")}
         hint={t(

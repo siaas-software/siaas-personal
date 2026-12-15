@@ -15,6 +15,8 @@ export const ExecutionContext = createContext<{
   global: ExecutionPreference;
   assistants: Assistant[];
   runtime: OllamaRuntime;
+  refresh: () => void;
+  configure: () => void;
   save: (
     execution: ExecutionPreference | null,
     assistantId?: string,
@@ -156,8 +158,36 @@ export function ChatToolbar({
           (it ? " · Non disponibile" : " · Unavailable")}
       </span>
       <ExecutionControl key={assistant.id} assistantId={assistant.id} compact />
+      {!connected && (
+        <button
+          type="button"
+          className="button compact"
+          title={state.runtime.message}
+          onClick={state.refresh}
+        >
+          {it ? "Verifica Ollama" : "Check Ollama"}
+        </button>
+      )}
+      {!available && !project && (
+        <button
+          type="button"
+          className="button compact"
+          title={
+            it
+              ? "Calcoli e ricerca restano disponibili"
+              : "Local calculations and search remain available"
+          }
+          onClick={state.configure}
+        >
+          {it ? "Configura modello" : "Configure model"}
+        </button>
+      )}
       {available && (
-        <AgentStatus key={assistant.model_id} model={assistant.model_id} />
+        <AgentStatus
+          runtime={state.runtime}
+          key={assistant.model_id}
+          model={assistant.model_id}
+        />
       )}
     </div>
   );

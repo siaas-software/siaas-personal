@@ -748,6 +748,8 @@ export function Workspace() {
       global: data.workspace?.execution ?? "auto",
       assistants: data.assistants,
       runtime: data.runtime,
+      refresh: () => void load().then(() => loadDocs()),
+      configure: () => setTab("models"),
       save: async (execution, assistantId) => {
         await api("/api/workspace", { method:"PATCH", body:JSON.stringify({execution, assistantId}) });
         setData(previous => {
@@ -779,7 +781,7 @@ export function Workspace() {
               {italian ? "Panoramica" : "Overview"}
             </button>
           )}
-          <button title={italian ? "Progetti" : "Projects"} aria-label={italian ? "Progetti" : "Projects"}
+          <button title={italian ? "Progetti" : "Projects"}
             aria-current={
               !activeProject && mode === "assistants" ? "page" : undefined
             }
@@ -787,7 +789,7 @@ export function Workspace() {
             onClick={home}
           >
             <FolderOpen size={19} />
-            {italian ? "Progetti" : "Projects"}
+            {italian ? "Progetti" : "Projects"}{" "}
             <span className="nav-count">{data.projects.length}</span>
           </button>
           <div className="project-submenu">
@@ -1787,55 +1789,6 @@ export function Workspace() {
                       )}
                     >
                       <section className="workbench-chat" aria-label="Chat">
-                        {desktop &&
-                          (!selected.model_id ||
-                            !data.models.some(
-                              (m) => m.id === selected.model_id && m.available,
-                            )) && (
-                            <div className="notice assistant-chat-setup">
-                              <span
-                                title={
-                                  italian
-                                    ? "Configura un modello per generare testo."
-                                    : "Configure a model for text generation."
-                                }
-                              >
-                                {italian
-                                  ? "Chat locale · calcoli e ricerca"
-                                  : "Local chat · calculations and search"}
-                              </span>
-                              <div className="button-row">
-                                {!data.runtime.connected && !preview && (
-                                  <button
-                                    className="button compact"
-                                    title={data.runtime.message}
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void load().then(() => loadDocs())
-                                    }
-                                  >
-                                    {italian
-                                      ? "Verifica Ollama"
-                                      : "Check Ollama"}
-                                  </button>
-                                )}
-                                {(!selected.model_id ||
-                                  !data.models.some(
-                                    (m) =>
-                                      m.id === selected.model_id && m.available,
-                                  )) && (
-                                  <button
-                                    className="button"
-                                    onClick={() => setTab("models")}
-                                  >
-                                    {italian
-                                      ? "Configura modello"
-                                      : "Configure model"}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
                         <Chat
                           key={selected.id}
                           assistant={selected}

@@ -226,9 +226,17 @@ try {
         ].every((e) => e.scrollWidth <= e.clientWidth + 1),
       ),
     );
-  await page.route(origin+"/api/local/hardware",route=>route.fulfill({json:{
-    hardware:{ram:32,gpu:"cpu",vram:0,disk:50},freeRam:22,cpu:"Fixture CPU",gpuName:"Integrated",note:"Simulated resources"
-  }}));
+  await page.route(origin + "/api/local/hardware", (route) =>
+    route.fulfill({
+      json: {
+        hardware: { ram: 32, gpu: "cpu", vram: 0, disk: 50 },
+        freeRam: 22,
+        cpu: "Fixture CPU",
+        gpuName: "Integrated",
+        note: "Simulated resources",
+      },
+    }),
+  );
   await open("");
   await button("New project").first().click();
   await page.getByRole("dialog").waitFor();
@@ -284,7 +292,10 @@ try {
       await page.setViewportSize({ width, height: 820 });
       await toolbar.waitFor();
       await checkLayout();
-      if (width === 390) await shot("narrow");
+      if (width === 390) {
+        await toolbar.scrollIntoViewIfNeeded();
+        await shot("narrow");
+      }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await open("project=" + project.id);
@@ -292,7 +303,32 @@ try {
     await toolbar.getByLabel("Preferences by assistant").selectOption(b.id);
     await toolbar.getByText("Standard chat").waitFor();
     assert.equal(await control.inputValue(), "");
+    await toolbar.scrollIntoViewIfNeeded();
     await shot("delegates");
+    await button("Settings").click();
+    await button("Ollama").click();
+    const update = async (value) => {
+      const response = page.waitForResponse(
+        (r) =>
+          r.request().method() === "PATCH" && r.url().endsWith("/workspace"),
+      );
+      await control.selectOption(value);
+      assert((await response).ok());
+    };
+    await update("cpu");
+    await page.reload();
+    await button("Settings").click();
+    await button("Ollama").click();
+    assert.equal(await control.inputValue(), "cpu");
+    await open("assistant=" + a.id);
+    assert.equal(await control.inputValue(), "gpu");
+    await update("");
+    await page.reload();
+    assert.equal(await control.inputValue(), "");
+    assert.match(
+      await control.locator("option:checked").innerText(),
+      /CPU only/,
+    );
     await open("assistant=" + a.id);
   }
   await tab("Models").click();
@@ -301,37 +337,45 @@ try {
   await shot("catalog");
   assert.equal(pulls, 0);
   if (!before) {
-    const search=page.getByRole("searchbox");
+    const search = page.getByRole("searchbox");
     await search.fill("qwen2.5:3b");
-    const install=button("Install");
+    const install = button("Install");
     await install.click();
     await page.getByText(/42%/).first().waitFor();
     await button("Cancel").click();
     await page.getByRole("alert").first().waitFor();
-    for(let n=0;n<40&&!closed;n++)await page.waitForTimeout(50);
-    assert(closed,"upstream pull still open");
+    for (let n = 0; n < 40 && !closed; n++) await page.waitForTimeout(50);
+    assert(closed, "upstream pull still open");
     await install.click();
     await page.getByText(/Fixture unavailable/).waitFor();
     await install.click();
-    await page.getByText("qwen2.5:3b installed.",{exact:true}).waitFor();
-    assert.equal(pulls,3);
-    const saved=(await api("/api/workspace")).assistants;
-    assert.equal(saved.find(x=>x.id===a.id).model_id,"ollama/qwen2.5:1.5b");
+    await page.getByText("qwen2.5:3b installed.", { exact: true }).waitFor();
+    assert.equal(pulls, 3);
+    const saved = (await api("/api/workspace")).assistants;
+    assert.equal(
+      saved.find((x) => x.id === a.id).model_id,
+      "ollama/qwen2.5:1.5b",
+    );
     await page.getByLabel("Model filter").selectOption("installed");
     await button("Use for assistant").waitFor();
     await page.getByLabel("Model filter").selectOption("catalog");
     await page.getByText("No models match your search.").waitFor();
-    online=false;
-    await open("assistant="+a.id);
+    online = false;
+    await open("assistant=" + a.id);
     await toolbar.getByText(/Disconnected/).waitFor();
     await tab("Models").click();
     await button("Catalog").click();
-    await page.getByText("Ollama disconnected",{exact:true}).waitFor();
-    assert.equal(await install.count(),0);
+    await page.getByText("Ollama disconnected", { exact: true }).waitFor();
+    assert.equal(await install.count(), 0);
     await shot("offline");
-    assert.deepEqual(errors,[]);
+    assert.deepEqual(errors, []);
   }
-  console.log("PASS",before?"RC7.1 comparison":"RC7.2 toolbar, preferences, responsive layout and pull lifecycle");
+  console.log(
+    "PASS",
+    before
+      ? "RC7.1 comparison"
+      : "RC7.2 toolbar, preferences, responsive layout and pull lifecycle",
+  );
 } catch (error) {
   if (browser)
     await browser

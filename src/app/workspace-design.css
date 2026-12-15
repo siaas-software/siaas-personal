@@ -676,3 +676,8 @@
 .app-shell .chat-toolbar + .chat-disclaimer {margin-block:var(--s1);font-size:.75rem;text-align:center}
 .app-shell .model-settings .hardware-card > * {max-width:100%;min-width:0}
 .app-shell .model-settings .hardware-card :is(code,a) {display:block;overflow-wrap:anywhere}
+.app-shell .model-catalog .section-toolbar > div {flex:1 1 270px;min-width:0}
+.app-shell .model-catalog-filters .search-field {flex:1 1 220px;max-width:100%}
+.app-shell .model-catalog-filters .fui-Select {flex:0 1 210px}
+.app-shell .model-catalog-filters .search-field input {min-width:0;flex:1}
+.app-shell .modal-form .fui-Input {border-radius:var(--radius);border-color:var(--control)}
