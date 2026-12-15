@@ -1,13 +1,22 @@
 // Actual Electron application + production server + SQLite, with mock local Ollama.
-// Run after npm run desktop:build. Set SIAAS_HEADLESS=1 on a headless host.
+// Run only in a disposable Ubuntu acceptance account after a fresh managed install.
 import { _electron as electron } from "playwright";
 import { expect } from "playwright/test";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
-const profile = await mkdtemp(join(tmpdir(), "siaas-actions-ui-"));
+const root = join(homedir(), ".siaas-personal-1.1.0-rc.7.1");
+const profile = join(root, "profile");
+assert.equal(process.platform, "linux");
+assert.equal(process.env.SIAAS_DISPOSABLE_UI, "1", "Requires an isolated test account");
+assert.notEqual(process.getuid(), 0);
+const installedState = JSON.parse(await readFile(join(root, "current.json"), "utf8"));
+assert.equal(installedState.profile, profile);
+assert.equal(resolve("."), join(root, "versions", installedState.folder));
+assert(!installedState.cliManaged);
+const expectedActions = ["Mind map", "Report", "Flashcards", "Quiz", "List sources"];
 const errors = [],
   calls = [];
 let connected = true,
@@ -75,26 +84,15 @@ const ollama = createServer(async (req, res) => {
 await new Promise((r) => ollama.listen(0, "127.0.0.1", r));
 try {
   app = await electron.launch({
-    executablePath: resolve(
-      "node_modules/electron/dist",
-      process.platform === "win32"
-        ? "electron.exe"
-        : process.platform === "darwin"
-          ? "Electron.app/Contents/MacOS/Electron"
-          : "electron",
-    ),
-    args: [
-      ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-      ...(process.env.SIAAS_HEADLESS === "1"
-        ? ["--ozone-platform=headless", "--disable-gpu"]
-        : []),
-      `--user-data-dir=${profile}`,
-      resolve("desktop/main.cjs"),
-    ],
+    executablePath: resolve("dist/linux-unpacked/siaas-rc71"),
+    chromiumSandbox: true,
+    args: [`--user-data-dir=${profile}`],
     env: {
       ...process.env,
+      SIAAS_INSTALL_DIR: root,
+      SIAAS_INSTALLATION_ID: installedState.binding.id,
+      SIAAS_SOURCE_MANAGER: resolve("scripts/source-manager.mjs"),
       OLLAMA_BASE_URL: `http://127.0.0.1:${ollama.address().port}`,
-      SIAAS_NODE_EXECUTABLE: process.execPath,
     },
     timeout: 20000,
   });
@@ -111,7 +109,8 @@ try {
   );
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   const builtins = page.getByRole("region", { name: "Built-in Actions" });
-  assert.equal(await builtins.locator("article").count(), 6);
+  await expect(builtins.locator("article h3")).toHaveText(expectedActions);
+  assert.equal(await builtins.locator("article").count(), expectedActions.length);
   assert.equal(
     await builtins.getByRole("button", { name: "Delete", exact: true }).count(),
     0,
@@ -173,7 +172,7 @@ try {
     .getByRole("region", { name: "Markdown preview" })
     .getByText(/UI_REVISION_1/)
     .waitFor();
-  assert.equal(await page.locator(".actions-group article").count(), 6);
+  assert.equal(await page.locator(".actions-group article").count(), expectedActions.length);
   await page
     .getByRole("button", { name: "Confirm and save Action", exact: true })
     .click();
@@ -244,7 +243,7 @@ try {
     "Data table",
   );
   assert.equal(await shortcuts.locator("hr").count(), 1);
-  assert.equal(await shortcuts.locator("button svg.lucide-zap").count(), 7);
+  assert.equal(await shortcuts.locator("button svg.lucide-zap").count(), expectedActions.length + 1);
   await shortcuts
     .getByRole("button", { name: "Data table", exact: true })
     .click();
@@ -325,5 +324,5 @@ try {
     finally { await app.close(); }
   }
   await new Promise((r) => ollama.close(r));
-  await rm(profile, { recursive: true, force: true });
+  // Retain the bound profile for recovery and persistence verification.
 }
