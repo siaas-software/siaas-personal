@@ -1,0 +1,86 @@
+name: RC7.1 remaining integrated software L3
+on:
+  push:
+    branches:
+      - qualification/rc71-delta-l3-20261215
+    paths:
+      - .github/workflows/rc71-delta.yml
+permissions: {}
+concurrency:
+  group: rc71-delta-l3-20261215
+  cancel-in-progress: false
+jobs:
+  software-l3:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 24
+    permissions:
+      contents: read
+    env:
+      CANDIDATE_SHA: 169f38409eb8167e7f533aedc26816c06894fe3b
+      CANDIDATE_TREE: 262ff56df4bb3f7bf1983fde963da03aab59ad7e
+      TZ: UTC
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 169f38409eb8167e7f533aedc26816c06894fe3b
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact source and private official runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          test -z "$(git status --porcelain)"
+          test "$(id -u)" -ne 0
+          if env | grep -qiE '^(https?|all)_proxy=.'; then echo 'Proxy environment refused'; exit 1; fi
+          echo '80463cffbcc651f34c11f9413c688a22c24f87193dded538d04bd77727365c27  package-lock.json' | sha256sum -c
+          archive=node-v24.24.0-linux-x64.tar.gz
+          curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/node-v24.24.0-linux-x64/bin" >> "$GITHUB_PATH"
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -x "$chrome"
+          "$chrome" --version
+          echo "CHROMIUM_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+          echo "CHROMIUM_PATH=$chrome" >> "$GITHUB_ENV"
+          git --version
+      - name: Verified cold acquisition and fast gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = v24.24.0
+          test "$(npm -v)" = 11.21.3
+          node scripts/verified-ci.mjs "$(realpath "$(command -v npm)")" "$PWD" "$RUNNER_TEMP/verified-archives"
+          node scripts/run-next.mjs install
+          test -z "$(find node_modules \( -iname sharp -o -iname 'sharp-*' -o -iname 'libvips*' \) -print -quit)"
+          node --check tests/project-flows.mjs
+          npm run desktop:build
+          test -z "$(find .next/standalone \( -iname sharp -o -iname 'sharp-*' -o -iname 'libvips*' \) -print -quit)"
+      - name: Compiled API and browser fixtures (synthetic data only)
+        shell: bash
+        run: |
+          set -uo pipefail
+          failed=0
+          suite() {
+            local label=$1; shift
+            echo "BEGIN $label"
+            local code=0
+            "$@" || code=$?
+            echo "RESULT $label exit=$code"
+            if (( code != 0 )); then failed=1; fi
+          }
+          export SIAAS_TEST_UI=1
+          suite project-flows node tests/project-flows.mjs
+          suite workbench-ui node tests/workbench-ui.mjs
+          suite prepare npm run desktop:prepare
+          if [[ -d .desktop/resources ]]; then
+            suite packaged node tests/packaged-dependencies.mjs "$PWD/.desktop/resources"
+            suite absence bash -ec 'hits=$(find .desktop/resources \( -iname sharp -o -iname "sharp-*" -o -iname "libvips*" \) -print -quit); test -z "$hits"'
+          else
+            echo "Missing desktop resources"
+            failed=1
+          fi
+          exit "$failed"
