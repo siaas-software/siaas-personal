@@ -1,0 +1,107 @@
+name: RC7.1 final integrated software L3
+on:
+  push:
+    branches:
+      - qualification/rc71-final-software-20261215
+    paths:
+      - .github/workflows/rc71-final-software.yml
+permissions: {}
+concurrency:
+  group: rc71-final-software-20261215
+  cancel-in-progress: false
+jobs:
+  software-l3:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    env:
+      CANDIDATE_SHA: 11b12c8ed9dbf3298f2b65712587ec83b8370e38
+      CANDIDATE_TREE: cfc692438a3be947f021cbc657067f7a27375695
+      TZ: UTC
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 11b12c8ed9dbf3298f2b65712587ec83b8370e38
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact source and private official runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          test -z "$(git status --porcelain)"
+          test "$(id -u)" -ne 0
+          if env | grep -qiE '^(https?|all)_proxy=.'; then echo 'Proxy environment refused'; exit 1; fi
+          echo '80463cffbcc651f34c11f9413c688a22c24f87193dded538d04bd77727365c27  package-lock.json' | sha256sum -c
+          archive=node-v24.24.0-linux-x64.tar.gz
+          curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/node-v24.24.0-linux-x64/bin" >> "$GITHUB_PATH"
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          test -x "$chrome"
+          "$chrome" --version
+          echo "CHROMIUM_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+          echo "CHROMIUM_PATH=$chrome" >> "$GITHUB_ENV"
+          git --version
+      - name: Verified cold acquisition and fast gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = v24.24.0
+          test "$(npm -v)" = 11.21.3
+          node scripts/verified-ci.mjs "$(realpath "$(command -v npm)")" "$PWD" "$RUNNER_TEMP/verified-archives"
+          node scripts/run-next.mjs install
+          test -z "$(find node_modules \( -iname sharp -o -iname 'sharp-*' -o -iname 'libvips*' \) -print -quit)"
+          npm test
+          npm run typecheck
+          npm run test:distribution
+          npm run test:installer
+          node --test tests/{rc71-admission,rc71-isolation,cli-quiescence,request-scope,source-manager-characterization,structured-bundle}.test.mjs
+      - name: Guarded web and desktop builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          npm run desktop:build
+          npm run icons:check
+          test -z "$(find .next/standalone \( -iname sharp -o -iname 'sharp-*' -o -iname 'libvips*' \) -print -quit)"
+      - name: Compiled API and browser fixtures (synthetic data only)
+        shell: bash
+        run: |
+          set -uo pipefail
+          failed=0
+          suite() {
+            local label=$1; shift
+            echo "BEGIN $label"
+            "$@"
+            local code=$?
+            echo "RESULT $label exit=$code"
+            if (( code != 0 )); then failed=1; fi
+          }
+          export SIAAS_TEST_UI=1
+          suite chat npm run test:chat
+          suite knowledge npm run test:knowledge
+          suite actions-api npm run test:actions:api
+          suite structured-ui npm run test:structured:ui
+          suite template-api node --import tsx tests/template-api.mjs
+          suite research-e2e node --import tsx tests/research-e2e.mjs
+          suite overview-e2e node --import tsx tests/overview-e2e.mjs
+          suite missing-docker node --import tsx tests/missing-docker-e2e.mjs
+          suite project-chat node --import tsx tests/project-chat-api.mjs --ui --mcp
+          suite offline-licenses node --import tsx tests/licenses-integration.mjs --ui
+          suite guest-ui node tests/guest-ui.mjs
+          suite project-flows node tests/project-flows.mjs
+          suite workbench-ui node tests/workbench-ui.mjs
+          exit "$failed"
+      - name: Prepare desktop resources and verify package prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run desktop:prepare
+          node tests/packaged-dependencies.mjs "$PWD/.desktop/resources"
+          test -z "$(find .desktop/resources \( -iname sharp -o -iname 'sharp-*' -o -iname 'libvips*' \) -print -quit)"
+          echo 'Software gates complete; actual bound native desktop, packaging, canonical artifact and CLI pairing remain separate.'
