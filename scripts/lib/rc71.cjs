@@ -1,4 +1,4 @@
-// RC7.2 only. A partial installation is evidence for manual recovery, never a retry target.
+// RC7.2 only. Direct recovery has its own authenticated admission before binding.
 const fs = require("node:fs");
 const { join, dirname, resolve, basename, isAbsolute } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
@@ -92,9 +92,12 @@ function rootPath(root) {
       reject();
   }
 }
-function claim(root, cli) {
+function directRoot(root) {
   rootPath(root);
   if (root !== join(require("node:os").userInfo().homedir, leaf)) reject();
+}
+function claim(root, cli) {
+  directRoot(root);
   if (cli) {
     if (process.platform !== "linux") reject();
     const owner = record(join(root, "cli-owner.json"));
@@ -155,7 +158,7 @@ function runtime(root, item) {
   identity(r.node, true);
   identity(r.npm, true);
 }
-function bind(proof, item) {
+function bind(proof, item, transaction) {
   const { root } = proof,
     profile = join(root, "profile");
   if (
@@ -167,9 +170,10 @@ function bind(proof, item) {
   )
     reject();
   runtime(root, item);
-  fs.mkdirSync(profile, { mode: 0o700 });
+  if (!transaction) fs.mkdirSync(profile, { mode: 0o700 });
   const profileId = identity(profile);
-  if (fs.readdirSync(profile).length) reject();
+  if (transaction) transaction.profile(profileId);
+  else if (fs.readdirSync(profile).length) reject();
   if (fs.statSync(root).dev !== fs.statSync(profile).dev) reject();
   const bound = {
     ...proof,
@@ -181,7 +185,9 @@ function bind(proof, item) {
   const digest = createHash("sha256")
     .update(JSON.stringify(item))
     .digest("hex");
-  write(join(profile, ".rc71-owner.json"), { ...bound, digest });
+  const owner = join(profile, ".rc71-owner.json");
+  if (transaction) return { owner, bytes: JSON.stringify({ ...bound, digest }) };
+  write(owner, { ...bound, digest });
   if (
     identity(root) !== proof.rootId ||
     identity(profile) !== profileId ||
@@ -266,6 +272,7 @@ module.exports = {
   identity,
   present,
   record,
+  directRoot,
   claim,
   pending,
   bind,

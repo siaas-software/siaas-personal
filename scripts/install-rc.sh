@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 [[ "${SIAAS_RELEASE_TAG:-}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$ ]] || { echo 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N or vX.Y.Z-rc.N.M tag.' >&2; exit 1; }
 fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
@@ -19,10 +20,19 @@ platform=linux
 arch=x64
 [[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.7.2 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC7.2 installer without path overrides.'
 install_root="$HOME/.siaas-personal-1.1.0-rc.7.2"
-[[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -e "$install_root" && ! -L "$install_root" ]] || fail 'Unused private RC7.2 root required. Preserve existing files.'
+[[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -L "$install_root" && ! -L "$install_root/.downloads" && ( ! -e "$install_root" || -f "$install_root/.install.json" ) ]] || fail 'Unrecognized or linked RC7.2 root. Preserve existing files.'
 case "$install_root" in /*) ;; *) fail 'SIAAS_INSTALL_DIR must be an absolute path.';; esac
 stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
 get() { curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-redirs 5 --connect-timeout 20 --max-time 180 "$1" -o "$2"; }
+archive() {
+  local file="$install_root/.downloads/${2##*/}"
+  if [[ -e "$file" || -L "$file" ]]; then
+    [[ -f "$file" && ! -L "$file" && "$(hash "$file")" == "$3" ]] || fail 'Unsafe or corrupt cached archive. Preserve the installation for review.'
+    cp -- "$file" "$2"
+  else
+    get "$1" "$2"
+  fi
+}
 printf 'Checking the explicitly selected SIAAS Personal release candidate…\n'
 get "https://github.com/siaas-software/siaas-personal/releases/download/$SIAAS_RELEASE_TAG/rc-manifests.tsv" "$stage/all.tsv"
 awk -F '\t' '
@@ -38,9 +48,9 @@ semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 [[ "$name" == "SIAAS-Personal-$version-source.zip" && "$source_url" == "https://github.com/siaas-software/siaas-personal/releases/download/v$version/$name" ]] || fail 'Untrusted application download URL.'
 [[ "$node_name" == "node-v$node_version-$platform-$arch.tar.gz" && "$node_url" == "https://nodejs.org/dist/v$node_version/$node_name" ]] || fail 'Untrusted runtime download URL.'
 printf 'Downloading and verifying application source and Node.js %s…\n' "$node_version"
-get "$source_url" "$stage/source.zip" || fail 'Application download failed. Check the network and retry.'
+archive "$source_url" "$stage/source.zip" "$source_hash" || fail 'Application download failed. Check the network and retry.'
 [[ "$(hash "$stage/source.zip")" == "$source_hash" && "$(wc -c < "$stage/source.zip" | tr -d ' ')" == "$size" ]] || fail 'Application archive integrity verification failed.'
-get "$node_url" "$stage/node.tar.gz" || fail 'Runtime download failed.'
+archive "$node_url" "$stage/node.tar.gz" "$node_hash" || fail 'Runtime download failed.'
 get "https://nodejs.org/dist/v$node_version/SHASUMS256.txt" "$stage/checksums" || fail 'Official runtime checksums are unavailable.'
 official_hash="$(awk -v name="$node_name" '$2 == name { print $1 }' "$stage/checksums")"
 [[ "$official_hash" == "$node_hash" && "$(hash "$stage/node.tar.gz")" == "$node_hash" ]] || fail 'Runtime integrity verification failed.'

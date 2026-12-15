@@ -67,7 +67,7 @@ export function createSourceDesktop({ root, installed, folder }) {
             "siaas-personal.desktop",
           );
   }
-  function launcher(item) {
+  function launcher(item, prepare = false) {
     const node = item.runtime.node,
       manager = join(folder(item), "scripts", "source-manager.mjs");
     if ([node, manager, root].some((p) => /[\r\n%]/.test(p)))
@@ -90,6 +90,7 @@ export function createSourceDesktop({ root, installed, folder }) {
       body = `#!/bin/sh\nunset NODE_OPTIONS NODE_PATH\nexport SIAAS_INSTALL_DIR=${sh(root)}\nexec ${sh(node)} ${sh(manager)} launch\n`;
     else
       body = `[Desktop Entry]\nType=Application\nName=SIAAS Personal\nExec=env -u NODE_OPTIONS -u NODE_PATH ${desktop("SIAAS_INSTALL_DIR=" + root)} ${desktop(node)} ${desktop(manager)} launch\nTerminal=false\nCategories=Office;\n`;
+    if (prepare) return body;
     mkdirSync(dirname(launcherFile()), { recursive: true });
     writeFileSync(launcherFile(), body, {
       mode: 0o755,
