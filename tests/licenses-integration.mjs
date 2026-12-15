@@ -119,6 +119,12 @@ try {
   assert(ready, logs);
   assert.equal((await fetch(`${origin}/api/licenses`)).status, 403);
   const headers = { "x-siaas-desktop-key": key };
+  const icon = await fetch(origin + "/icon.svg");
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get("content-type"), /image\/svg/);
+  const optimizer = origin + "/_next/image?url=%2Ficon.svg&w=64&q=75";
+  assert.equal((await fetch(optimizer)).status, 404);
+  assert.equal((await fetch(optimizer, { headers })).status, 404);
   const response = await fetch(`${origin}/api/licenses`, { headers });
   assert.equal(response.status, 200, logs);
   const documents = await response.json();
@@ -153,6 +159,12 @@ try {
       await page.setViewportSize({width:1440,height:1000});
     }
     await page.goto(origin);
+    assert(await page.evaluate(async () => {
+      const image = new Image();
+      image.src = "/icon.svg";
+      await image.decode();
+      return image.naturalWidth > 0 && image.naturalHeight > 0;
+    }), "The browser must render the original icon without an optimizer");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("heading", { name: "About", exact: true }).waitFor();
     if (process.env.SIAAS_SCREENSHOT_DIR) await page.screenshot({path:join(process.env.SIAAS_SCREENSHOT_DIR,"settings-about.png")});

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { fixedRoot, checkOutput, runBuild } from "../scripts/build-policy.mjs";
+import { fixedRoot, checkOutput, runBuild, assertNoImageRuntime } from "../scripts/build-policy.mjs";
 
 test("reject brace roots, linked output and unexpected Next arguments", t => {
   const dir = mkdtempSync(join(tmpdir(), "build-test-"));
@@ -144,4 +144,17 @@ test("build status requires a clean exit and signal listeners are restored", asy
   await assert.rejects(runBuild(["-e", "process.exit(17)"], process.env, 30000),
     /failed or terminated/);
   assert.deepEqual(signals.map(name => process.listenerCount(name)), before);
+});
+
+test("forbidden bindings or loose native libraries stop desktop staging", t => {
+  const dir = mkdtempSync(join(tmpdir(), "desktop-runtime-"));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  mkdirSync(join(dir, "@next", "swc-win32-x64-msvc"), {recursive:true});
+  assertNoImageRuntime(dir);
+  for (const name of ["sharp", "@img/sharp-win32-x64", "@img/sharp-libvips-linux-x64", "libvips-42.dll", "libvips-cpp.so.8.18.7"]) {
+    const entry = join(dir, name);
+    mkdirSync(entry, { recursive:true });
+    assert.throws(() => assertNoImageRuntime(dir), /Unexpected image runtime/);
+    rmSync(entry, {recursive:true});
+  }
 });

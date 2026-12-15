@@ -15,7 +15,7 @@
     "ollama:test": "node --import tsx scripts/test-ollama.ts",
     "desktop:build": "node scripts/build-desktop.mjs",
     "desktop": "node scripts/desktop.mjs",
-    "desktop:install": "npm ci && npx --no-install install-electron --no && npm run desktop:build",
+    "desktop:install": "node scripts/verified-ci.mjs && npx --no-install install-electron --no && npm run desktop:build",
     "test:desktop": "node tests/desktop-e2e.mjs",
     "desktop:prepare": "node scripts/prepare-package.mjs",
     "desktop:package": "npm run desktop:build && npm run desktop:prepare && node scripts/package-desktop.mjs",
@@ -38,8 +38,7 @@
     "test:structured": "node --import tsx --test tests/structured.test.ts",
     "test:structured:api": "node tests/structured-api.mjs",
     "test:structured:ui": "node tests/structured-api.mjs --ui",
-    "icons:generate": "node scripts/generate-icons.mjs",
-    "icons:check": "node scripts/generate-icons.mjs --check",
+    "icons:check": "node --import tsx --test tests/branding.test.ts",
     "icons:verify-windows": "node scripts/verify-windows-icon.mjs",
     "release:verify-source": "node scripts/verify-source-release.mjs"
   },
@@ -82,7 +81,6 @@
     "playwright": "1.63.0",
     "prettier": "3.9.9",
     "resedit": "1.7.2",
-    "sharp": "0.35.5",
     "tar": "8.0.5",
     "tsx": "4.23.15",
     "typescript": "7.0.2"

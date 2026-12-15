@@ -36,3 +36,6 @@ docs/releases/1.1.0-rc.7-readiness.md export-ignore
 docs/releases/1.1.0-rc.7-windows-managed.md export-ignore
 docs/releases/1.1.0-rc.7-windows.md export-ignore
 docs/releases/1.1.0-rc.7.md export-ignore
+
+# Original maintainer recipe, outside the managed installation.
+scripts/generate-icons.mjs export-ignore

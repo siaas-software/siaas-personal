@@ -8,7 +8,7 @@ Se l’installazione si interrompe, conserva la cartella intera, i dati di regis
 
 ## Canale stabile già pubblicato
 
-SIAAS Personal funziona localmente con Electron e Ollama. L’installer distribuito non richiede account, API AI a pagamento, Node.js globale, npm o Git e non modifica NVM. Gli sviluppatori possono continuare a usare il proprio Node.js con `npm ci` e `npm run desktop:dev`.
+SIAAS Personal funziona localmente con Electron e Ollama. L’installer distribuito non richiede account, API AI a pagamento, Node.js globale, npm o Git e non modifica NVM. Gli sviluppatori possono continuare a usare il proprio Node.js con `npm run desktop:install` e `npm run desktop`.
 
 ## Requisiti e disponibilità
 

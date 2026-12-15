@@ -51,7 +51,7 @@ try {
     if ((& $node $npm --version) -ne '11.21.3') { throw 'npm version differs.' }
     & $node $npm --version | Add-Content (Join-Path $EvidenceDir 'versions.txt')
     $PSVersionTable.PSVersion.ToString() | Add-Content (Join-Path $EvidenceDir 'versions.txt')
-    Invoke-Checked 'dependencies' $node @($npm,'ci')
+    Invoke-Checked 'dependencies' $node @((Join-Path $PSScriptRoot 'verified-ci.mjs'),$npm,$root,(Join-Path $CacheDir 'verified-archives'))
     Invoke-Checked 'electron-install' $node @('node_modules/electron/install.js')
     Invoke-Checked 'desktop-build' $node @($npm,'run','desktop:build')
     $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $CacheDir 'playwright'

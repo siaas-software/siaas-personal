@@ -31,8 +31,7 @@ of materials for every final executable.
 
 DM Sans and Manrope use OFL-1.1; their exact copyright/license texts are retained
 in `docs/licensing/notices/`. Lucide 1.49.0 includes ISC and Feather MIT attribution;
-both are retained there. Sharp/libvips native distributions carry additional
-LGPL and component-specific obligations. AI model weights retain their own terms.
+both are retained there. AI model weights retain their own terms.
 
 The dated audit flags transitive package provenance and artifact-specific redistribution checks. The application MIT
 license neither resolves those findings nor grants rights to third-party assets.
@@ -65,9 +64,8 @@ scripts/structured-licenses/node_modules_jszip/LICENSE.markdown.
 
 [Native sources and replacement instructions](docs/licensing/notices/native/SOURCES.md)
 accompany this source and the local desktop server. The same directory contains
-the Sharp vendor inventory, WebP authors,
-license and patent texts, and reference terms. Electron includes a separate
-FFmpeg library. Its third-party terms are in LICENSES.chromium.html.
+WebP references and license texts. Electron includes its own FFmpeg
+library. Its third-party terms are in LICENSES.chromium.html.
 
 The build modifies the two Next.js 16.4.6 download-swc.js modules under
 dist/lib and dist/esm/lib to refuse compiler downloads. It uses the pinned
@@ -78,7 +76,7 @@ The desktop server retains the original LICENSE files supplied under Next.js
 This set also covers components that Next.js can inline during compilation.
 The presence of a license does not indicate that its component runs in the app.
 
-The desktop build copies upstream notices beside traced packages. The server’s licenses directory also carries notices from installed production dependencies that the bundler can inline. The bundled Ollama installer helper carries its tar notice in helpers/tar-LICENSE.md. The platform-specific libvips package provides a component list and versions. See its README and versions.json under the packaged server's node_modules/@img directory. The Electron distribution includes LICENSE.electron.txt and LICENSES.chromium.html on Linux. The private Node runtime has its own LICENSE.
+The desktop build copies upstream notices beside traced packages. The server’s licenses directory also carries notices from installed production dependencies that the bundler can inline. The bundled Ollama installer helper carries its tar notice in helpers/tar-LICENSE.md. The Electron distribution includes LICENSE.electron.txt and LICENSES.chromium.html on Linux. The private Node runtime has its own LICENSE.
 
 See the [RC7.1 component register](docs/rc7.1/licensing.md) for the retained desktop components.
 

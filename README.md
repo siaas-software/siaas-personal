@@ -201,14 +201,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for GitFlow and pull request requirements
 
 ### Development
 
-From a computer with Git, a graphical desktop and the Node.js version required by
-[package.json](package.json):
+Use Git, a graphical desktop and the Node.js version pinned in [runtime.json](runtime.json) with its bundled npm.
 
 ```bash
 git clone --branch develop https://github.com/siaas-software/siaas-personal.git
 cd siaas-personal
-npm ci
-npm run desktop:dev
+npm run desktop:install
+npm run desktop
 ```
 
 `desktop:dev` builds and launches Electron; run it again after source changes.
@@ -218,6 +217,11 @@ compiler and disable both Next.js downloaders before Next starts. A missing or
 changed compiler stops the command. Restore the locked optional dependencies
 in a fresh tree. Direct framework invocations and alternate roots are outside
 this build procedure.
+
+The desktop installer verifies the locked archives before extraction. It skips
+the optional Next.js image optimizer and its private dependencies. The checked-in
+icons are copied unchanged. Run `npm run icons:check` to verify their provenance.
+A generic `npm ci` can install optional packages outside the managed selection.
 
 RC7.1 managed source installation requires an enforced resource limit before npm
 can unpack dependencies. Linux x64 uses /usr/bin/prlimit. Windows x64 requires the

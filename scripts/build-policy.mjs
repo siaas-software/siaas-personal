@@ -13,6 +13,14 @@ export function fixedRoot(path) {
   return actual;
 }
 
+export function assertNoImageRuntime(root) {
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (/^(?:sharp|libvips)(?:$|[-.])/i.test(entry.name)) {
+      throw Error("Unexpected image runtime: " + join(entry.parentPath, entry.name));
+    }
+  }
+}
+
 export function checkBuildRoot() {
   assert.equal(fixedRoot(process.cwd()), root, "Unexpected build directory");
   for (const name of ["node_modules", ".next", ".desktop", "dist", "public"]) {
