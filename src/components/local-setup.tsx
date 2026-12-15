@@ -67,9 +67,11 @@ export function LocalSetup({
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
   async function download(id: string) {
+    if (abort.current || !runtime.connected) return;
+    setSetupMessage("");
     setDownloading(id);
     setError("");
-    setProgress("Starting download…");
+    setProgress(t("Starting download…", "Avvio download…"));
     abort.current = new AbortController();
     try {
       const res = await fetch("/api/local/models", {
@@ -103,7 +105,7 @@ export function LocalSetup({
             if (event.status === "success") success = true;
             setProgress(
               event.total
-                ? `Download: ${Math.min(100, Math.round((100 * (event.completed || 0)) / event.total))}%`
+                ? `${t("Layer", "Livello")} · ${Math.min(100, Math.round((100 * (event.completed || 0)) / event.total))}%`
                 : event.status === "success"
                   ? "Model ready"
                   : "Preparing model…",
@@ -115,14 +117,26 @@ export function LocalSetup({
         await reader.cancel().catch(() => {});
       }
       if (!success)
+        throw new Error(t("Download interrupted.", "Download interrotto."));
+      const snapshot = (await refresh()) as { runtime?: OllamaRuntime } | null;
+      const verified =
+        id === EMBEDDING_MODEL
+          ? snapshot?.runtime?.embeddingReady
+          : snapshot?.runtime?.models.some(
+              (m) => m.id === "ollama/" + id && m.available,
+            );
+      if (!verified)
         throw new Error(
-          "Download interrupted. Retry to resume from the downloaded parts.",
+          t(
+            "Pull complete. Could not confirm a local installation. Check Ollama.",
+            "Download completato. Installazione locale non confermata. Verifica Ollama.",
+          ),
         );
-      await refresh();
+      setSetupMessage(id + t(" installed.", " installato."));
     } catch (e) {
       setError(
         (e as Error).name === "AbortError"
-          ? "Download stopped. You can resume it at any time."
+          ? "Download stopped. Ollama may retain partial data."
           : (e as Error).message,
       );
     } finally {
@@ -287,7 +301,7 @@ export function LocalSetup({
               )}
         </p>
       )}
-      <details>
+      <details open>
         <summary>{t("Runtime details", "Dettagli ambiente locale")}</summary>
         <p>{runtime.message}</p>
       </details>
@@ -358,7 +372,7 @@ export function LocalSetup({
             onClick={() => abort.current?.abort()}
           >
             <X size={14} />
-            Cancel
+            {t("Cancel", "Annulla")}
           </button>
         </div>
       )}
@@ -396,6 +410,8 @@ export function LocalSetup({
             advice={advice}
             selected={model}
             busy={locked}
+            downloading={downloading}
+            refresh={refresh}
             onDownload={(id) => void download(id)}
             onSelect={onModel ? (id) => selectModel("ollama/" + id) : undefined}
           />

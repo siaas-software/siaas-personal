@@ -1,10 +1,12 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import { Switch } from "@fluentui/react-components";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Assistant, Project, Source } from "@/lib/catalog";
 import type { ProjectOrchestrationConfig } from "@/lib/project-orchestration";
 import { ChatMarkdown } from "./chat-markdown";
 import { ApprovalRequests } from "./project-security";
+import { ChatToolbar } from "./execution-controls";
 import { ChatComposer } from "./chat-composer";
 
 type Run = {
@@ -280,7 +282,7 @@ export function ProjectChat({
           </label>
           <label style={{ display: "block", marginTop: 12 }}>
             {it ? "Massimo passaggi" : "Maximum steps"}{" "}
-            <select
+            <Select
               aria-label={it ? "Massimo passaggi" : "Maximum steps"}
               value={config.max_steps}
               onChange={(event) =>
@@ -297,7 +299,7 @@ export function ProjectChat({
                   </option>
                 ),
               )}
-            </select>
+            </Select>
           </label>
           <Switch
             label={
@@ -474,7 +476,7 @@ export function ProjectChat({
           </div>
           <label>
             {it ? "Action facoltativa" : "Optional Action"}
-            <select
+            <Select
               aria-label={it ? "Action facoltativa" : "Optional Action"}
               value={selectedAction}
               disabled={busy}
@@ -486,7 +488,7 @@ export function ProjectChat({
               <option value="builtin:list-sources">
                 {it ? "Elenca fonti" : "List sources"}
               </option>
-            </select>
+            </Select>
           </label>
           {desktop && (
             <ApprovalRequests
@@ -515,6 +517,8 @@ export function ProjectChat({
             cancelLabel={it ? "Annulla" : "Cancel"}
             onCancel={() => void cancelTask()}
           />
+          <ChatToolbar project assistants={project.orchestration.assistant_ids.flatMap(id=>assistants.filter(a=>a.id===id))}/>
+          <p className="chat-disclaimer">{it?"L’assistente può sbagliare. Verifica le risposte.":"The assistant can make mistakes. Please verify its responses."}</p>
         </>
       ) : (
         <p className="muted" style={{ marginTop: 12 }}>

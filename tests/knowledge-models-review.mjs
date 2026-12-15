@@ -647,11 +647,11 @@ try {
     await shot("documents", true);
     await click("Catalog");
     await shot("catalog", true);
-    await role("switch", "Installed only").click();
+    await page.getByLabel("Model filter").selectOption("installed");
     await shot("installed");
-    await role("switch", "Installed only").click();
+    await page.getByLabel("Model filter").selectOption("all");
     assert.equal(pulls, 0);
-    const downloads=btn("Download model");
+    const downloads=btn("Install");
     assert(await downloads.and(page.locator(":disabled")).count()>0);
     await downloads.and(page.locator(":enabled")).first().click();
     await page.getByText(/42%/).first().waitFor();

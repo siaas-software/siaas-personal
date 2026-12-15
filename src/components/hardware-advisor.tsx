@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import { useEffect, useRef, useState } from "react";
 import { useInterfaceLanguage } from "./interface-language";
 import { Monitor } from "lucide-react";
@@ -91,7 +92,7 @@ export function HardwareAdvisor({
             : "Apple Silicon"}{" "}
         · {hardware.disk} GB {t("free", "liberi")}
       </p>
-      <details>
+      <details open>
         <summary>{t("Adjust estimates", "Modifica stime")}</summary>
         <div className="hardware-fields">
           <label>
@@ -111,7 +112,7 @@ export function HardwareAdvisor({
           </label>
           <label>
             {t("Graphics processor", "Processore grafico")}
-            <select
+            <Select
               value={hardware.gpu}
               onChange={(e) =>
                 updateHardware({
@@ -123,7 +124,7 @@ export function HardwareAdvisor({
               <option value="cpu">CPU / integrated graphics</option>
               <option value="dedicated">Dedicated GPU</option>
               <option value="unified">Apple Silicon · unified memory</option>
-            </select>
+            </Select>
           </label>
           {hardware.gpu === "dedicated" && (
             <label>
@@ -204,7 +205,7 @@ export function HardwareAdvisor({
           </article>
         ))}
       </div>
-      <details>
+      <details open>
         <summary>{t("How estimates work", "Come funzionano le stime")}</summary>
         <p className="field-help">
           Planning estimates for one user at 4,096 tokens, not measured

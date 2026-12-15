@@ -1,8 +1,10 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 
 import { useState, useEffect } from "react";
 import { Button, Input, Textarea } from "@fluentui/react-components";
 import { SettingsRow, SaveStatus } from "./settings-controls";
+import { ExecutionControl } from "./execution-controls";
 import { SettingsLayout } from "./settings-sections";
 import { useInterfaceLanguage } from "./interface-language";
 import { Check, LoaderCircle } from "lucide-react";
@@ -93,6 +95,7 @@ export default function AssistantForm({
                         maxLength={300}
                       />
                     </SettingsRow>
+                    <ExecutionControl assistantId={initial.id} />
                     <SettingsRow
                       label={t("Instructions", "Istruzioni")}
                       htmlFor="assistant-instructions"
@@ -168,7 +171,7 @@ export default function AssistantForm({
       {showModel && (
         <label>
           {t("Model","Modello")}
-          <select
+          <Select
             aria-label="Model"
             name="model_id"
             defaultValue={
@@ -186,7 +189,7 @@ export default function AssistantForm({
                 {m.name} · {m.provider}
               </option>
             ))}
-          </select>
+          </Select>
           <span className="field-help">
             {preview
               ? "Local model preference. Models do not run in this online demo."

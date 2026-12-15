@@ -32,7 +32,7 @@ import { templateCardStyle } from "@/lib/template-presentation";
 import { DesktopUpdatesPanel } from "./desktop-updates";
 import { QuoteDemo } from "./quote-demo";
 import { agentToolLabel } from "@/lib/agent-steps";
-import { AgentStatus } from "./agent-status";
+import { ChatToolbar, ExecutionContext, ExecutionControl } from "./execution-controls";
 import type { OllamaRuntime } from "@/lib/ollama";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -81,7 +81,7 @@ const ProjectSettingsPage = dynamic(() => import("./project-settings-page"));
 type WorkspaceData = {
   desktop?: boolean;
   version?: string;
-  workspace: { id: string; name: string } | null;
+  workspace: { id: string; name: string; execution?: import("@/lib/catalog").ExecutionPreference } | null;
   projects: Project[];
   assistants: Assistant[];
   models: OllamaRuntime["models"];
@@ -744,6 +744,20 @@ export function Workspace() {
     `${a.name} ${a.description}`.toLowerCase().includes(search.toLowerCase()),
   );
   return (
+    <ExecutionContext.Provider value={!desktop || preview ? null : {
+      global: data.workspace?.execution ?? "auto",
+      assistants: data.assistants,
+      runtime: data.runtime,
+      save: async (execution, assistantId) => {
+        await api("/api/workspace", { method:"PATCH", body:JSON.stringify({execution, assistantId}) });
+        setData(previous => {
+          if (!previous) return previous;
+          if (assistantId) return {...previous, assistants:previous.assistants.map(a => a.id === assistantId ? {...a, execution} : a)};
+          if (!previous.workspace || !execution) return previous;
+          return {...previous,workspace:{...previous.workspace,execution}};
+        });
+      }
+    }}>
     <AppShell italian={italian}>
       <Sidebar italian={italian} open={mobileNav} close={() => setMobileNav(false)}>
         <button aria-label="SIAAS Personal" title="SIAAS Personal" className="sidebar-logo" onClick={home}>
@@ -1351,6 +1365,11 @@ export function Workspace() {
                           id: "about",
                           label: italian ? "Informazioni" : "About",
                           content: <AboutSettings version={data?.version} />,
+                        },
+                        {
+                          id: "ollama",
+                          label: "Ollama",
+                          content: <section className="panel settings-panel"><h2>Ollama</h2><ExecutionControl /></section>,
                         },
                         {
                           id: "storage",
@@ -2090,6 +2109,7 @@ export function Workspace() {
         </Modal>
       )}
     </AppShell>
+    </ExecutionContext.Provider>
   );
 }
 function AppLogo() {
@@ -2375,13 +2395,6 @@ function Chat({
         )}
       </details>
       <section className="chat-panel">
-        {assistant.model_id && <span className="model-tag">
-          {MODELS.find(m=>m.id===assistant.model_id)?.name ?? assistant.model_id}
-        </span>}
-        {desktop && <AgentStatus model={assistant.model_id} />}
-        {assistant.model_id && <p role="note" className="muted chat-note">
-          {italian?"Stai interagendo con un assistente IA, non con una persona. Verifica le informazioni importanti.":"You are interacting with an AI assistant, not a human. Verify important information."}
-        </p>}
         <div
           className="chat-messages"
           tabIndex={0}
@@ -2538,6 +2551,7 @@ function Chat({
           cancelLabel={italian ? "Annulla" : "Cancel"}
           onCancel={() => chatAbort.current?.abort()}
         />
+        <ChatToolbar assistants={[assistant]} />
         <p className="chat-disclaimer">
           {italian?"L’assistente può sbagliare. Verifica le risposte.":"The assistant can make mistakes. Please verify its responses."}
         </p>

@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "@fluentui/react-components";
 import { Button, Checkbox } from "@fluentui/react-components";
 import { AdvancedDisclosure, CapabilitySwitch } from "./settings-controls";
 import { useEffect, useState } from "react";
@@ -122,10 +123,10 @@ export function ProjectMcp({
           </label>
           <label>
             {t("Transport", "Trasporto")}
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <Select value={mode} onChange={(e) => setMode(e.target.value)}>
               <option value="http">Streamable HTTP</option>
               <option value="stdio">stdio</option>
-            </select>
+            </Select>
           </label>
           {mode === "http" ? (
             <>
@@ -163,7 +164,7 @@ export function ProjectMcp({
       </AdvancedDisclosure>
       <label>
         {t("Assign tools to assistant", "Assegna strumenti all’assistente")}
-        <select
+        <Select
           value={assistant}
           onChange={(e) => {
             setLoading(true);
@@ -179,7 +180,7 @@ export function ProjectMcp({
               {a.name}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {requested.length > 0 && (
         <section>
@@ -242,10 +243,10 @@ export function ProjectMcp({
             {t("Remove connection", "Rimuovi connessione")}
           </button>
           {s.tools.map((tool) => (
-            <details key={tool.name}>
+            <details open key={tool.name}>
               <summary>{tool.name}</summary>
               <p>{tool.description}</p>
-              <details>
+              <details open>
                 <summary>
                   {t("Schema and chat command", "Schema e comando chat")}
                 </summary>

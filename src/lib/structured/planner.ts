@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ollamaURL, verifyLocalChatModel, OllamaError } from "../ollama";
-import { monitoredFetch } from "../local/inference-telemetry";
+import { inferenceFetch } from "../local/inference-telemetry";
 import type { LocalDatabase } from "../local/database";
 import { datasets, relations } from "./store";
 import { profile } from "./profile";
@@ -149,7 +149,7 @@ export async function planQuestion(
     " seconds. No calculation was executed. Use the model-free query editor or retry with a faster local model.";
   let response: Response;
   try {
-    response = await monitoredFetch({ assistantId }, cancellable)(
+    response = await inferenceFetch({ assistantId }, cancellable)(
       ollamaURL() + "/api/chat",
       {
         method: "POST",

@@ -12,12 +12,14 @@ const directory = await mkdtemp(join(tmpdir(), "siaas-chat-regression-"));
 const serverDirectory = join(directory, "server");
 const digest = "a".repeat(64);
 const calls = [];
+const inference = [];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const ollama = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const body = raw ? JSON.parse(raw) : {};
   calls.push(req.url);
+  if (req.url === "/api/chat") inference.push(body);
   if (req.url === "/api/show") {
     const count = { "qwen3:8b": 8e9, "qwen3:7b": 7e9, "gemma4:e4b-it-q4_K_M": 7_518_069_290, "plain:14b": 14e9 }[
       body.model
@@ -289,7 +291,17 @@ try {
     assert.equal(reply.output_tokens, 16);
     assert.equal(reply.sources.length, expectedSources);
   }
+  async function preference(execution, assistantId, status = 200) {
+    const response = await fetch(origin + "/api/workspace", {
+      method: "PATCH", headers, body: JSON.stringify({ execution, assistantId }),
+    });
+    assert.equal(response.status, status, await response.text());
+  }
   await chat("sei operativo?", 0, 2);
+  assert.equal(inference.at(-1).options.num_gpu, undefined);
+  await preference("unknown", undefined, 400);
+  await preference("cpu");
+  assert.equal((await api("/api/workspace")).workspace.execution, "cpu");
   const doc = await api("/api/documents", {
     assistant_id: assistant.id,
     title: "Testo di prova",
@@ -298,7 +310,12 @@ try {
   });
   await api("/api/documents/" + doc.id + "/process", {});
   await chat("sei operativo con il documento?", 1, 4);
+  assert.equal(inference.at(-1).options.num_gpu, 0);
+  assert.equal(inference.at(-1).options.num_ctx, 4096);
+  await preference("gpu", assistant.id);
   await chat("confermi?", 1, 6);
+  assert.equal(inference.at(-1).options.num_gpu, -1);
+  await preference("auto", assistant.id);
   assert.equal(calls.filter((path) => path === "/api/chat").length, 3);
   assert.equal(calls.filter((path) => path === "/api/embed").length, 3);
   const truncatedConversation = await api("/api/conversations", {
@@ -313,6 +330,9 @@ try {
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
+  assert.equal(inference.at(-1).options.num_gpu, undefined);
+  await preference(null, assistant.id);
+  await preference("auto");
   assert.equal(truncatedEvents.at(-1).type, "error");
   assert.match(truncatedEvents.at(-1).error, /output-token limit/);
   const truncatedSaved = await api(
@@ -342,6 +362,7 @@ try {
       model_id: "ollama/" + model,
       instructions: "Rispondi in italiano.",
     });
+    if (enabled) await preference("gpu", a.id);
     const c = await api("/api/conversations", { assistant_id: a.id });
     if (enabled) {
       const d = await api("/api/documents", {
@@ -365,6 +386,7 @@ try {
       .split("\n")
       .map((line) => JSON.parse(line));
     assert.equal(events[0].agent_mode, enabled);
+    assert.equal(inference.at(-1).options.num_gpu, enabled ? -1 : undefined);
     assert.equal(events.at(-1).type, "done", raw);
     const saved = await api("/api/conversations/" + c.id);
     const reply = saved.messages.at(-1);
