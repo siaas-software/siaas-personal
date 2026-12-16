@@ -9,6 +9,7 @@ import {
 import type { OllamaRuntime } from "@/lib/ollama";
 import { AgentStatus } from "./agent-status";
 import { useInterfaceLanguage } from "./interface-language";
+import { IntegratedGpu, PlacementCheck } from "./integrated-gpu";
 import { SettingsRow } from "./settings-controls";
 
 export const ExecutionContext = createContext<{
@@ -89,9 +90,12 @@ export function ExecutionControl({
   return compact ? (
     field
   ) : (
-    <SettingsRow label={label} htmlFor={id} hint={hint}>
-      {field}
-    </SettingsRow>
+    <>
+      <SettingsRow label={label} htmlFor={id} hint={hint}>
+        {field}
+      </SettingsRow>
+      {!assistantId && <IntegratedGpu connected={state.runtime.connected} />}
+    </>
   );
 }
 
@@ -108,6 +112,9 @@ export function ChatToolbar({
   const assistant = assistants.find((a) => a.id === chosen) ?? assistants[0];
   if (!state || !assistant) return null;
   const { connected, models } = state.runtime;
+  // The workbench keeps a draft assistant. Read its committed preference
+  // from the same live list as the selector after a toolbar change.
+  const preference = state.assistants.find((a) => a.id === assistant.id)?.execution ?? state.global;
   const model = models.find((m) => m.id === assistant.model_id);
   const available = connected && model?.available;
   const name =
@@ -158,6 +165,9 @@ export function ChatToolbar({
           (it ? " · Non disponibile" : " · Unavailable")}
       </span>
       <ExecutionControl key={assistant.id} assistantId={assistant.id} compact />
+      {available && assistant.model_id && preference === "gpu" && (
+        <PlacementCheck key={assistant.id + ":" + assistant.model_id} model={assistant.model_id} />
+      )}
       {!connected && (
         <button
           type="button"

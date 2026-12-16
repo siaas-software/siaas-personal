@@ -7,7 +7,7 @@ import {
   InferenceStore,
   monitoredFetch,
 } from "../src/lib/local/inference-telemetry";
-import { modelState } from "../src/lib/overview";
+import { modelState, memoryPlacement } from "../src/lib/overview";
 import { OverviewReader } from "../src/lib/local/overview";
 import { LocalDatabase } from "../src/lib/local/database";
 import { LOCAL_USER_ID } from "../src/lib/runtime";
@@ -252,4 +252,15 @@ test("Overview includes every local model and links across projects, handles par
     db.close();
     f.close();
   }
+});
+
+test("model placement reports resident memory only, with no guesses for invalid metrics", () => {
+  const place = (memory: number | null, vram: number | null, loaded: boolean | null = true) =>
+    memoryPlacement({loaded, memory, vram});
+  assert.equal(place(100, 0), "CPU");
+  assert.equal(place(100, 50), "CPU + GPU");
+  assert.equal(place(100, 100), "GPU");
+  for (const invalid of [place(null, 0), place(0, 0), place(100, null), place(100, 101),
+    place(100, -1), place(100, NaN), place(100, 50, null), place(100, 50, false)])
+    assert.equal(invalid, null);
 });

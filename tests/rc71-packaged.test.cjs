@@ -5,15 +5,15 @@ const { join, dirname } = require("node:path");
 const { tmpdir } = require("node:os");
 const { verifyPackage } = require("../scripts/lib/rc71-packaged.cjs");
 
-test("RC7.2 packaged service requires its own distribution and private Node", () => {
+test("RC7.2.1 packaged service requires its own distribution and private Node", () => {
   const base = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "rc71-pair-")));
-  const item = { folder: "1.1.0-rc.7.2-100" };
+  const item = { folder: "1.1.0-rc.7.2.1-100" };
   function make(name) {
-    const root = join(base, name, ".siaas-personal-1.1.0-rc.7.2");
+    const root = join(base, name, ".siaas-personal-1.1.0-rc.7.2.1");
     const dir = join(root, "versions", item.folder, "dist", "unpacked");
     const resources =
       process.platform === "darwin"
-        ? join(dir, "SIAAS Personal RC7.2.app", "Contents", "Resources")
+        ? join(dir, "SIAAS Personal RC7.2.1.app", "Contents", "Resources")
         : join(dir, "resources");
     const entry = join(resources, "server", "server.js");
     const node = join(

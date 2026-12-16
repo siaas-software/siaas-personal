@@ -18,7 +18,7 @@ export async function detectHardware() {
   let gpu: Hardware["gpu"] =
     platform() === "darwin" && arch() === "arm64" ? "unified" : "cpu";
   let vram = 0,
-    gpuName = gpu === "unified" ? "Apple Silicon" : "GPU non rilevata";
+    gpuName = gpu === "unified" ? "Apple Silicon" : "Dedicated VRAM unknown";
   if (gpu !== "unified") {
     try {
       const { stdout } = await run(
@@ -54,6 +54,6 @@ export async function detectHardware() {
     platform: platform(),
     gpuName,
     diskPath,
-    note: "RAM and disk detected on this PC. NVIDIA and Apple Silicon detected when available; check GPU and disk settings if Ollama uses another drive. Free RAM changes during use.",
+    note: "RAM and disk detected on this PC. Integrated graphics share system memory. Check model placement in Ollama after loading. Free RAM changes during use.",
   };
 }

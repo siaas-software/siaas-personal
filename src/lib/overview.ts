@@ -95,3 +95,11 @@ export function modelState(
   if (recent[0]?.status === "error") return "error";
   return loaded === null ? "unknown" : loaded ? "loaded" : "installed";
 }
+
+// Ollama reports resident bytes, not instantaneous utilization or device identity.
+export function memoryPlacement(model: Pick<OverviewModel, "loaded" | "memory" | "vram">) {
+  const { loaded, memory, vram } = model;
+  if (!loaded || memory == null || vram == null || !Number.isSafeInteger(memory) ||
+    !Number.isSafeInteger(vram) || memory <= 0 || vram < 0 || vram > memory) return null;
+  return vram === 0 ? "CPU" : vram === memory ? "GPU" : "CPU + GPU";
+}

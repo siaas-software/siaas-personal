@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("siaasDesktop", {
     ipcRenderer.on("siaas:update-state", listener);
     return () => ipcRenderer.removeListener("siaas:update-state", listener);
   },
+  integratedGpu: (enabled) => ipcRenderer.invoke("siaas:integrated-gpu", enabled),
   getSetupError: () => ipcRenderer.invoke("siaas:setup-error"),
   setupOllama: () => ipcRenderer.invoke("siaas:setup-ollama"),
   cancelSetup: () => ipcRenderer.invoke("siaas:cancel-setup"),

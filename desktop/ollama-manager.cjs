@@ -1,6 +1,13 @@
 const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
-const { existsSync, mkdirSync, openSync, closeSync } = require("node:fs");
+const {
+  existsSync,
+  mkdirSync,
+  openSync,
+  closeSync,
+  lstatSync,
+  unlinkSync,
+} = require("node:fs");
 const { join } = require("node:path");
 const { homedir } = require("node:os");
 const { connect } = require("node:net");
@@ -115,13 +122,78 @@ async function installedBinary(directory) {
   }
   return null;
 }
+// This flag belongs to the bound desktop profile. It is not a system setting.
+// Never accept an environment map, executable, path or device ID from the UI.
+function gpuPreference(profile, enabled) {
+  const path = join(profile, ".ollama-igpu-v1");
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (file && (!file.isFile() || file.size !== 0 || file.nlink !== 1))
+    throw Error("Invalid GPU preference file");
+  if (enabled === undefined) return !!file;
+  if (typeof enabled !== "boolean") throw TypeError("Expected a boolean");
+  if (enabled && !file) closeSync(openSync(path, "wx", 0o600));
+  if (!enabled && file) unlinkSync(path);
+  return enabled;
+}
+// Electron adapter names are informational. They do not prove Vulkan support,
+// dedicated memory, or which device Ollama selected for a loaded model.
+function adapterNames(info) {
+  if (!Array.isArray(info?.gpuDevice)) return [];
+  return [
+    ...new Set(
+      info.gpuDevice
+        .slice(0, 8)
+        .map((gpu) => {
+          const name = gpu?.deviceString;
+          if (
+            typeof name === "string" &&
+            name.trim() &&
+            name.length <= 120 &&
+            !/[\x00-\x1f\x7f]/.test(name)
+          )
+            return name.trim();
+          return new Map([
+            [0x8086, "Intel"],
+            [0x1002, "AMD"],
+            [0x10de, "NVIDIA"],
+          ]).get(gpu?.vendorId);
+        })
+        .filter(Boolean),
+    ),
+  ];
+}
+function serverEnvironment(source, host, enabled) {
+  const env = { ...source };
+  for (const key of Object.keys(env))
+    if (key.toUpperCase() === "OLLAMA_HOST") delete env[key];
+  env.OLLAMA_HOST = host;
+  // Windows treats keys case-insensitively. Preserve even explicit opt-outs.
+  const keys = new Set(Object.keys(source).map((key) => key.toUpperCase()));
+  if (enabled) {
+    for (const key of ["OLLAMA_IGPU_ENABLE", "OLLAMA_VULKAN"])
+      if (!keys.has(key)) env[key] = "1";
+  }
+  return env;
+}
 class OllamaManager {
-  constructor({ directory, node, helper, report = () => {} }) {
-    Object.assign(this, { directory, node, helper, report });
+  constructor({ directory, profile, node, helper, report = () => {} }) {
+    Object.assign(this, { directory, profile, node, helper, report });
     this.base = localURL();
     this.child = null;
     this.installer = null;
     this.busy = false;
+  }
+  gpuSettings(enabled) {
+    const allow = gpuPreference(this.profile, enabled);
+    const managed =
+      !!this.child &&
+      this.child.exitCode === null &&
+      this.child.signalCode === null &&
+      !this.child.killed;
+    const configured = Object.keys(process.env).some((key) =>
+      /^(OLLAMA_IGPU_ENABLE|OLLAMA_VULKAN|GGML_VK_VISIBLE_DEVICES)$/i.test(key),
+    );
+    return { allow, managed, configured };
   }
   async ensure() {
     const service = await probe(this.base);
@@ -150,8 +222,14 @@ class OllamaManager {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     const log = openSync(join(this.directory, "ollama.log"), "a", 0o600);
     const host = new URL(this.base).host;
+    let allow = false;
+    try {
+      if (this.profile) allow = gpuPreference(this.profile);
+    } catch {
+      // Invalid preferences never enable acceleration or block local startup.
+    }
     this.child = spawn(installed.binary, ["serve"], {
-      env: { ...process.env, OLLAMA_HOST: host },
+      env: serverEnvironment(process.env, host, allow),
       windowsHide: true,
       stdio: ["ignore", log, log],
     });
@@ -243,4 +321,7 @@ module.exports = {
   managedBinary,
   installedBinary,
   OllamaManager,
+  gpuPreference,
+  serverEnvironment,
+  adapterNames,
 };

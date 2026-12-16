@@ -5,12 +5,12 @@ export const NODE_VERSION = "24.24.0";
 export const stableVersion = (v) =>
   typeof v === "string" && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v);
 export const releaseVersion = (v) =>
-  stableVersion(v) ||
+  stableVersion(v) || v === "1.1.0-rc.7.2.1" ||
   (typeof v === "string" &&
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.test(v));
 // Planned metadata only. Publication and platform acceptance remain separate.
 export function releaseTargets(version) {
-  if (["1.1.0-rc.7.1", "1.1.0-rc.7.2"].includes(version)) return ["win32-x64", "linux-x64"];
+  if (["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1"].includes(version)) return ["win32-x64", "linux-x64"];
   return ["win32", "darwin", "linux"].flatMap((platform) =>
     ["x64", "arm64"].map((arch) => `${platform}-${arch}`),
   );

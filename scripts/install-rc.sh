@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-[[ "${SIAAS_RELEASE_TAG:-}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$ ]] || { echo 'Set SIAAS_RELEASE_TAG to an explicit vX.Y.Z-rc.N or vX.Y.Z-rc.N.M tag.' >&2; exit 1; }
+[[ "${SIAAS_RELEASE_TAG:-}" == v1.1.0-rc.7.2.1 ]] || { echo 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.7.2.1.' >&2; exit 1; }
 fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
 if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f1; }; elif command -v shasum >/dev/null; then hash() { shasum -a 256 "$1" | cut -d ' ' -f1; }; else fail 'SHA-256 verification requires sha256sum or shasum.'; fi
-[[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'RC7.2 Bash requires Linux x64.'
+[[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'RC7.2.1 Bash requires Linux x64.'
 # Read the fixed OS identity as data; never source os-release or accept an override.
 awk -F= '
   $1 == "ID" { ids++; id=$2; if (NF != 2) bad=1 }
@@ -15,12 +15,12 @@ awk -F= '
         (id != "ubuntu" && id != "\"ubuntu\"") ||
         (version != "22.04" && version != "\"22.04\"")) exit 1
   }
-' /etc/os-release || fail 'RC7.2 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.'
+' /etc/os-release || fail 'RC7.2.1 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.'
 platform=linux
 arch=x64
-[[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.7.2 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC7.2 installer without path overrides.'
-install_root="$HOME/.siaas-personal-1.1.0-rc.7.2"
-[[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -L "$install_root" && ! -L "$install_root/.downloads" && ( ! -e "$install_root" || -f "$install_root/.install.json" ) ]] || fail 'Unrecognized or linked RC7.2 root. Preserve existing files.'
+[[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.7.2.1 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC7.2.1 installer without path overrides.'
+install_root="$HOME/.siaas-personal-1.1.0-rc.7.2.1"
+[[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -L "$install_root" && ! -L "$install_root/.downloads" && ( ! -e "$install_root" || -f "$install_root/.install.json" ) ]] || fail 'Unrecognized or linked RC7.2.1 root. Preserve existing files.'
 case "$install_root" in /*) ;; *) fail 'SIAAS_INSTALL_DIR must be an absolute path.';; esac
 stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
 get() { curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-redirs 5 --connect-timeout 20 --max-time 180 "$1" -o "$2"; }
@@ -39,7 +39,7 @@ awk -F '\t' '
   NF != 11 || $2 != "x64" || ($1 != "win32" && $1 != "linux") || seen[$1]++ {exit 1}
   $1 == "linux" {sub(/^[^\t]*\t[^\t]*\t/, ""); print}
   END {if (NR != 2 || !seen["linux"] || !seen["win32"]) exit 1}
-' "$stage/all.tsv" > "$stage/manifest.tsv" || fail 'Invalid RC7.2 platform list.'
+' "$stage/all.tsv" > "$stage/manifest.tsv" || fail 'Invalid RC7.2.1 platform list.'
 [[ "$(wc -l < "$stage/manifest.tsv" | tr -d ' ')" == 1 ]] || fail 'No downloadable public release is available, or the network is unavailable. Verify the requested prerelease tag and retry.'
 IFS=$'\t' read -r version name size source_hash source_url node_version node_name node_hash node_url < "$stage/manifest.tsv" || fail 'Invalid download manifest.'
 semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
