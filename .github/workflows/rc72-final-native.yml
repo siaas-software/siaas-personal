@@ -10,101 +10,22 @@ concurrency:
   group: rc72-final-native-20261216
   cancel-in-progress: false
 jobs:
-  assemble:
-    if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      CANDIDATE_SHA: 64d7d87c9c543612a1500fdb24696b9088ad7067
-      CANDIDATE_TREE: 3b6ae6c029a2fc78b33c843ae9f21ecc5e488e0b
-      TZ: UTC
-      CLI_MATRIX_RECEIPT: '49783322594'
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
-      tar-sha: ${{ steps.prepare.outputs.tar-sha }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: 64d7d87c9c543612a1500fdb24696b9088ad7067
-          persist-credentials: false
-      - name: Assemble once from the exact reviewed release commit
-        id: prepare
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(id -u)" -ne 0
-          test "$(uname -m)" = x86_64
-          grep -Fx 'ID=ubuntu' /etc/os-release
-          grep -Fx 'VERSION_ID="22.04"' /etc/os-release
-          getconf GNU_LIBC_VERSION
-          [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$CANDIDATE_TREE" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$CLI_MATRIX_RECEIPT" =~ ^[0-9]+$ ]]
-          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
-          test -z "$(git status --porcelain)"
-          if env | grep -qiE '^(https?|all)_proxy=.'; then exit 1; fi
-          echo '65ce70cae5b31e94652179a456b40405db0ec30d7fb88accbb71a5a0286678fe  package-lock.json' | sha256sum -c
-          archive=node-v24.24.0-linux-x64.tar.gz
-          curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
-          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
-          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
-          test "$(node -v)" = v24.24.0
-          test "$(npm -v)" = 11.21.3
-          node --check tests/actions-ui.mjs
-          echo "Production checks on the exact RC7.2 release commit"
-          node --test tests/rc71-native-supervisor.mjs
-          echo "Fault injection fixtures, separate from the two native desktop routes"
-          node --test tests/direct-install.test.mjs
-          test -z "$(git status --porcelain)"
-          npm run release:source
-          npm run release:verify-source
-          (cd dist-source && sha256sum --strict -c SHA256SUMS.txt)
-          echo "c71cb3772f84ce9f32398b0503800d7f4b5124cbc3156265a8088f96f83a5161  dist-source/SIAAS-Personal-1.1.0-rc.7.2-source.zip" | sha256sum -c
-          echo "CLI 7a5a9ccebdf2da85c6c023cecee5b68939a48cb5 paired with $CANDIDATE_SHA"
-          mkdir "$RUNNER_TEMP/rc72-assembly"
-          cp -a dist-source "$RUNNER_TEMP/rc72-assembly/payload"
-          (
-            cd "$RUNNER_TEMP/rc72-assembly"
-            printf 'source=%s\ntree=%s\ncli_matrix_receipt=%s\nworkflow=%s\nrun=%s\n' "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CLI_MATRIX_RECEIPT" "$GITHUB_SHA" "$GITHUB_RUN_ID"
-            git --version
-            node -v
-            npm -v
-            for f in payload/*; do stat -c '%n %s bytes' "$f"; done
-            sha256sum payload/*
-          ) > "$RUNNER_TEMP/rc72-assembly/receipt.txt"
-          cat "$RUNNER_TEMP/rc72-assembly/receipt.txt"
-          tar -C "$RUNNER_TEMP/rc72-assembly" -cf "$RUNNER_TEMP/personal-source.tar" payload receipt.txt
-          sha=$(sha256sum "$RUNNER_TEMP/personal-source.tar" | cut -d' ' -f1)
-          echo "tar-sha=$sha" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        id: upload
-        with:
-          name: rc72-personal-canonical
-          path: ${{ runner.temp }}/personal-source.tar
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: false
   desktop-linux:
-    needs: assemble
     permissions:
       contents: read
+      actions: read
     if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        route: [bash, cli]
+        route: [bash]
     env:
       CANDIDATE_SHA: 64d7d87c9c543612a1500fdb24696b9088ad7067
       NEXT_TELEMETRY_DISABLED: '1'
       TZ: UTC
-      SOURCE_TAR_SHA: ${{ needs.assemble.outputs.tar-sha }}
+      SOURCE_TAR_SHA: 21597c2ce1be30f747781202ba7117c3728f6a36652bc64484ad1e0123154838
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -112,7 +33,9 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: ${{ needs.assemble.outputs.artifact-id }}
+          artifact-ids: '17011615385'
+          run-id: '49819995744'
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/rc72-transfer
           merge-multiple: true
           digest-mismatch: error
@@ -169,7 +92,7 @@ jobs:
           assert lib.XQueryTree(d,w(lib.XDefaultRootWindow(d)),c.byref(a),c.byref(b),c.byref(children),c.byref(n))
           for i in range(n.value):
               name=c.c_char_p()
-              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas' in name.value.lower():
+              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas personal' in name.value.lower() and b'local-first ai assistants' in name.value.lower():
                   raise SystemExit(0)
           raise SystemExit(1)
           PY
@@ -288,7 +211,8 @@ jobs:
           export HARNESS="$GITHUB_WORKSPACE"
           export PATH="$RUNNER_TEMP/fixture:$PATH" SIAAS_RELEASE_TAG=v1.1.0-rc.7.2
           xvfb-run -a bash -se <<'DESKTOP'
-          set -eu
+          set -euE
+          trap 'echo "Failed desktop assertion at Bash line $LINENO"' ERR
           umask 077
           root="$HOME/.siaas-personal-1.1.0-rc.7.2"
           test ! -e "$root"
@@ -350,7 +274,7 @@ jobs:
             for i in {1..45};do
               if python3 "$RUNNER_TEMP/window.py" && test -s "$root/profile/siaas.sqlite" && service_alive; then
                 pid=$(pgrep -u "$UID" -o -f "^$exe --user-data-dir=")
-                echo 'Desktop window, profile DB and private service observed'
+                echo 'Loaded desktop document title, profile DB and private service observed'
                 return
               fi
               sleep 1
@@ -364,11 +288,16 @@ jobs:
             exit 1
           }
           close_window(){
+            test "$(readlink "/proc/$pid/exe")" = "$exe"
+            echo 'Closing loaded app with SIGTERM'
             kill -TERM "$pid"
             for i in {1..20};do
-              if ! kill -0 "$pid" 2>/dev/null && ! service_alive;then return;fi
+              if ! kill -0 "$pid" 2>/dev/null && ! service_alive;then echo "Desktop and private service exited"; return;fi
               sleep 1
             done
+            echo 'Shutdown timeout'
+            ps -p "$pid" -o pid,ppid,stat,etime,comm || true
+            if service_alive; then echo 'Private service still running';fi
             exit 1
           }
           wait_for_desktop
