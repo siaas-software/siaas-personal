@@ -92,7 +92,7 @@ jobs:
           assert lib.XQueryTree(d,w(lib.XDefaultRootWindow(d)),c.byref(a),c.byref(b),c.byref(children),c.byref(n))
           for i in range(n.value):
               name=c.c_char_p()
-              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas personal' in name.value.lower() and b'local-first ai assistants' in name.value.lower():
+              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas' in name.value.lower():
                   raise SystemExit(0)
           raise SystemExit(1)
           PY
@@ -274,12 +274,22 @@ jobs:
             for i in {1..45};do
               if python3 "$RUNNER_TEMP/window.py" && test -s "$root/profile/siaas.sqlite" && service_alive; then
                 pid=$(pgrep -u "$UID" -o -f "^$exe --user-data-dir=")
-                echo 'Loaded desktop document title, profile DB and private service observed'
+                # WM_NAME may be the initial native title. Check a sustained live
+                # window, renderer and service before sending a termination signal.
+                sleep 5
+                test "$(readlink "/proc/$pid/exe")" = "$exe"
+                python3 "$RUNNER_TEMP/window.py"
+                service_alive
+                pgrep -u "$UID" -f "^$exe --type=renderer( |$)" >/dev/null
+                echo 'Desktop window, renderer, profile DB and private service verified after settling'
                 return
               fi
               sleep 1
             done
             echo 'No active desktop confirmed'
+            if python3 "$RUNNER_TEMP/window.py";then echo 'Window present';fi
+            if service_alive;then echo 'Service present';fi
+            if test -s "$root/profile/siaas.sqlite";then echo 'Database present';fi
             if ! pgrep -u "$UID" -f "^$exe" >/dev/null; then
               export SIAAS_INSTALL_DIR="$root" SIAAS_INSTALLATION_ID=$(node -p "require('./current.json').binding.id") SIAAS_SOURCE_MANAGER="$root/versions/$folder/scripts/source-manager.mjs"
               timeout 10 "$exe" --user-data-dir="$root/profile" >"$RUNNER_TEMP/private-probe" 2>&1 || true
