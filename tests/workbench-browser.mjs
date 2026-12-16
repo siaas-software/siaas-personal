@@ -74,18 +74,15 @@ export async function verifyWorkbench({ page, origin, headers }) {
   await panel.getByRole("button", { name: "Close panel" }).focus();
   await page.keyboard.press("Escape");
   assert(await title.evaluate((node) => document.activeElement === node));
-  const knowledge = page.getByRole("button", {
-    name: "Knowledge Base",
-    exact: true,
-  });
-  await knowledge.click();
-  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await panel
-    .getByRole("heading", { name: "Shortcuts", exact: true })
-    .first()
-    .waitFor();
-  assert.equal(await title.isVisible(), false);
-  await panel.getByRole("button", { name: "Close panel" }).click();
+  const tools = page.getByRole("button", { name: "Chat tools", exact: true });
+  const shortcuts = page.locator(".shortcut-sidebar");
+  await tools.click();
+  assert(await title.isHidden());
+  assert(await shortcuts.isHidden());
+  await tools.click();
+  await shortcuts.getByRole("heading", { name: "Shortcuts" }).waitFor();
+  assert(await title.isVisible());
+  assert(await panel.isHidden());
   for (const width of [768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     assert(
@@ -97,13 +94,13 @@ export async function verifyWorkbench({ page, origin, headers }) {
   }
   await capture("assistant-narrow");
   await page.reload();
-  await knowledge.click();
+  await tools.click();
   await title.click();
   assert(
     !(await use.isChecked()),
     "Resource preference persists across reload",
   );
   console.log(
-    "PASS: default-closed context, metadata-only inspection, scoped toggle and persistence, focus return, independent shortcuts, 768/390/320 px reflow",
+    "PASS: default-closed context, metadata-only inspection, scoped toggle and persistence, focus return, shared chat tools, 768/390/320 px reflow",
   );
 }

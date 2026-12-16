@@ -59,7 +59,7 @@ try{
  await page.getByRole('alert').filter({hasText:/Unable to read|public/}).waitFor();
  // Markdown Actions send the typed draft once; Data Cell still preserves it.
  await page.getByPlaceholder('Type a message…').fill('Unsent draft');
- await page.getByRole('button',{name:'Shortcuts',exact:true}).click();
+ await page.getByRole('heading',{name:'Shortcuts',exact:true}).waitFor();
  await page.getByRole('button',{name:'Report',exact:true}).click();
  await page.locator('.message.assistant').filter({hasText:'Maintenance is required every 500 hours'}).waitFor();
  await page.getByRole('button',{name:'Data table',exact:true}).waitFor({state:'visible'});
@@ -82,7 +82,10 @@ try{
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile page must not overflow');
  await page.setViewportSize({width:1440,height:1000});
  await page.goto(`${origin}/?assistant=${a.id}&lang=it`);
- await page.getByRole('button',{name:'Scorciatoie',exact:true}).click();
+ const tools=page.getByRole('button',{name:'Strumenti chat',exact:true});
+ await tools.click();
+ assert(await page.locator('#assistant-tools').isHidden());
+ await tools.click();
  await page.getByRole('heading',{name:'Scorciatoie',exact:true}).first().waitFor();
  await page.getByRole('heading',{name:'Configurazione siti web',exact:true}).waitFor();
  await page.getByRole('button',{name:'Importa file',exact:true}).waitFor();

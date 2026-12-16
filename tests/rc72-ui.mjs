@@ -273,31 +273,36 @@ try {
       );
     assert(Math.abs(toggle.center - first.center) <= 1);
     assert(Math.abs(first.top - toggle.top - (second.top - first.top)) <= 1);
-    const knowledge = button("Knowledge Base");
-    const shortcuts = button("Shortcuts");
-    const articles = page.locator("#assistant-knowledge");
+    const toggleTools = button("Chat tools");
+    const tools = page.locator("#assistant-tools");
+    const knowledge = tools.getByRole("heading", { name: "Knowledge Base" });
+    const shortcuts = tools.getByRole("heading", { name: "Shortcuts" });
     const context = page.locator("#assistant-context");
-    for (const name of ["Knowledge Base", "Shortcuts"]) {
-      await page.locator(".ds-rail-header").getByText(name, { exact: true }).click();
-    }
-    assert(await articles.isVisible());
+    assert.equal(await page.locator(".ds-rail-header button").count(), 1);
+    assert.equal(await toggleTools.getAttribute("aria-controls"), "assistant-tools");
+    await knowledge.click();
+    await shortcuts.click();
+    assert(await knowledge.isVisible() && await shortcuts.isVisible());
     assert(await context.isHidden());
+    const draft = page.getByPlaceholder("Type a message…");
+    await draft.fill("Keep this draft");
     await shot("sidebar-controls");
-    await knowledge.locator("svg.lucide-panel-left-close").click();
-    assert(await articles.isHidden());
-    await knowledge.locator("svg.lucide-panel-left-open").waitFor();
-    await shortcuts.locator("svg.lucide-panel-right-open").click();
-    assert(await context.isVisible());
-    assert(await articles.isHidden());
-    await shot("sidebar-compact");
-    await shortcuts.locator("svg.lucide-panel-right-close").click();
+    await toggleTools.locator("svg.lucide-panel-left-close").click();
+    assert.equal(await toggleTools.getAttribute("aria-expanded"), "false");
+    assert(await tools.isHidden());
+    assert(await knowledge.isHidden() && await shortcuts.isHidden());
     assert(await context.isHidden());
-    await knowledge.press("Enter");
-    assert(await articles.isVisible());
-    await shortcuts.press("Space");
-    await context.locator("h2:focus").waitFor();
-    await page.keyboard.press("Escape");
-    assert(await shortcuts.evaluate((el) => el === document.activeElement));
+    await shot("sidebar-compact");
+    await toggleTools.locator("svg.lucide-panel-left-open").click();
+    assert(await knowledge.isVisible() && await shortcuts.isVisible());
+    await toggleTools.press("Space");
+    assert(await tools.isHidden());
+    await toggleTools.press("Enter");
+    assert.equal(await toggleTools.getAttribute("aria-expanded"), "true");
+    assert(await toggleTools.evaluate((el) => el === document.activeElement));
+    assert(await knowledge.isVisible() && await shortcuts.isVisible());
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    await draft.fill("");
     await button("Expand navigation").click();
     await page.setViewportSize({ width: 1440, height: 900 });
     await checkLayout();
@@ -332,6 +337,10 @@ try {
     for (const width of [768, 390, 320]) {
       await page.setViewportSize({ width, height: 820 });
       await toolbar.waitFor();
+      await toggleTools.click();
+      assert(await tools.isHidden());
+      await toggleTools.click();
+      assert(await knowledge.isVisible() && await shortcuts.isVisible());
       await checkLayout();
       if (width === 390) {
         await toolbar.scrollIntoViewIfNeeded();

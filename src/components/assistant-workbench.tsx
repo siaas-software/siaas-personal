@@ -1,5 +1,4 @@
 "use client";
-import { Select } from "@fluentui/react-components";
 import {
   createContext,
   useContext,
@@ -11,15 +10,8 @@ import {
 import { createPortal } from "react-dom";
 import { CapabilitySwitch } from "./settings-controls";
 import { RightPanel } from "./workspace-layout";
-import { Button, Switch } from "@fluentui/react-components";
-import {
-  BookOpenText,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  Zap,
-} from "lucide-react";
+import { Button, Select, Switch } from "@fluentui/react-components";
+import { BookOpenText, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { DocumentRecord } from "@/lib/catalog";
 
 type Folder = {
@@ -63,12 +55,13 @@ export function AssistantWorkbench({
   changeUse: (targets: Target[], enabled: boolean) => Promise<void>;
 }) {
   const t = (en: string, it: string) => (italian ? it : en);
-  const [knowledgeOpen, setKnowledgeOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   useEffect(() => {
     if (window.matchMedia("(max-width: 719px)").matches)
-      setKnowledgeOpen(false);
+      setSidebarOpen(false);
   }, []);
-  const [panel, setPanel] = useState<"shortcuts" | "inspector" | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [configured, setConfigured] = useState<string | null>(null);
   const [showConfig, setShowConfig] = useState(false);
@@ -83,30 +76,26 @@ export function AssistantWorkbench({
       ? documents.find((d) => d.id === selected.id)
       : undefined;
   const folder = selected?.kind === "folder" ? selected.folder : undefined;
-  const knowledgeTitle = t("Knowledge Base", "Base di conoscenza");
-  const shortcutsOpen = panel === "shortcuts";
-  const shortcuts = t("Shortcuts", "Scorciatoie");
+  const tools = t("Chat tools", "Strumenti chat");
   const inspector = t("Resource Inspector", "Ispettore risorse");
   const matches = documents.filter(
     (d) => type === "all" || (d.source_url ? "website" : d.kind) === type,
   );
-  function open(next: "shortcuts" | "inspector") {
+  function close() {
+    setInspectorOpen(false);
+    if (sidebarOpen && trigger.current?.isConnected) trigger.current.focus();
+    else toggle.current?.focus();
+  }
+  useEffect(() => {
+    if (inspectorOpen) heading.current?.focus();
+  }, [inspectorOpen]);
+  function inspect(selection: Selection) {
     if (document.activeElement instanceof HTMLElement)
       trigger.current = document.activeElement;
     setError("");
-    setPanel(next);
-  }
-  function close() {
-    setPanel(null);
-    trigger.current?.focus();
-  }
-  useEffect(() => {
-    if (panel) heading.current?.focus();
-  }, [panel]);
-  function inspect(selection: Selection) {
     setSelected(selection);
     setShowConfig(false);
-    open("inspector");
+    setInspectorOpen(true);
   }
   async function apply(targets: Target[], enabled: boolean) {
     if (saving || !targets.length) return;
@@ -133,167 +122,130 @@ export function AssistantWorkbench({
     <shortcutContainer.Provider value={host}>
       <div
         className="assistant-workbench ds-workbench"
-        data-panel={panel || "closed"}
-        data-config={panel === "inspector" && showConfig}
-        data-knowledge={knowledgeOpen ? "open" : "closed"}
+        data-panel={inspectorOpen ? "inspector" : "closed"}
+        data-config={inspectorOpen && showConfig}
+        data-knowledge={sidebarOpen ? "open" : "closed"}
       >
         <div className="ds-knowledge">
           <div className="ds-rail-header">
-            <span>
-              <BookOpenText size={18} aria-hidden="true" />
-              {knowledgeTitle}
-            </span>
+            <span>{tools}</span>
             <Button
+              ref={toggle}
               appearance="subtle"
-              aria-label={knowledgeTitle}
+              aria-label={tools}
               title={
-                knowledgeOpen
-                  ? t("Collapse Knowledge Base", "Comprimi base di conoscenza")
-                  : t("Expand Knowledge Base", "Espandi base di conoscenza")
+                sidebarOpen
+                  ? t("Collapse chat tools", "Comprimi strumenti chat")
+                  : t("Expand chat tools", "Espandi strumenti chat")
               }
-              aria-expanded={knowledgeOpen}
-              aria-controls="assistant-knowledge"
+              aria-expanded={sidebarOpen}
+              aria-controls="assistant-tools"
               icon={
-                knowledgeOpen ? (
+                sidebarOpen ? (
                   <PanelLeftClose size={19} />
                 ) : (
                   <PanelLeftOpen size={19} />
                 )
               }
-              onClick={() => setKnowledgeOpen((value) => !value)}
+              onClick={() => setSidebarOpen((value) => !value)}
             />
           </div>
-          <div id="assistant-knowledge" hidden={!knowledgeOpen}>
-            {desktop && (
-              <p className="source-help">
-                {t(
-                  "Switches apply to new replies immediately.",
-                  "Gli interruttori agiscono subito sulle nuove risposte.",
-                )}
-              </p>
-            )}
-            {desktop && documents.length > 0 && (
-              <details className="ds-bulk">
-                <summary>
-                  {t("Manage use in chat", "Gestisci uso in chat")}
-                </summary>
-                <label>
-                  {t("Resource type", "Tipo di risorsa")}
-                  <Select
-                    value={type}
-                    onChange={(e) => setType(e.target.value)}
-                  >
-                    <option value="all">
-                      {t(
-                        "All documents and websites",
-                        "Tutti i documenti e siti",
-                      )}
-                    </option>
-                    {Array.from(
-                      new Set(
-                        documents.map((d) =>
-                          d.source_url ? "website" : d.kind,
-                        ),
-                      ),
-                    )
-                      .sort()
-                      .map((k) => (
-                        <option key={k} value={k}>
-                          {k}
-                        </option>
-                      ))}
-                  </Select>
-                </label>
-                <div className="button-row">
-                  {[true, false].map((enabled) => (
-                    <button
-                      type="button"
-                      className="button compact"
-                      key={String(enabled)}
-                      disabled={saving || !matches.length}
-                      onClick={() =>
-                        void apply(
-                          matches.map((d) => ({ kind: "document", id: d.id })),
-                          enabled,
-                        )
-                      }
+          <div id="assistant-tools" hidden={!sidebarOpen}>
+            <div id="assistant-knowledge">
+              <h3>
+                <BookOpenText size={18} aria-hidden="true" />
+                {t("Knowledge Base", "Base di conoscenza")}
+              </h3>
+              {desktop && (
+                <p className="source-help">
+                  {t(
+                    "Switches apply to new replies immediately.",
+                    "Gli interruttori agiscono subito sulle nuove risposte.",
+                  )}
+                </p>
+              )}
+              {desktop && documents.length > 0 && (
+                <details className="ds-bulk">
+                  <summary>
+                    {t("Manage use in chat", "Gestisci uso in chat")}
+                  </summary>
+                  <label>
+                    {t("Resource type", "Tipo di risorsa")}
+                    <Select
+                      value={type}
+                      onChange={(e) => setType(e.target.value)}
                     >
-                      {enabled
-                        ? t("Enable", "Attiva")
-                        : t("Disable", "Disattiva")}{" "}
-                      ({matches.length})
-                    </button>
-                  ))}
-                </div>
-              </details>
-            )}
-            {knowledge(
-              (d) => inspect({ kind: "document", id: d.id }),
-              (f) => inspect({ kind: "folder", folder: f }),
-              (target, title, enabled) => (
-                <Switch
-                  className="source-switch"
-                  disabled={saving}
-                  aria-label={t("Use in chat · ", "Usa in chat · ") + title}
-                  checked={enabled}
-                  onChange={(_, x) => void apply([target], x.checked)}
-                />
-              ),
-            )}
+                      <option value="all">
+                        {t(
+                          "All documents and websites",
+                          "Tutti i documenti e siti",
+                        )}
+                      </option>
+                      {Array.from(
+                        new Set(
+                          documents.map((d) =>
+                            d.source_url ? "website" : d.kind,
+                          ),
+                        ),
+                      )
+                        .sort()
+                        .map((k) => (
+                          <option key={k} value={k}>
+                            {k}
+                          </option>
+                        ))}
+                    </Select>
+                  </label>
+                  <div className="button-row">
+                    {[true, false].map((enabled) => (
+                      <button
+                        type="button"
+                        className="button compact"
+                        key={String(enabled)}
+                        disabled={saving || !matches.length}
+                        onClick={() =>
+                          void apply(
+                            matches.map((d) => ({ kind: "document", id: d.id })),
+                            enabled,
+                          )
+                        }
+                      >
+                        {enabled
+                          ? t("Enable", "Attiva")
+                          : t("Disable", "Disattiva")}{" "}
+                        ({matches.length})
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {knowledge(
+                (d) => inspect({ kind: "document", id: d.id }),
+                (f) => inspect({ kind: "folder", folder: f }),
+                (target, title, enabled) => (
+                  <Switch
+                    className="source-switch"
+                    disabled={saving}
+                    aria-label={t("Use in chat · ", "Usa in chat · ") + title}
+                    checked={enabled}
+                    onChange={(_, x) => void apply([target], x.checked)}
+                  />
+                ),
+              )}
+            </div>
+            <div className="ds-shortcuts" ref={setHost} />
+            {error && <p role="alert">{error}</p>}
           </div>
-          <div className="ds-rail-header">
-            <span>
-              <Zap size={18} aria-hidden="true" />
-              {shortcuts}
-            </span>
-            <Button
-              appearance="subtle"
-              aria-label={shortcuts}
-              title={
-                shortcutsOpen
-                  ? t("Close Shortcuts", "Chiudi scorciatoie")
-                  : t("Open Shortcuts", "Apri scorciatoie")
-              }
-              aria-controls="assistant-context"
-              aria-expanded={shortcutsOpen}
-              icon={
-                shortcutsOpen ? (
-                  <PanelRightClose size={19} />
-                ) : (
-                  <PanelRightOpen size={19} />
-                )
-              }
-              onClick={() => (shortcutsOpen ? close() : open("shortcuts"))}
-            />
-          </div>
-          {error && <p role="alert">{error}</p>}
         </div>
         {children}
         <RightPanel
           italian={italian}
-          open={!!panel}
+          open={inspectorOpen}
           close={close}
           heading={heading}
-          title={panel === "shortcuts" ? shortcuts : inspector}
+          title={inspector}
         >
-          <div className="button-row">
-            <button
-              className="button compact"
-              aria-pressed={panel === "shortcuts"}
-              onClick={() => setPanel("shortcuts")}
-            >
-              {shortcuts}
-            </button>
-            <button
-              className="button compact"
-              aria-pressed={panel === "inspector"}
-              onClick={() => setPanel("inspector")}
-            >
-              {inspector}
-            </button>
-          </div>
-          <div hidden={panel !== "shortcuts"} ref={setHost} />
-          <div hidden={panel !== "inspector"} className="inspector-info">
+          <div className="inspector-info">
             {doc || folder ? (
               <>
                 <h3>
@@ -462,7 +414,7 @@ export function AssistantWorkbench({
               {configured &&
                 structured(
                   configured,
-                  panel === "inspector" && showConfig && doc?.id === configured,
+                  inspectorOpen && showConfig && doc?.id === configured,
                 )}
             </div>
           </div>

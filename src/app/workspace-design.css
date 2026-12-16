@@ -93,17 +93,6 @@
   display: block;
   margin-block: var(--s3);
 }
-.ds-context .shortcut-sidebar {
-  display: block;
-  width: auto;
-  border: 0;
-  padding: var(--s2) 0;
-  color: var(--text);
-  background: var(--surface);
-}
-.ds-context .shortcut-sidebar h3 {
-  display: none;
-}
 .app-shell .ds-workbench .workbench-chat .chat-layout {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -132,13 +121,6 @@
   .app-shell .ds-workbench,
   .app-shell .ds-workbench[data-knowledge="closed"] {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .ds-knowledge {
-    flex-flow: row wrap;
-  }
-  .ds-knowledge #assistant-knowledge {
-    order: 2;
-    flex-basis: 100%;
   }
   .app-shell .ds-workbench .workbench-chat .chat-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -261,18 +243,33 @@
   border-radius:var(--radius);
   color:var(--dark);
 }
-.ds-rail-header > span {
+.ds-rail-header > span {font-size:.875rem;font-weight:600}
+.ds-rail-header:has(> button[aria-expanded=true]) {background:var(--subtle)}
+#assistant-tools {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  flex:1;
+}
+#assistant-knowledge, .ds-shortcuts {
+  overflow:auto;
+  padding-inline:var(--s2);
+  min-height:0;
+}
+#assistant-knowledge {flex:2}
+.ds-shortcuts {flex:1;border-top:1px solid var(--line)}
+.ds-knowledge .shortcut-sidebar {padding:0;border:0;overflow:visible}
+#assistant-knowledge > h3, .ds-knowledge .shortcut-sidebar h3 {
   display:flex;
   align-items:center;
   gap:var(--s2);
+  color:var(--dark);
+  margin:var(--s3) 0 var(--s2);
   font-size:.875rem;
-  font-weight:600;
-  line-height:1.3;
-  overflow-wrap:anywhere;
 }
-.ds-rail-header > span svg, .ds-rail-header > button {flex:none}
-.ds-rail-header:has(> button[aria-expanded=true]) {background:var(--subtle)}
-#assistant-knowledge { overflow:auto; flex:1; padding-inline:var(--s3); }
+.ds-knowledge .shortcut-sidebar > p {display:block;margin:0 0 var(--s2);font-size:.75rem}
+.ds-knowledge .shortcut-action {justify-content:flex-start;padding:var(--s2);font-size:.8125rem}
+.ds-knowledge .shortcut-action span {display:block;overflow-wrap:anywhere}
 .ds-workbench .ds-bulk { padding:var(--s3) 0; color:var(--primary); font-size:.8125rem; }
 .ds-workbench summary { cursor:pointer; }
 .ds-workbench .ds-bulk select { margin-block:var(--s2); }
@@ -359,13 +356,10 @@
 .ds-workbench .ds-context { max-height:100%; gap:var(--s4); }
 .ds-context .section-toolbar { margin:0; gap:var(--s2); }
 .ds-context .section-toolbar h2 { font-size:1.125rem; }
-.ds-context > .button-row { flex-wrap:wrap; gap:var(--s1); }
-.ds-context > .button-row button[aria-pressed=true] { background:var(--subtle);color:var(--primary);border-color:var(--primary); }
 .inspector-info h3 { font-size:1rem; margin-bottom:var(--s4); }
 .inspector-info dl { display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:var(--s3);margin-bottom:var(--s2); }
 .inspector-info dd { text-align:end; }
 .inspector-info .capability {border-block:1px solid var(--line); margin-bottom:var(--s3);}
-.ds-workbench .ds-context .shortcut-sidebar { min-width:0; }
 
 @media (max-height:650px) and (min-width:901px) {
   .app-shell .ds-workbench {min-height:360px;height:calc(100dvh - 192px);}
@@ -472,14 +466,9 @@
 }
 @container assistant-space (max-width:719px) {
   .app-shell .ds-workbench {height:auto;min-height:0;align-items:start;}
-  .ds-workbench .ds-knowledge {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-self:start;}
-  .ds-rail-header {min-width:0;}
-  #assistant-knowledge {grid-column:1/-1;max-height:380px;}
+  .ds-workbench #assistant-tools {flex:none;height:clamp(300px,50dvh,420px)}
   .ds-workbench .workbench-chat {min-height:460px;height:calc(100dvh - 300px);}
   .ds-workbench .ds-context {max-height:70dvh;}
-}
-@container assistant-space (max-width:399px) {
-  .ds-rail-header > span svg {display:none}
 }
 @media (max-width: 650px) {
   .settings-page .settings-row,.settings-page .research-limits,.project-config :is(.ds-project-settings form,.resource-picker) {grid-template-columns:minmax(0,1fr);gap:var(--s2);}
@@ -514,7 +503,6 @@
 .ds-workbench .assistant-chat-setup .button:hover {background:var(--surface)}
 .app-shell .ds-workbench {--knowledge:272px;--right:296px;gap:var(--s3)}
 .app-shell .ds-workbench .ds-knowledge {border:none;background:transparent;padding:0}
-.ds-workbench #assistant-knowledge {padding-inline:var(--s2)}
 .app-shell .ds-workbench .knowledge-panel .document-row {padding:var(--s2) 0;gap:var(--s1);align-items:center}
 .app-shell .ds-workbench .knowledge-panel .document-info {min-width:110px}
 .app-shell .ds-workbench .knowledge-panel :is(.web-knowledge,.local-knowledge) {margin:0;padding:var(--s2) 0;border:none}

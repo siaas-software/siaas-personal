@@ -387,21 +387,21 @@ try {
     assert(one > original);
     await shot("main-rail", true);
     await click("Expand navigation");
-    await click("Knowledge Base");
+    await click("Chat tools");
     await shot("knowledge-rail", true);
     await click("Collapse navigation");
     assert((await width()) > one);
     await shot("maximum", true);
-    await click("Shortcuts");
+    assert(await page.locator(".shortcut-sidebar").isHidden());
+    await click("Chat tools");
+    await role("heading", "Shortcuts").waitFor();
     await shot("rail-shortcuts", true);
-    await click("Close panel");
     assert.equal(await draft.inputValue(), "Check availability");
     assert(
       !requests
         .slice(count)
         .some((p) => p.includes("/documents") || p.includes("/structured")),
     );
-    await click("Knowledge Base");
     await click("Expand navigation");
     await draft.fill("");
   }
@@ -415,10 +415,10 @@ try {
   await shot("inspector", true);
   if (!before) {
     await click("Collapse navigation");
-    await click("Knowledge Base");
+    await click("Chat tools");
     await shot("rail-inspector", true);
     await click("Expand navigation");
-    await click("Knowledge Base");
+    await click("Chat tools");
     await btn("Data configuration").waitFor();
   }
   const use = role("switch", "Use in chat", page.locator("#assistant-context"));
@@ -436,12 +436,15 @@ try {
     ),
   );
   await click("Close panel");
-  await click("Knowledge Base");
-  await click("Shortcuts");
+  if (before) {
+    await click("Knowledge Base");
+    await click("Shortcuts");
+  } else {
+    await role("heading", "Shortcuts").waitFor();
+    assert(await page.locator("#assistant-context").isHidden());
+  }
   await shot("shortcuts");
   if (!before) {
-    await click("Close panel");
-    await click("Knowledge Base");
     const stock = role("switch", "Use in chat · Stock.csv");
     await stock.click();
     await page.waitForFunction(() =>
@@ -480,7 +483,7 @@ try {
     await btn("Orders.xlsx").waitFor();
     await shot("knowledge-it", true);
     await click("Comprimi navigazione");
-    await click("Base di conoscenza");
+    await click("Strumenti chat");
     await shot("massimo-it", true);
     await size(390, 844);
     await shot("compact-it", true);
@@ -518,9 +521,9 @@ try {
     assert.equal(await page.locator(".structured-knowledge table").count(), 0);
     await shot("excel", true);
     await click("Collapse navigation");
-    await click("Knowledge Base");
+    await click("Chat tools");
     await shot("rail-excel", true);
-    await click("Knowledge Base");
+    await click("Chat tools");
     await click("Expand navigation");
     await page.getByRole("spinbutton").press("ArrowUp");
     await shot("header-position");
