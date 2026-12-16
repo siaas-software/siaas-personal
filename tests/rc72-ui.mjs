@@ -259,6 +259,52 @@ try {
     .waitFor();
   await shot("chat");
   if (!before) {
+    // Keep the compact navigation aligned and the panel titles non-interactive.
+    await page.setViewportSize({ width: 1348, height: 856 });
+    await button("Collapse navigation").click();
+    await button("Expand navigation").waitFor();
+    const [toggle, first, second] = await page
+      .locator(".sidebar .nav-toggle svg, #primary-links > button > svg")
+      .evaluateAll((icons) =>
+        icons.map((icon) => {
+          const { left, width, top } = icon.getBoundingClientRect();
+          return { center: left + width / 2, top };
+        }),
+      );
+    assert(Math.abs(toggle.center - first.center) <= 1);
+    assert(Math.abs(first.top - toggle.top - (second.top - first.top)) <= 1);
+    const toggleTools = button("Chat tools");
+    const tools = page.locator("#assistant-tools");
+    const knowledge = tools.getByRole("heading", { name: "Knowledge Base" });
+    const shortcuts = tools.getByRole("heading", { name: "Shortcuts" });
+    const context = page.locator("#assistant-context");
+    assert.equal(await page.locator(".ds-rail-header button").count(), 1);
+    assert.equal(await toggleTools.getAttribute("aria-controls"), "assistant-tools");
+    await knowledge.click();
+    await shortcuts.click();
+    assert(await knowledge.isVisible() && await shortcuts.isVisible());
+    assert(await context.isHidden());
+    const draft = page.getByPlaceholder("Type a message…");
+    await draft.fill("Keep this draft");
+    await shot("sidebar-controls");
+    await toggleTools.locator("svg.lucide-panel-left-close").click();
+    assert.equal(await toggleTools.getAttribute("aria-expanded"), "false");
+    assert(await tools.isHidden());
+    assert(await knowledge.isHidden() && await shortcuts.isHidden());
+    assert(await context.isHidden());
+    await shot("sidebar-compact");
+    await toggleTools.locator("svg.lucide-panel-left-open").click();
+    assert(await knowledge.isVisible() && await shortcuts.isVisible());
+    await toggleTools.press("Space");
+    assert(await tools.isHidden());
+    await toggleTools.press("Enter");
+    assert.equal(await toggleTools.getAttribute("aria-expanded"), "true");
+    assert(await toggleTools.evaluate((el) => el === document.activeElement));
+    assert(await knowledge.isVisible() && await shortcuts.isVisible());
+    assert.equal(await draft.inputValue(), "Keep this draft");
+    await draft.fill("");
+    await button("Expand navigation").click();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await checkLayout();
     assert.equal(
       await page
@@ -291,6 +337,10 @@ try {
     for (const width of [768, 390, 320]) {
       await page.setViewportSize({ width, height: 820 });
       await toolbar.waitFor();
+      await toggleTools.click();
+      assert(await tools.isHidden());
+      await toggleTools.click();
+      assert(await knowledge.isVisible() && await shortcuts.isVisible());
       await checkLayout();
       if (width === 390) {
         await toolbar.scrollIntoViewIfNeeded();

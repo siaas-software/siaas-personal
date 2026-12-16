@@ -296,13 +296,13 @@ export async function reviewSurfaces({
     await size(1440, 900);
     await page.keyboard.press("Escape");
     assert(await title.evaluate((el) => document.activeElement === el));
-    const knowledge = button("Knowledge Base");
-    await knowledge.click();
-    await button("Shortcuts").click();
+    const tools = button("Chat tools");
+    await tools.click();
     await shot("shortcuts-compact", true);
-    await page.keyboard.press("Escape");
-    assert.equal(await knowledge.getAttribute("aria-expanded"), "false");
-    await knowledge.click();
+    assert.equal(await tools.getAttribute("aria-expanded"), "false");
+    assert(await page.locator(".shortcut-sidebar").isHidden());
+    await tools.click();
+    await role("heading", "Shortcuts").waitFor();
     await size(1280, 720);
     await shot("chat-1280");
     await size(1440, 900);
@@ -426,7 +426,7 @@ export async function reviewSurfaces({
   await role("tab", "Chat").waitFor();
   await page.locator('.ds-workbench[data-knowledge="closed"]').waitFor();
   await shot("chat-320", true);
-  await button("Knowledge Base").click();
+  await button(baseline ? "Knowledge Base" : "Chat tools").click();
   await title.click();
   await shot("inspector-320", true);
   await page.keyboard.press("Escape");

@@ -29,7 +29,10 @@ export function Shortcuts({
         className="shortcut-sidebar"
         aria-label={italian ? "Scorciatoie" : "Shortcuts"}
       >
-        <h3>{italian ? "Scorciatoie" : "Shortcuts"}</h3>
+        <h3>
+          <Zap size={18} aria-hidden="true" />
+          {italian ? "Scorciatoie" : "Shortcuts"}
+        </h3>
         <p>
           {italian
             ? "Dalle tue fonti, in chat"
