@@ -138,12 +138,28 @@ jobs:
                   assert cli['tag_name']=='v0.2.3' and not cli['draft'] and not cli['prerelease']
                   assert len(cli['assets'])==14
                   assert {a['name']:[a['size'],a['digest']] for a in cli['assets']}=={'GO-LICENSE.txt': [1453, 'sha256:911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad'], 'LICENSE': [1074, 'sha256:5258a7fc8297d6e728c4649e8e20679ceea811326633a03c8b098a25e8459d4e'], 'README.md': [24592, 'sha256:d4b374c6f9503872df4bbf2d8ea37029a6f4ab64b15919a5821f59a5f0693cf8'], 'RELEASE_NOTES.md': [2946, 'sha256:51292bb940c20350f7f25805db229fb93f285dc1e80af3b3dd40c89c853f87c2'], 'SHA256SUMS': [1132, 'sha256:e727b8ed65e34eaea8840b8988a9dc25b0b015767b35e4c511f556087690b3bc'], 'cli-release-v1.txt': [725, 'sha256:c27c4fbd0fc4341f502fc4d404ef4975734a1359c9faaf03cb8da5ef05303b04'], 'install.ps1': [18206, 'sha256:11ba92e231d16c35408c3178ef502aaaf8a070f2a6aa14bb50482278c16129a9'], 'install.sh': [10528, 'sha256:a956f0dd40afe8e71c4efc93e3cb447e0e818d679d92e13be9d4201a34b47b3c'], 'siaas-cli_0.2.3_darwin_amd64': [7413264, 'sha256:e1e6801f84143042b68e7fd2824ebd3314cf1fdbb21f758ef522013eb38cc306'], 'siaas-cli_0.2.3_darwin_arm64': [6859858, 'sha256:1034f6f7ab29998cdb37b874d03a316db28f84473bcd85c14addfa4f90cca4e5'], 'siaas-cli_0.2.3_linux_amd64': [7503996, 'sha256:94979ecff1b9eea806c0fa56cf3578f047582aefd6d29de6c726fba958086f41'], 'siaas-cli_0.2.3_linux_arm64': [6684796, 'sha256:53979dad76571a0fe8bb60c9730d28426ff3e7fb694f50fe64b90a375046a860'], 'siaas-cli_0.2.3_windows_amd64.exe': [7453696, 'sha256:1454a6b8101e92e56e2fb9cf366a247aba99c64e7ef7a0ba4a1bed1cfb86c9a9'], 'siaas-cli_0.2.3_windows_arm64.exe': [6767104, 'sha256:b61eab46c801f6c9ad3829d50b4f5b365f4001bb33ad734c4cb98b150cce12c1']}
-                  runs=public('cli','actions/runs?branch=publication%2Fcli-once-20261216&event=push&per_page=10')['workflow_runs']
-                  matching=[r for r in runs if r['path']=='.github/workflows/promote-cli.yml' and r['conclusion']=='success'
-                            and r['actor']['id']==13166191 and r['run_attempt']==1 and r['created_at']<=cli['published_at']<=r['updated_at']]
-                  assert len(matching)==1
-                  jobs=public('cli','actions/runs/'+str(matching[0]['id'])+'/jobs')['jobs']
-                  assert sorted((j['name'],j['conclusion']) for j in jobs)==[('anonymous','success'),('publish','success')]
+                  sha='7a5a9ccebdf2da85c6c023cecee5b68939a48cb5'
+                  assert cli['id']==485017939 and cli['target_commitish']==sha
+                  assert {a['name']:a['id'] for a in cli['assets'] if a['state']=='uploaded'}=={'cli-release-v1.txt': 891085804, 'GO-LICENSE.txt': 891085582, 'install.ps1': 891085854, 'install.sh': 891085918, 'LICENSE': 891085648, 'README.md': 891085693, 'RELEASE_NOTES.md': 891085748, 'SHA256SUMS': 891085465, 'siaas-cli_0.2.3_darwin_amd64': 891085990, 'siaas-cli_0.2.3_darwin_arm64': 891086086, 'siaas-cli_0.2.3_linux_amd64': 891086187, 'siaas-cli_0.2.3_linux_arm64': 891086274, 'siaas-cli_0.2.3_windows_amd64.exe': 891086404, 'siaas-cli_0.2.3_windows_arm64.exe': 891086510}
+                  ref=public('cli','git/ref/tags/v0.2.3')['object']
+                  assert ref['type']=='commit' and ref['sha']==sha
+                  for number,head,path,result,expected in [
+                      (49831362058,'0ab9388d64edfd81bcbf172bf1f51ec9e69f7f5e','promote-cli','failure',
+                       {153539918189:('publish','success'),153542899424:('anonymous','failure')}),
+                      (49832344912,'750b85aceaca551766440af8108eb9967fb368ae','verify-only','success',
+                       {153543428534:('anonymous','success')})]:
+                      route='actions/runs/'+str(number)
+                      r=public('cli',route)
+                      assert r['id']==number and r['head_sha']==head and r['path']=='.github/workflows/'+path+'.yml'
+                      assert r['head_branch']=='publication/cli-once-20261216' and r['event']=='push'
+                      assert r['actor']['id']==13166191 and r['run_attempt']==1 and r['conclusion']==result
+                      if number==49831362058:
+                          assert r['created_at']<=cli['published_at']<=r['updated_at']
+                      else:
+                          assert r['created_at']>=cli['published_at']
+                      jobs=public('cli',route+'/jobs')
+                      assert jobs['total_count']==len(expected)
+                      assert {j['id']:(j['name'],j['conclusion']) for j in jobs['jobs'] if j['head_sha']==head}==expected
               else:
                   for product,number,commit in [('cli', 49783322594, '6b5d13ce3dec51a08144c4dc6de0f80d23f6739e'), ('personal', 49823216319, 'b7089807e3e04d30111f1decfaffb429cf4261a5'), ('cli', 49820527850, '72cb60c20143cf126a5957573624a8df8e56aa49')]:
                       receipt=public(product,'actions/runs/'+str(number))
@@ -236,8 +252,7 @@ jobs:
           for i in range(4):
               if target['type']!='tag':
                   break
-              print("Release immutability",d['immutable'])
-          target=api('git/tags/'+target['sha'])['object']
+              target=api('git/tags/'+target['sha'])['object']
           assert target['type']=='commit' and target['sha']=='64d7d87c9c543612a1500fdb24696b9088ad7067'
           assert sorted(a['name'] for a in d['assets'])==sorted(ledger)
           Path('verified').mkdir()
