@@ -10,22 +10,96 @@ concurrency:
   group: rc72-final-native-20261216
   cancel-in-progress: false
 jobs:
-  desktop-linux:
-    permissions:
-      contents: read
-      actions: read
+  assemble:
     if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        route: [bash]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CANDIDATE_SHA: 64d7d87c9c543612a1500fdb24696b9088ad7067
+      CANDIDATE_TREE: 3b6ae6c029a2fc78b33c843ae9f21ecc5e488e0b
+      TZ: UTC
+      CLI_MATRIX_RECEIPT: '49783322594'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+      tar-sha: ${{ steps.prepare.outputs.tar-sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 64d7d87c9c543612a1500fdb24696b9088ad7067
+          persist-credentials: false
+      - name: Assemble once from the exact reviewed release commit
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(uname -m)" = x86_64
+          grep -Fx 'ID=ubuntu' /etc/os-release
+          grep -Fx 'VERSION_ID="22.04"' /etc/os-release
+          getconf GNU_LIBC_VERSION
+          [[ "$CANDIDATE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$CANDIDATE_TREE" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$CLI_MATRIX_RECEIPT" =~ ^[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          test -z "$(git status --porcelain)"
+          if env | grep -qiE '^(https?|all)_proxy=.'; then exit 1; fi
+          echo '65ce70cae5b31e94652179a456b40405db0ec30d7fb88accbb71a5a0286678fe  package-lock.json' | sha256sum -c
+          archive=node-v24.24.0-linux-x64.tar.gz
+          curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
+          test "$(node -v)" = v24.24.0
+          test "$(npm -v)" = 11.21.3
+          node --check tests/actions-ui.mjs
+          echo "Production checks on the exact RC7.2 release commit"
+          node --test tests/rc71-native-supervisor.mjs
+          echo "Fault injection fixtures, separate from the two native desktop routes"
+          node --test tests/direct-install.test.mjs
+          test -z "$(git status --porcelain)"
+          npm run release:source
+          npm run release:verify-source
+          (cd dist-source && sha256sum --strict -c SHA256SUMS.txt)
+          echo "c71cb3772f84ce9f32398b0503800d7f4b5124cbc3156265a8088f96f83a5161  dist-source/SIAAS-Personal-1.1.0-rc.7.2-source.zip" | sha256sum -c
+          echo "CLI 7a5a9ccebdf2da85c6c023cecee5b68939a48cb5 paired with $CANDIDATE_SHA"
+          mkdir "$RUNNER_TEMP/rc72-assembly"
+          cp -a dist-source "$RUNNER_TEMP/rc72-assembly/payload"
+          (
+            cd "$RUNNER_TEMP/rc72-assembly"
+            printf 'source=%s\ntree=%s\ncli_matrix_receipt=%s\nworkflow=%s\nrun=%s\n' "$CANDIDATE_SHA" "$CANDIDATE_TREE" "$CLI_MATRIX_RECEIPT" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+            git --version
+            node -v
+            npm -v
+            for f in payload/*; do stat -c '%n %s bytes' "$f"; done
+            sha256sum payload/*
+          ) > "$RUNNER_TEMP/rc72-assembly/receipt.txt"
+          cat "$RUNNER_TEMP/rc72-assembly/receipt.txt"
+          tar -C "$RUNNER_TEMP/rc72-assembly" -cf "$RUNNER_TEMP/personal-source.tar" payload receipt.txt
+          sha=$(sha256sum "$RUNNER_TEMP/personal-source.tar" | cut -d' ' -f1)
+          echo "tar-sha=$sha" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: rc72-personal-canonical
+          path: ${{ runner.temp }}/personal-source.tar
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: false
+  managed-windows:
+    needs: assemble
+    permissions:
+      contents: read
+    runs-on: windows-2022
+    timeout-minutes: 12
     env:
       CANDIDATE_SHA: 64d7d87c9c543612a1500fdb24696b9088ad7067
       NEXT_TELEMETRY_DISABLED: '1'
       TZ: UTC
-      SOURCE_TAR_SHA: 21597c2ce1be30f747781202ba7117c3728f6a36652bc64484ad1e0123154838
+      SOURCE_TAR_SHA: ${{ needs.assemble.outputs.tar-sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -33,9 +107,87 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: '17011615385'
-          run-id: '49819995744'
-          github-token: ${{ github.token }}
+          artifact-ids: ${{ needs.assemble.outputs.artifact-id }}
+          path: ${{ runner.temp }}/rc72-transfer
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify Windows dependency staging delta on the integrated source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:CANDIDATE_SHA) { throw 'Candidate mismatch' }
+          git config --local core.autocrlf false
+          $fresh = Join-Path $env:RUNNER_TEMP 'personal'
+          git worktree add --detach $fresh $env:CANDIDATE_SHA
+          if ($LASTEXITCODE) { throw 'Worktree failed' }
+          Set-Location $fresh
+          git status --short | Select-Object -First 4
+          if ($LASTEXITCODE -or (git status --porcelain)) { throw 'Dirty checkout' }
+          if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(HTTP|HTTPS|ALL)_PROXY$' -and $_.Value }) { throw 'Proxy configured' }
+          $archive = Join-Path $env:RUNNER_TEMP 'node-v24.24.0-win-x64.zip'
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc') { throw 'Runtime mismatch' }
+          tar.exe -xf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Runtime extraction' }
+          $node = Join-Path $env:RUNNER_TEMP 'node-v24.24.0-win-x64\node.exe'
+          if ((git rev-parse 'HEAD^{tree}') -ne '3b6ae6c029a2fc78b33c843ae9f21ecc5e488e0b') { throw 'Tree mismatch' }
+          $tar = Join-Path $env:RUNNER_TEMP 'rc72-transfer\personal-source.tar'
+          if ((Get-FileHash -LiteralPath $tar).Hash.ToLowerInvariant() -cne $env:SOURCE_TAR_SHA) { throw 'Canonical tar mismatch' }
+          $extract = Join-Path $env:RUNNER_TEMP 'rc72-canonical'
+          New-Item -ItemType Directory -Path $extract | Out-Null
+          tar.exe -xf $tar -C $extract
+          if ($LASTEXITCODE) { throw 'Canonical extraction' }
+          $assets = Join-Path $extract 'payload'
+          $sums = Get-Content -LiteralPath "$assets\SHA256SUMS.txt"
+          if ($sums.Count -ne 11 -or @(Get-ChildItem -LiteralPath $assets -File).Count -ne 12) { throw 'Canonical inventory' }
+          $seen = @{}
+          foreach ($line in $sums) {
+            if ($line -cnotmatch '^([a-f0-9]{64})  ([A-Za-z0-9._-]+)$') { throw 'Checksum syntax' }
+            $name = $Matches[2]
+            if ($seen[$name] -or $name -eq 'SHA256SUMS.txt' -or (Get-FileHash -LiteralPath (Join-Path $assets $name)).Hash.ToLowerInvariant() -cne $Matches[1]) { throw 'Duplicate or corrupt asset' }
+            $seen[$name] = 1
+          }
+          # Target only the changed dependency graph. No launcher or policy change.
+          $src = Join-Path $assets 'SIAAS-Personal-1.1.0-rc.7.2-source.zip'
+          if ((Get-FileHash $src).Hash -ne 'c71cb3772f84ce9f32398b0503800d7f4b5124cbc3156265a8088f96f83a5161') { throw 'Source mismatch' }
+          $manifest=(Get-Content -Raw "$assets\rc-manifests.json" | ConvertFrom-Json).'win32-x64'
+          if ($manifest.sha256 -ne (Get-FileHash $src).Hash -or $manifest.runtime.sha256 -ne (Get-FileHash $archive).Hash) { throw 'Manifest mismatch' }
+          if ((Get-FileHash package-lock.json).Hash -ne '65ce70cae5b31e94652179a456b40405db0ec30d7fb88accbb71a5a0286678fe') { throw 'Lock mismatch' }
+          $npm=Join-Path (Split-Path $node) 'node_modules\npm\bin\npm-cli.js'
+          & $node --test tests/verified-ci.test.mjs
+          if ($LASTEXITCODE) {throw 'Verification tests'}
+          & $node scripts/verified-ci.mjs $npm $fresh "$env:RUNNER_TEMP\locked-cache" --stage-only
+          if ($LASTEXITCODE) {throw 'Isolated extraction failed'}
+          if (Test-Path node_modules) {throw 'Premature promotion'}
+          $swc = '.install-rc72\node_modules\@next\swc-win32-x64-msvc\next-swc.win32-x64-msvc.node'
+          if ((Get-FileHash -LiteralPath $swc).Hash -ne 'd56048f1d21f0a307b93f024a5f1eaf2f7011669a12cb736714b1d2070033aca') { throw 'SWC mismatch' }
+          & $node -e "const a=require('node:assert/strict'), l=require('./package-lock.json').packages; const versions=Object.keys(l).filter(k=>k.endsWith('/semver')).map(k=>{const p=require('./.install-rc72/'+k+'/package.json');a.equal(p.version,l[k].version);a.equal(p.license,'ISC');return p.version});a.deepEqual(versions.sort(),['5.7.3','6.3.2','7.8.6'])"
+          if ($LASTEXITCODE) {throw 'Installed semver delta'}
+          Write-Host 'PASS Windows staged managed dependencies, lock, SWC and three semver versions. No desktop launch.'
+  desktop-linux:
+    needs: assemble
+    permissions:
+      contents: read
+    if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        route: [bash, cli]
+    env:
+      CANDIDATE_SHA: 64d7d87c9c543612a1500fdb24696b9088ad7067
+      NEXT_TELEMETRY_DISABLED: '1'
+      TZ: UTC
+      SOURCE_TAR_SHA: ${{ needs.assemble.outputs.tar-sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 64d7d87c9c543612a1500fdb24696b9088ad7067
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.artifact-id }}
           path: ${{ runner.temp }}/rc72-transfer
           merge-multiple: true
           digest-mismatch: error
