@@ -108,10 +108,14 @@
       "tar": "8.0.5",
       "node-gyp@12.4.0": {
         "tar": "^7.5.4"
-      }
+      },
+      "semver@~7.7.3": "7.8.6"
     },
     "@electron/universal@2.0.3": {
       "minimatch@^9.0.3": "11.0.12"
+    },
+    "electron-updater@6.8.11": {
+      "semver@~7.7.3": "7.8.6"
     }
   }
 }

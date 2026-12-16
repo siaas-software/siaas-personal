@@ -1,10 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { managedPackages, prepareArchives } from "../scripts/verified-ci.mjs";
+
+test("locked semver copies meet the GHSA-rfgr-cjwv-66j6 fixes, including nested tools", async () => {
+  const { packages } = JSON.parse(
+    await readFile(new URL("../package-lock.json", import.meta.url), "utf8"),
+  );
+  const minimum = new Map([[5, [7, 3]], [6, [3, 2]], [7, [8, 6]]]);
+  for (const [path, entry] of Object.entries(packages)) {
+    if (!path.endsWith("node_modules/semver") && entry.name !== "semver") continue;
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/, path);
+    const [major, minor, patch] = entry.version.split(".").map(Number);
+    const floor = minimum.get(major);
+    assert.ok(floor, `Review semver major at ${path}`);
+    assert.ok(
+      minor > floor[0] || (minor === floor[0] && patch >= floor[1]),
+      `${path} still uses semver ${entry.version}`,
+    );
+  }
+});
 
 test("verified input acquisition retains authenticated bytes across cache replacement", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "verified-deps-"));
