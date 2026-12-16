@@ -245,7 +245,7 @@ async function main() {
     else {
       if (
         !["install", "install-cli"].includes(action) ||
-        active ||
+        (active && cliInstallOnly) ||
         input?.version !== policy.version ||
         input.runtime.version !== policy.runtimeVersion ||
         argv.length !== 4 ||
@@ -254,6 +254,10 @@ async function main() {
         process.versions.node !== policy.runtimeVersion
       )
         policy.reject();
+      if (!cliInstallOnly) {
+        const { installDirect } = await import("./lib/direct-install.mjs");
+        return installDirect(state, input, argv[1], emit);
+      }
       proof = policy.claim(root, cliInstallOnly);
     }
   }

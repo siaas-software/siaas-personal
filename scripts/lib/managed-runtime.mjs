@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { join, dirname, delimiter } from "node:path";
 import { spawnSync } from "node:child_process";
+import { move } from "./installer-io.mjs";
 import { runtimeAsset } from "./distribution.mjs";
 
 export async function sha256(path) {
@@ -137,7 +138,12 @@ export async function verifyRuntime(runtime, version) {
     );
   return runtime;
 }
-export async function provisionRuntime(root, spec, prepared = null) {
+export async function provisionRuntime(
+  root,
+  spec,
+  prepared = null,
+  transaction,
+) {
   const paths = runtimePaths(root, spec.version);
   if (prepared && existsSync(paths.folder))
     throw Error("Runtime already exists.");
@@ -183,16 +189,27 @@ export async function provisionRuntime(root, spec, prepared = null) {
         "Unable to extract the managed runtime. Install the operating system archive tools and retry.",
       );
     const extracted = join(stage, spec.name.replace(/\.(zip|tar\.gz)$/, ""));
-    await rename(extracted, paths.folder);
+    if (!transaction) await rename(extracted, paths.folder);
     const runtime = {
       ...paths,
       version: spec.version,
-      binarySha256: await sha256(paths.node),
+      binarySha256: await sha256(
+        transaction
+          ? join(
+              extracted,
+              process.platform === "win32" ? "node.exe" : "bin/node",
+            )
+          : paths.node,
+      ),
     };
     await writeFile(
-      join(paths.folder, "runtime.json"),
+      join(transaction ? extracted : paths.folder, "runtime.json"),
       JSON.stringify(runtime, null, 2),
     );
+    if (transaction) {
+      transaction.seal(extracted);
+      move(extracted, paths.folder, transaction.guard, transaction.emit);
+    }
     return await verifyRuntime(runtime, spec.version);
   } finally {
     await rm(stage, { recursive: true, force: true });
