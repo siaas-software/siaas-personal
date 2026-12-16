@@ -12,7 +12,14 @@ import { createPortal } from "react-dom";
 import { CapabilitySwitch } from "./settings-controls";
 import { RightPanel } from "./workspace-layout";
 import { Button, Switch } from "@fluentui/react-components";
-import { BookOpenText, Zap } from "lucide-react";
+import {
+  BookOpenText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Zap,
+} from "lucide-react";
 import type { DocumentRecord } from "@/lib/catalog";
 
 type Folder = {
@@ -76,6 +83,8 @@ export function AssistantWorkbench({
       ? documents.find((d) => d.id === selected.id)
       : undefined;
   const folder = selected?.kind === "folder" ? selected.folder : undefined;
+  const knowledgeTitle = t("Knowledge Base", "Base di conoscenza");
+  const shortcutsOpen = panel === "shortcuts";
   const shortcuts = t("Shortcuts", "Scorciatoie");
   const inspector = t("Resource Inspector", "Ispettore risorse");
   const matches = documents.filter(
@@ -129,17 +138,31 @@ export function AssistantWorkbench({
         data-knowledge={knowledgeOpen ? "open" : "closed"}
       >
         <div className="ds-knowledge">
-          <Button
-            appearance="subtle"
-            className="ds-rail-button"
-            title={t("Knowledge Base", "Base di conoscenza")}
-            aria-expanded={knowledgeOpen}
-            aria-controls="assistant-knowledge"
-            onClick={() => setKnowledgeOpen(!knowledgeOpen)}
-          >
-            <BookOpenText size={18} />
-            {t("Knowledge Base", "Base di conoscenza")}
-          </Button>
+          <div className="ds-rail-header">
+            <span>
+              <BookOpenText size={18} aria-hidden="true" />
+              {knowledgeTitle}
+            </span>
+            <Button
+              appearance="subtle"
+              aria-label={knowledgeTitle}
+              title={
+                knowledgeOpen
+                  ? t("Collapse Knowledge Base", "Comprimi base di conoscenza")
+                  : t("Expand Knowledge Base", "Espandi base di conoscenza")
+              }
+              aria-expanded={knowledgeOpen}
+              aria-controls="assistant-knowledge"
+              icon={
+                knowledgeOpen ? (
+                  <PanelLeftClose size={19} />
+                ) : (
+                  <PanelLeftOpen size={19} />
+                )
+              }
+              onClick={() => setKnowledgeOpen((value) => !value)}
+            />
+          </div>
           <div id="assistant-knowledge" hidden={!knowledgeOpen}>
             {desktop && (
               <p className="source-help">
@@ -218,19 +241,31 @@ export function AssistantWorkbench({
               ),
             )}
           </div>
-          <Button
-            appearance="subtle"
-            className="ds-rail-button"
-            title={shortcuts}
-            aria-controls="assistant-context"
-            aria-expanded={panel === "shortcuts"}
-            onClick={() =>
-              panel === "shortcuts" ? close() : open("shortcuts")
-            }
-          >
-            <Zap size={18} />
-            {shortcuts}
-          </Button>
+          <div className="ds-rail-header">
+            <span>
+              <Zap size={18} aria-hidden="true" />
+              {shortcuts}
+            </span>
+            <Button
+              appearance="subtle"
+              aria-label={shortcuts}
+              title={
+                shortcutsOpen
+                  ? t("Close Shortcuts", "Chiudi scorciatoie")
+                  : t("Open Shortcuts", "Apri scorciatoie")
+              }
+              aria-controls="assistant-context"
+              aria-expanded={shortcutsOpen}
+              icon={
+                shortcutsOpen ? (
+                  <PanelRightClose size={19} />
+                ) : (
+                  <PanelRightOpen size={19} />
+                )
+              }
+              onClick={() => (shortcutsOpen ? close() : open("shortcuts"))}
+            />
+          </div>
           {error && <p role="alert">{error}</p>}
         </div>
         {children}

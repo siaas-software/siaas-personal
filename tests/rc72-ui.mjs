@@ -259,6 +259,47 @@ try {
     .waitFor();
   await shot("chat");
   if (!before) {
+    // Keep the compact navigation aligned and the panel titles non-interactive.
+    await page.setViewportSize({ width: 1348, height: 856 });
+    await button("Collapse navigation").click();
+    await button("Expand navigation").waitFor();
+    const [toggle, first, second] = await page
+      .locator(".sidebar .nav-toggle svg, #primary-links > button > svg")
+      .evaluateAll((icons) =>
+        icons.map((icon) => {
+          const { left, width, top } = icon.getBoundingClientRect();
+          return { center: left + width / 2, top };
+        }),
+      );
+    assert(Math.abs(toggle.center - first.center) <= 1);
+    assert(Math.abs(first.top - toggle.top - (second.top - first.top)) <= 1);
+    const knowledge = button("Knowledge Base");
+    const shortcuts = button("Shortcuts");
+    const articles = page.locator("#assistant-knowledge");
+    const context = page.locator("#assistant-context");
+    for (const name of ["Knowledge Base", "Shortcuts"]) {
+      await page.locator(".ds-rail-header").getByText(name, { exact: true }).click();
+    }
+    assert(await articles.isVisible());
+    assert(await context.isHidden());
+    await shot("sidebar-controls");
+    await knowledge.locator("svg.lucide-panel-left-close").click();
+    assert(await articles.isHidden());
+    await knowledge.locator("svg.lucide-panel-left-open").waitFor();
+    await shortcuts.locator("svg.lucide-panel-right-open").click();
+    assert(await context.isVisible());
+    assert(await articles.isHidden());
+    await shot("sidebar-compact");
+    await shortcuts.locator("svg.lucide-panel-right-close").click();
+    assert(await context.isHidden());
+    await knowledge.press("Enter");
+    assert(await articles.isVisible());
+    await shortcuts.press("Space");
+    await context.locator("h2:focus").waitFor();
+    await page.keyboard.press("Escape");
+    assert(await shortcuts.evaluate((el) => el === document.activeElement));
+    await button("Expand navigation").click();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await checkLayout();
     assert.equal(
       await page
