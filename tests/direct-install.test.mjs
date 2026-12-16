@@ -68,7 +68,10 @@ const cases = (name, fn) =>
       put(join(src, "scripts/source-manager.mjs"), "// fixture");
       put(
         join(src, "scripts/verified-ci.mjs"),
-        helpers + 'fs.mkdirSync("node_modules");step("ci");',
+        helpers +
+          `if(process.argv[5]!=="--stage-only")process.exit(41);
+ fs.mkdirSync(".install-rc72/node_modules",{recursive:true});
+ fs.writeFileSync(".install-rc72/node_modules/ok","verified");step("ci");`,
       );
       put(
         join(src, "scripts/check-rc7-compiler.mjs"),
@@ -129,6 +132,14 @@ const cases = (name, fn) =>
  if(fault==="expired") Date.now=()=>2000000000000;
  let count=0;
  fs.renameSync=(a,b)=>{
+ if(b.endsWith("/source/node_modules")){
+   if(fault==="depCrash")process.exit(89);
+   if(fault==="depMutate")fs.writeFileSync(a+"/ok","changed");
+   if(fault==="depRace")fs.mkdirSync(b);
+   if(fault==="depPersistent"||fault==="depRace"||fault==="depTransient"&&count++<2)
+     throw Object.assign(Error("injected dependency lock"),{code:"EPERM",errno:-4048});
+   if(fault==="depDenied")throw Object.assign(Error("wrong volume"),{code:"EXDEV"});
+ }
  const target=b.includes("/versions/")&&a.endsWith("/source");
  if(target && (fault==="persistent"||fault==="transient"&&count++<2))
    throw Object.assign(Error("injected"),{code:"EPERM"});
@@ -256,6 +267,7 @@ for (const [fail, expected] of [
     },
   );
 for (const point of [
+  "node_modules",
   "versions",
   "moved",
   "profile",
@@ -323,3 +335,90 @@ for (const kind of [
       assert.deepEqual(calls(), once);
     },
   );
+
+cases(
+  "dependency EPERM retries twice before building once",
+  ({ ok, calls }) => {
+    const events = ok("depTransient");
+    assert.equal(events.match(/Retrying rename/g).length, 2);
+    assert(events.indexOf("Retrying rename") < events.indexOf('"building"'));
+    assert.deepEqual(calls(), once);
+  },
+);
+cases(
+  "persistent dependency EPERM preserves authenticated npm output",
+  ({ run, ok, calls, journal, current, stage }) => {
+    const r = run("depPersistent");
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /EPERM after 7/);
+    assert.equal(r.stdout.match(/Retrying rename/g).length, 6);
+    assert.deepEqual(calls(), ["ci"]);
+    assert(!existsSync(current));
+    assert.equal(policy.record(journal).data.phase, "extracted");
+    assert.equal(
+      readFileSync(
+        join(stage(), "source/.install-rc72/node_modules/ok"),
+        "utf8",
+      ),
+      "verified",
+    );
+    assert.match(ok(), /Verified extracted dependencies/);
+    ok();
+    assert.deepEqual(calls(), once);
+  },
+);
+for (const fault of ["depCrash", "depDenied"]) {
+  cases("reuse staged dependencies after " + fault, ({ run, ok, calls }) => {
+    const r = run(fault);
+    assert.equal(r.status, fault === "depCrash" ? 89 : 1);
+    assert(!r.stdout.includes("Retrying"));
+    ok();
+    assert.deepEqual(calls(), once);
+  });
+}
+for (const kind of [
+  "tree",
+  "source",
+  "metadata",
+  "target",
+  "link",
+  "depRace",
+  "depMutate",
+  "afterMove",
+]) {
+  cases(
+    "reject changed dependency transaction " + kind,
+    ({ run, stage, calls, current, put, home }) => {
+      const first = run(
+        kind.startsWith("dep")
+          ? kind
+          : kind === "afterMove"
+            ? "node_modules"
+            : "depCrash",
+      );
+      assert.equal(first.status, kind.startsWith("dep") ? 1 : 89, first.stderr);
+      const src = join(stage(), "source");
+      if (kind === "metadata") {
+        const file = join(src, "package.json");
+        rmSync(file);
+        put(join(home, "foreign"), "not-json");
+        symlinkSync(join(home, "foreign"), file);
+        assert.match(run().stderr, /checkpoint or files do not match/);
+      }
+      if (kind === "tree")
+        put(join(src, ".install-rc72/node_modules/ok"), "bad");
+      if (kind === "source") put(join(src, "scripts/foreign"), "bad");
+      if (kind === "target") put(join(src, "node_modules/foreign"), "preserve");
+      if (kind === "link") symlinkSync(home, join(src, "node_modules"));
+      if (kind === "afterMove") put(join(src, "node_modules/ok"), "bad");
+      assert.equal(run().status, 1);
+      if (kind === "target")
+        assert.equal(
+          readFileSync(join(src, "node_modules/foreign"), "utf8"),
+          "preserve",
+        );
+      assert(!existsSync(current));
+      assert.deepEqual(calls(), ["ci"]);
+    },
+  );
+}

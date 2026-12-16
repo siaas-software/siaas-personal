@@ -20,6 +20,7 @@ test("managed compiler refuses unavailable or changed inputs and disables both r
   const files = [
     "scripts/build-desktop.mjs",
     "scripts/build-policy.mjs",
+    "scripts/lib/installer-io.mjs",
     "node_modules/next/dist/compiled/glob/glob.js",
     "node_modules/next/dist/compiled/glob/package.json",
     "scripts/build-structured-parser.mjs",

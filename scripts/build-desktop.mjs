@@ -80,8 +80,14 @@ for (const entry of notices) {
 }
 
 // Validate the same installation before starting the loopback listener.
-const { renameSync, writeFileSync } = await import("node:fs");
+const { move } = await import("./lib/installer-io.mjs");
+const { writeFileSync, lstatSync } = await import("node:fs");
 cpSync("scripts/lib/rc71.cjs", join(standalone, "rc71.cjs"));
-renameSync(join(standalone, "server.js"), join(standalone, "server-bound.js"));
+const server = join(standalone, "server.js");
+const bound = join(standalone, "server-bound.js");
+move(server, bound, () => {
+  if (!lstatSync(server).isFile() || lstatSync(bound, { throwIfNoEntry: false }))
+    throw Error("Unsafe standalone server destination");
+});
 writeFileSync(join(standalone, "server.js"),
   'import("./rc71.cjs").then(({default: policy}) => { policy.service(); return import("./server-bound.js"); });\n');

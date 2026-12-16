@@ -2,9 +2,14 @@
 // on-disk cache is an acquisition optimization and is never an extraction input.
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { constants, lstatSync } from "node:fs";
+import { constants, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { budgetInputs } from "./archive-budget.mjs";
-import { fixedRoot, checkOutput, runInstaller, assertNoImageRuntime } from "./build-policy.mjs";
+import {
+  fixedRoot,
+  checkOutput,
+  runInstaller,
+  assertNoImageRuntime,
+} from "./build-policy.mjs";
 import {
   chmod,
   symlink,
@@ -12,7 +17,6 @@ import {
   mkdir,
   open,
   readFile,
-  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -22,6 +26,8 @@ import { homedir } from "node:os";
 import { mkdtemp } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+
+import { move } from "./lib/installer-io.mjs";
 
 const maxArchive = 96 * 1024 * 1024;
 const maxTotal = 512 * 1024 * 1024;
@@ -102,7 +108,12 @@ function supported(values, platform) {
 // Fail on changed ownership rather than losing a shared or required dependency.
 export function managedPackages(packages) {
   const next = "node_modules/next";
-  const excluded = new Set(["sharp", "@img/colour", "detect-libc", "@emnapi/runtime"]);
+  const excluded = new Set([
+    "sharp",
+    "@img/colour",
+    "detect-libc",
+    "@emnapi/runtime",
+  ]);
   for (const path of Object.keys(packages)) {
     if (path.startsWith("node_modules/@img/sharp-"))
       excluded.add(path.slice("node_modules/".length));
@@ -111,15 +122,20 @@ export function managedPackages(packages) {
   for (const [path, pkg] of Object.entries(packages)) {
     const name = path.split("node_modules/").at(-1);
     if (excluded.has(name)) {
-      assert(pkg.optional && path === "node_modules/" + name,
-        "Unexpected native dependency: " + path);
+      assert(
+        pkg.optional && path === "node_modules/" + name,
+        "Unexpected native dependency: " + path,
+      );
       continue;
     }
     // Reject new nested variants and aliases before any archive is requested.
     const native = /(?:^|\/)(?:sharp|libvips)(?:$|[-./])/i;
     for (const id of [path, pkg.name, pkg.resolved]) {
-      if (id) assert(!native.test(decodeURIComponent(id)),
-        "Unexpected image runtime in lock: " + path);
+      if (id)
+        assert(
+          !native.test(decodeURIComponent(id)),
+          "Unexpected image runtime in lock: " + path,
+        );
     }
     const entry = { ...pkg };
     if (path === next && pkg.optionalDependencies?.sharp) {
@@ -127,10 +143,17 @@ export function managedPackages(packages) {
       assert.equal(sharp, "^0.35.5", "Review changed Next optimizer");
       entry.optionalDependencies = rest;
     }
-    for (const edges of [entry.dependencies, entry.optionalDependencies,
-      entry.peerDependencies, !path && entry.devDependencies]) {
+    for (const edges of [
+      entry.dependencies,
+      entry.optionalDependencies,
+      entry.peerDependencies,
+      !path && entry.devDependencies,
+    ]) {
       for (const dep of Object.keys(edges || {}))
-        assert(!excluded.has(dep), "Unexpected dependency on " + dep + " from " + path);
+        assert(
+          !excluded.has(dep),
+          "Unexpected dependency on " + dep + " from " + path,
+        );
     }
     selected[path] = entry;
   }
@@ -160,9 +183,9 @@ export async function prepareArchives(
     );
     if (
       !Object.hasOwn(selected, name) ||
-      pkg.optional &&
-      (!supported(pkg.os, process.platform) ||
-        !supported(pkg.cpu, process.arch))
+      (pkg.optional &&
+        (!supported(pkg.os, process.platform) ||
+          !supported(pkg.cpu, process.arch)))
     )
       continue;
     assert(
@@ -201,7 +224,15 @@ export async function prepareArchives(
         const temp = path + "." + randomUUID();
         try {
           await writeFile(temp, bytes, { flag: "wx", mode: 0o600 });
-          await rename(temp, path);
+          move(temp, path, () => {
+            fixedRoot(cache);
+            assert(lstatSync(temp).isFile());
+            const entry = lstatSync(path, { throwIfNoEntry: false });
+            assert(
+              !entry || entry.isFile(),
+              "Invalid archive cache destination",
+            );
+          });
         } finally {
           await rm(temp, { force: true });
         }
@@ -352,12 +383,26 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const [npmCli = process.env.npm_execpath, project = ".", cache] = process.argv.slice(2);
+  const [npmCli = process.env.npm_execpath, project = ".", cache] =
+    process.argv.slice(2);
   const source = fixedRoot(resolve(project));
   const store = resolve(cache || join(homedir(), ".siaas-verified-archives"));
   await mkdir(store, { recursive: true, mode: 0o700 });
   fixedRoot(store);
-  const stage = await mkdtemp(join(source, ".install-"));
+  const direct = process.argv[5] === "--stage-only";
+  const stage = direct
+    ? join(source, ".install-rc72")
+    : await mkdtemp(join(source, ".install-"));
+  if (direct) mkdirSync(stage, { mode: 0o700 });
+  const stageId = lstatSync(stage, { bigint: true });
+  const checkStage = () => {
+    fixedRoot(stage);
+    const now = lstatSync(stage, { bigint: true });
+    assert(
+      now.isDirectory() && now.dev === stageId.dev && now.ino === stageId.ino,
+      "Dependency staging directory changed",
+    );
+  };
   const target = join(source, "node_modules");
   let retainStage = false;
   try {
@@ -399,22 +444,70 @@ if (
     checkOutput(modules);
     // Verify actual extraction before replacing any existing installation.
     assertNoImageRuntime(modules);
-    const old = lstatSync(target, { throwIfNoEntry: false });
-    if (old) {
-      assert(old.isDirectory(), "Linked dependency destination");
-      await rename(target, join(stage, "previous"));
-    }
-    try {
-      await rename(modules, target);
-    } catch (error) {
-      if (old) {
-        retainStage = true;
-        await rename(join(stage, "previous"), target);
-        retainStage = false;
+    const inspect = (path) =>
+      lstatSync(path, { throwIfNoEntry: false, bigint: true });
+    const old = inspect(target);
+    checkStage();
+    if (direct) {
+      // Only the authenticated direct manager owns the final move. Keep npm's
+      // write permissions confined to the private extraction as before.
+      assert(!old, "Unexpected dependency destination");
+      for (const file of ["package.json", "package-lock.json"])
+        await rm(join(stage, file));
+      // npm may recreate its log directory during worker shutdown.
+      const logs = join(stage, "npm-cache");
+      if (inspect(logs)) {
+        assert(inspect(logs).isDirectory());
+        fixedRoot(logs);
+        await rm(logs, { recursive: true, maxRetries: 4, retryDelay: 200 });
       }
-      throw error;
+      assert.deepEqual(readdirSync(stage), ["node_modules"]);
+      retainStage = true;
+    } else {
+      const transfer = (from, to, expected) =>
+        move(from, to, () => {
+          checkStage();
+          const current = inspect(from);
+          assert(
+            current?.isDirectory() &&
+              current.dev === expected.dev &&
+              current.ino === expected.ino &&
+              !inspect(to),
+            "Unsafe dependency move",
+          );
+        });
+      const previous = join(stage, "previous");
+      const extracted = inspect(modules);
+      if (old) transfer(target, previous, old);
+      try {
+        transfer(modules, target, extracted);
+      } catch (error) {
+        if (old) {
+          retainStage = true;
+          try {
+            transfer(previous, target, old);
+          } catch (rollback) {
+            throw Error(
+              "Cannot restore dependencies. Preserve " +
+                stage +
+                " for manual recovery.",
+              { cause: rollback },
+            );
+          }
+          retainStage = false;
+        }
+        throw error;
+      }
     }
   } finally {
-    if (!retainStage) await rm(stage, { recursive: true, force: true });
+    if (!retainStage) {
+      checkStage();
+      await rm(stage, {
+        recursive: true,
+        force: true,
+        maxRetries: 4,
+        retryDelay: 200,
+      });
+    }
   }
 }

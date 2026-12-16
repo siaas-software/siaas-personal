@@ -1,8 +1,10 @@
 // Verify the locked platform binary before dlopen. The package lock authenticates
 // the npm archive. These inner digests come from those SHA-512 verified archives.
 import assert from "node:assert/strict";
+import { realpathSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { readFile, rename, writeFile, realpath, lstat } from "node:fs/promises";
+import { readFile, writeFile, realpath, lstat } from "node:fs/promises";
+import { move } from "./lib/installer-io.mjs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,13 +75,23 @@ export async function verifyCompiler() {
 
 // Only the project-local installation is eligible. Replace both locked acquisition modules
 // before Next starts so subprocesses and the traced server see the same policy.
-export async function disableCompilerDownloads() {
+export async function disableCompilerDownloads(staged = false) {
+  const base = fileURLToPath(
+    new URL(staged ? "../.install-rc72/" : "../", import.meta.url),
+  );
+  const require = createRequire(join(base, "package.json"));
   const dist = dirname(require.resolve("next/package.json"));
-  assert.equal(dist, fileURLToPath(new URL("../node_modules/next", import.meta.url)), "Non-local Next installation");
+  assert.equal(
+    dist,
+    join(base, "node_modules/next"),
+    "Non-local Next installation",
+  );
   assert.equal(await realpath(dist), dist);
-  assert.equal(hash(await readFile(require.resolve("next/dist/compiled/glob"))),
+  assert.equal(
+    hash(await readFile(require.resolve("next/dist/compiled/glob"))),
     "07bdb1b563a0d855d8fc2062a26b7f03f0a4e8f98e54134ab919d42e8e250316",
-    "Reopen compiled-glob disposition");
+    "Reopen compiled-glob disposition",
+  );
   for (const [file, digest] of [
     [
       "dist/lib/download-swc.js",
@@ -103,7 +115,12 @@ export async function disableCompilerDownloads() {
       "Unexpected Next compiler downloader: " + file,
     );
     await writeFile(path + ".managed", guard, { flag: "wx" });
-    await rename(path + ".managed", path);
+    move(path + ".managed", path, () => {
+      assert.equal(realpathSync(path), path);
+      assert.equal(realpathSync(path + ".managed"), path + ".managed");
+      assert.equal(hash(readFileSync(path)), digest);
+      assert.equal(readFileSync(path + ".managed", "utf8"), guard);
+    });
   }
 }
 

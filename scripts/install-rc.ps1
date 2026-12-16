@@ -1,8 +1,56 @@
 $ErrorActionPreference = 'Stop'
 function Assert-SiaasPolicy {
-    param([string]$Effective)
-    if ($Effective -notin @('RemoteSigned','Unrestricted','Bypass')) {
-        throw "The unsigned RC7.2 scripts cannot run under $Effective. Check Get-ExecutionPolicy -List in PowerShell 7 and Windows PowerShell. Use an approved environment or contact your administrator. Do not change policy."
+    param([string]$Effective, [string]$HostName = 'PowerShell')
+    if ($Effective -cne 'RemoteSigned') {
+        throw "$HostName reported '$Effective'. RC7.2 requires an approved RemoteSigned session for both hosts. Check Get-ExecutionPolicy -List in PowerShell 7 and Windows PowerShell 5.1. Stop and consult your administrator if blocked. Keep Group Policy and download protections intact."
+    }
+}
+function Get-SiaasPolicySnapshot {
+    param([string]$Supervisor, [string]$Phase)
+    # Query the same fixed executable used by build-policy.mjs. Never route
+    # around a blocked host or propagate a new policy to its descendants.
+    $probe = {
+        $ErrorActionPreference = 'Stop'
+        $state = [ordered]@{
+            Version = $PSVersionTable.PSVersion.ToString()
+            Effective = (Get-ExecutionPolicy).ToString()
+        }
+        foreach ($scope in 'MachinePolicy','UserPolicy','Process','CurrentUser','LocalMachine') {
+            $state[$scope] = (Get-ExecutionPolicy -Scope $scope).ToString()
+        }
+        $state | ConvertTo-Json -Compress
+    }
+    $caller = & $probe | ConvertFrom-Json
+    $raw = & $Supervisor -NoLogo -NoProfile -NonInteractive -Command $probe.ToString()
+    if ($LASTEXITCODE -ne 0 -or !$raw) { throw 'Cannot inspect Windows PowerShell 5.1. Check Get-ExecutionPolicy -List in both hosts and stop for review.' }
+    $job = $raw | ConvertFrom-Json
+    $snapshot = [ordered]@{ phase=$Phase; caller=$caller; supervisor=$job }
+    Write-Host ('SIAAS_POLICY ' + ($snapshot | ConvertTo-Json -Compress -Depth 4))
+    return $snapshot
+}
+function Assert-SiaasHosts {
+    param($Snapshot)
+    if ($Snapshot.supervisor.Version -notmatch '^5[.]1[.]') { throw 'Expected the system Windows PowerShell 5.1 supervisor.' }
+    Assert-SiaasPolicy $Snapshot.caller.Effective 'Installer host'
+    Assert-SiaasPolicy $Snapshot.supervisor.Effective 'Windows PowerShell 5.1 supervisor'
+}
+function Complete-SiaasPolicyCheck {
+    param([string]$Supervisor, [bool]$Failed)
+    try {
+        Assert-SiaasHosts (Get-SiaasPolicySnapshot $Supervisor 'after')
+    } catch {
+        if (!$Failed) { throw }
+        Write-Warning ('Policy postflight incomplete. ' + $_.Exception.Message)
+    } finally {
+        if ($Failed) { $global:LASTEXITCODE = 1 }
+    }
+}
+function Assert-SiaasChecksum {
+    param([string]$Checksums, [string]$Name, [string]$Expected)
+    $pattern = '^([a-f0-9]{64})\s+' + [regex]::Escape($Name) + '$'
+    $rows = @($Checksums -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -cmatch $pattern })
+    if ($rows.Count -ne 1 -or ($rows[0] -split '\s+')[0] -cne $Expected) {
+        throw 'Official runtime checksum unavailable or mismatched.'
     }
 }
 function Get-SiaasArchive {
@@ -24,17 +72,15 @@ if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.7.2') { throw 'Set SIAAS_RELEASE_TAG 
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC7.2 requires Windows x64 and 64-bit PowerShell.' }
 $nativeArch = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE
 if ($nativeArch -ne 'AMD64') { throw 'RC7.2 requires Windows x64.' }
-Assert-SiaasPolicy (Get-ExecutionPolicy)
 $supervisor = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-$effective = & $supervisor -NoLogo -NoProfile -NonInteractive -Command 'Get-ExecutionPolicy'
-if ($LASTEXITCODE -ne 0) { throw 'Cannot determine Windows PowerShell execution policy. Stop for review.' }
-Assert-SiaasPolicy $effective
 $arch = 'x64'
 $stage = $null
+$failed = $true
 $oldOptions = $env:NODE_OPTIONS
 $oldNodePath = $env:NODE_PATH
 $oldInstallDir = $env:SIAAS_INSTALL_DIR
 try {
+    Assert-SiaasHosts (Get-SiaasPolicySnapshot $supervisor 'before')
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Write-Host 'Checking the explicitly selected SIAAS Personal release candidate...'
     try {
@@ -74,9 +120,11 @@ try {
     Get-SiaasArchive $sourceZip $sourceUrl $m.sha256
     if ((Get-FileHash $sourceZip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.sha256 -or (Get-Item $sourceZip).Length -ne $m.size) { throw 'Application archive integrity verification failed.' }
     Get-SiaasArchive $nodeZip $nodeUrl $m.runtime.sha256
-    $checksums = (Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/v$($m.runtime.version)/SHASUMS256.txt" -TimeoutSec 30).Content
-    $checksum = @($checksums -split "`n" | Where-Object { ($_ -split '\s+')[1] -ceq $nodeName })
-    if ($checksum.Count -ne 1 -or ($checksum[0] -split '\s+')[0] -cne $m.runtime.sha256 -or (Get-FileHash $nodeZip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.runtime.sha256) { throw 'Runtime integrity verification failed.' }
+    $sumFile = Join-Path $stage 'SHASUMS256.txt'
+    Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/v$($m.runtime.version)/SHASUMS256.txt" -TimeoutSec 30 -OutFile $sumFile
+    $checksums = Get-Content -LiteralPath $sumFile -Raw -Encoding Ascii
+    Assert-SiaasChecksum $checksums $nodeName $m.runtime.sha256
+    if ((Get-FileHash $nodeZip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $m.runtime.sha256) { throw 'Runtime integrity verification failed.' }
     Expand-Archive -LiteralPath $nodeZip -DestinationPath $stage
     $extracted = Join-Path $stage ([IO.Path]::GetFileNameWithoutExtension($nodeName))
     $env:NODE_OPTIONS = $null; $env:NODE_PATH = $null
@@ -88,11 +136,16 @@ try {
     $env:SIAAS_INSTALL_DIR = $root
     & $node (Join-Path $stage 'source/scripts/source-manager.mjs') install --prepared $stage --manifest (Join-Path $stage 'manifest.json')
     if ($LASTEXITCODE -ne 0) { throw 'Installation stopped. Preserve the directory and logs. After an interruption or lock, close programs using the folder and rerun this same verified installer. For validation or policy errors stop for review.' }
+    $failed = $false
 } catch {
     Write-Host ('SIAAS: ' + $_.Exception.Message) -ForegroundColor Red
     $global:LASTEXITCODE = 1
     throw
 } finally {
     $env:NODE_OPTIONS = $oldOptions; $env:NODE_PATH = $oldNodePath; $env:SIAAS_INSTALL_DIR = $oldInstallDir
-    if ($stage -and (Test-Path $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    try {
+        if ($stage -and (Test-Path $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    } finally {
+        Complete-SiaasPolicyCheck $supervisor $failed
+    }
 }
