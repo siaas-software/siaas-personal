@@ -11,7 +11,7 @@ const { randomBytes } = require("node:crypto");
 const { createServer } = require("node:net");
 const { join, isAbsolute } = require("node:path");
 const { existsSync, statSync, mkdirSync } = require("node:fs");
-const { OllamaManager } = require("./ollama-manager.cjs");
+const { OllamaManager, adapterNames } = require("./ollama-manager.cjs");
 const ollamaAssets = require("./ollama-assets.json");
 const { DesktopUpdates } = require("./updates.cjs");
 let ollama, updates;
@@ -30,8 +30,8 @@ if (!app.isPackaged || app.getVersion()!==policy.version ||
 policy.identity(process.execPath,true);
 app.setPath("userData", userDataDirectory);
 app.setPath("sessionData", userDataDirectory);
-app.setName("SIAAS Personal RC7.2");
-if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop.rc72");
+app.setName("SIAAS Personal RC7.2.1");
+if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop.rc721");
 let backend,
   win,
   shuttingDown = false;
@@ -230,6 +230,7 @@ async function start() {
     }
   });
   ollama = new OllamaManager({
+    profile: userDataDirectory,
     directory: join(app.getPath("userData"), "ollama"),
     node,
     helper: app.isPackaged
@@ -361,6 +362,17 @@ async function start() {
   });
   let setupPending = false;
   let setupError = "";
+  ipcMain.handle("siaas:integrated-gpu", async (event, enabled) => {
+    if (!trusted(event) || (enabled !== undefined && typeof enabled !== "boolean"))
+      return null;
+    try {
+      const status = ollama.gpuSettings(enabled);
+      const adapters = await app.getGPUInfo("basic").then(adapterNames).catch(() => []);
+      return { ...status, adapters };
+    } catch {
+      return null;
+    }
+  });
   ipcMain.handle("siaas:setup-error", (event) =>
     trusted(event) ? setupError : "Richiesta non valida.",
   );

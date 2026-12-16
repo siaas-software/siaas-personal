@@ -86,9 +86,9 @@ test("RC7.1 rollback refuses to launch RC7 against a shared profile", () => {
   } finally { rmSync(root, {recursive:true, force:true}); }
 });
 
-test("RC7.2 manager leaves partial RC7.1 roots untouched", () => {
+for (const old of ["1.1.0-rc.7.1", "1.1.0-rc.7.2"]) test(`RC7.2.1 manager leaves partial ${old} roots untouched`, () => {
   const home = mkdtempSync(join(tmpdir(), "previous-isolated-"));
-  const root = join(home, ".siaas-personal-1.1.0-rc.7.1");
+  const root = join(home, ".siaas-personal-" + old);
   try {
     mkdirSync(root);
     const sentinel = join(root, "launch-rc.sh");

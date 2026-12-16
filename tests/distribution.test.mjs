@@ -149,18 +149,19 @@ test('explicit RC versions validate while stable discovery rejects prereleases',
 
 test("RC maintenance revisions preserve numeric ordering and stable isolation", () => {
   const versions = ["1.1.0-rc.7", "1.1.0-rc.7.0", "1.1.0-rc.7.1",
-    "1.1.0-rc.7.10", "1.1.0-rc.8", "1.1.0"];
+    "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.7.10", "1.1.0-rc.8", "1.1.0"];
   for (const [i, version] of versions.entries()) {
     assert(releaseVersion(version));
     for (const [j, other] of versions.entries()) assert.equal(compareVersions(version, other), Math.sign(i-j));
   }
-  for (const invalid of ["rc.7.01", "rc.07.1", "rc.7.", "rc.7.1.0", "rc.7../"]) {
+  for (const invalid of ["rc.7.01", "rc.07.1", "rc.7.", "rc.7.1.0", "rc.7.2.01", "rc.7.2.2", "rc.7../"]) {
     assert.equal(releaseVersion("1.1.0-"+invalid), false);
   }
 });
 
 test("RC7.1 has exactly two planned targets, legacy sources keep six", async () => {
   const version = "1.1.0-rc.7.1";
+  assert.deepEqual(releaseTargets("1.1.0-rc.7.2.1"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.7.2"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets(version), ["win32-x64", "linux-x64"]);
   assert.equal(releaseTargets("1.1.0-rc.7").length, 6);

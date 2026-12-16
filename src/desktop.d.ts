@@ -19,6 +19,12 @@ declare global {
       onUpdateState: (
         callback: (state: DesktopUpdateState) => void,
       ) => () => void;
+      integratedGpu: (enabled?: boolean) => Promise<{
+        adapters: string[];
+        allow: boolean;
+        managed: boolean;
+        configured: boolean;
+      } | null>;
       getSetupError: () => Promise<string>;
       setupOllama: () => Promise<{
         ok: boolean;

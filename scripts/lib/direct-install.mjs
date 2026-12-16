@@ -42,7 +42,7 @@ const hex = /^[a-f0-9]{64}$/;
 function requireSafe(ok) {
   if (!ok)
     throw Error(
-      "RC7.2 checkpoint or files do not match. Stop, preserve the directory and logs, and request manual review. Do not remove locks or profiles.",
+      "RC7.2.1 checkpoint or files do not match. Stop, preserve the directory and logs, and request manual review. Do not remove locks or profiles.",
     );
 }
 
@@ -334,7 +334,7 @@ export async function installDirect(state, manifest, prepared, emit) {
       clean();
       emit(
         "completed",
-        "RC7.2 is already installed. Use the existing launcher.",
+        "RC7.2.1 is already installed. Use the existing launcher.",
       );
       return;
     }
@@ -631,7 +631,7 @@ export async function installDirect(state, manifest, prepared, emit) {
     checkRegistration(item);
     j.save({ phase: "done" });
     clean();
-    emit("completed", "Activated isolated RC7.2");
+    emit("completed", "Activated isolated RC7.2.1");
     await launch(item);
   } finally {
     db.close();

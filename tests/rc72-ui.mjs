@@ -26,6 +26,11 @@ const ollama = createServer(async (req, res) => {
     res.writeHead(503);
     return res.end("{}");
   }
+  if (req.url === "/api/ps")
+    return res.end(JSON.stringify({models: [
+      {name: installed[1],size:200,size_vram:0},
+      {name: installed[0],size:100,size_vram:100},
+    ]}));
   if (req.url === "/api/tags")
     return res.end(
       JSON.stringify({
@@ -200,6 +205,18 @@ try {
     viewport: { width: 1440, height: 900 },
     extraHTTPHeaders: { "x-siaas-desktop-key": key },
   });
+  if (!before) await page.addInitScript(() => {
+    window.siaasDesktop = {
+      updateState: async () => ({version:"1.1.0-rc.7.2.1",supported:false}),
+      onUpdateState: () => () => {},
+      getSetupError: async () => "",
+      onSetupProgress: () => () => {},
+      integratedGpu: async (enabled) => {
+        if (typeof enabled === "boolean") localStorage.setItem("fixtureGPU", String(enabled));
+        return { adapters:["Intel Iris Xe"], allow: localStorage.getItem("fixtureGPU")==="true", managed:false, configured:true };
+      },
+    };
+  });
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -326,6 +343,10 @@ try {
       () =>
         document.querySelector(".chat-toolbar select:enabled")?.value === "gpu",
     );
+    await toolbar.getByRole("button",{name:"Check GPU"}).click();
+    await toolbar.getByText("Model memory · GPU", {exact:true}).waitFor();
+    await checkLayout();
+    await shot("gpu-residency");
     await tab("Configuration").click();
     assert.equal(await control.inputValue(), "gpu");
     const advanced = page.locator(".fui-AccordionHeader button").first();
@@ -365,10 +386,25 @@ try {
       await control.selectOption(value);
       assert((await response).ok());
     };
+    const igpu = page.getByRole("switch", {name:"Allow integrated GPUs"});
+    await igpu.waitFor();
+    assert(!await igpu.isChecked());
+    await igpu.focus();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => localStorage.getItem("fixtureGPU")==="true");
+    await page.getByText(/External Ollama is unchanged/).waitFor();
+    await page.getByText(/Existing GPU environment settings/).waitFor();
+    await checkLayout();
+    await shot("integrated-gpu");
     await update("cpu");
     await page.reload();
     await button("Settings").click();
     await button("Ollama").click();
+    await igpu.waitFor();
+    assert(await igpu.isChecked());
+    await igpu.focus();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => localStorage.getItem("fixtureGPU")==="false");
     assert.equal(await control.inputValue(), "cpu");
     await open("assistant=" + a.id);
     assert.equal(await control.inputValue(), "gpu");
@@ -424,7 +460,7 @@ try {
     "PASS",
     before
       ? "RC7.1 comparison"
-      : "RC7.2 toolbar, preferences, responsive layout and pull lifecycle",
+      : "RC7.2.1 toolbar, preferences, responsive layout and pull lifecycle",
   );
 } catch (error) {
   if (browser)

@@ -86,7 +86,7 @@ export function HardwareAdvisor({
       <p className="hardware-summary">
         {hardware.ram} GB RAM ·{" "}
         {hardware.gpu === "cpu"
-          ? "CPU"
+          ? t("CPU / integrated graphics", "CPU / grafica integrata")
           : hardware.gpu === "dedicated"
             ? "GPU"
             : "Apple Silicon"}{" "}
@@ -193,7 +193,7 @@ export function HardwareAdvisor({
                 {Math.max(...profile.compatible.map((m) => m.diskGB))} GB.{" "}
                 {profile.compatible.some((m) => m.accelerated)
                   ? "Some entries fit GPU memory; verify Ollama GPU support."
-                  : "CPU · slower response. GPU memory may be insufficient for full offload."}
+                  : t("RAM estimate only. Ollama decides GPU placement.", "Stima basata sulla RAM. Ollama decide se usare la GPU.")}
               </p>
             ) : (
               <p className="hardware-warning">
