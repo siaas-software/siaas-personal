@@ -75,6 +75,8 @@ export async function buildSource({
       );
     else await run("unzip", ["-q", archive, "-d", source], stage, runtime);
   }
+  // Authenticate the resumed source before opening even its metadata.
+  if (resume?.phase === "extracted") resume.installDependencies();
   const pkg = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
   const required = JSON.parse(
     readFileSync(join(source, "runtime.json"), "utf8"),
@@ -106,6 +108,7 @@ export async function buildSource({
         runtime.npm,
         source,
         join(dirname(stage), "build-home", "verified-archives"),
+        ...(resume ? ["--stage-only"] : []),
       ],
       source,
       runtime,
@@ -117,12 +120,13 @@ export async function buildSource({
         [
           "--input-type=module",
           "-e",
-          'import {disableCompilerDownloads} from "./scripts/check-rc7-compiler.mjs";await disableCompilerDownloads()',
+          'import {disableCompilerDownloads} from "./scripts/check-rc7-compiler.mjs";await disableCompilerDownloads(true)',
         ],
         source,
         runtime,
       );
-      resume.seal("dependencies");
+      resume.stageDependencies();
+      resume.installDependencies();
     }
   }
   if (!resume || resume.phase === "dependencies") {

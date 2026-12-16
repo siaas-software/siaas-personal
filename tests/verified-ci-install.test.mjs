@@ -66,6 +66,17 @@ test(
     await writeFile(
       monitor,
       `import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    const rename=fs.renameSync;
+    let attempts=0;
+    fs.renameSync=(a,b)=>{
+      if(b===${JSON.stringify(join(project, "node_modules"))} && a.endsWith("node_modules")){
+        if(process.env.INPUT_CASE==='rollback')throw Object.assign(Error('rejected move'),{code:'EXDEV'});
+        if(process.env.INPUT_CASE==='locked' && attempts++<2)throw Object.assign(Error('locked'),{code:'EPERM'});
+      }
+      return rename(a,b);
+    };
+    syncBuiltinESMExports();
     if (process.permission && process.platform === "linux") {
       // Exercise V8 enforcement inside the real installer process.
       const memory = new WebAssembly.Memory({initial: 1, maximum: 1025});
@@ -112,6 +123,7 @@ test(
           npm,
           project,
           cache,
+          ...(mode === "stage" ? ["--stage-only"] : []),
         ],
         { encoding: "utf8", env: { ...process.env, INPUT_CASE: mode } },
       );
@@ -120,7 +132,7 @@ test(
     await writeFile(sentinel, "old");
     assert.match(install("missing").stderr, /missing test archive/);
     assert.equal(await readFile(sentinel, "utf8"), "old");
-    for (const mode of ["fresh", "warm", "replace"]) {
+    for (const mode of ["fresh", "warm", "locked", "replace"]) {
       const run = install(mode);
       assert.equal(run.status, 0, run.stderr);
       assert.equal(
@@ -138,6 +150,29 @@ test(
     assert.equal(await readFile(sentinel, "utf8"), "old");
     assert.equal((await readdir(cache)).length, 1);
     await writeFile(cached, bytes);
+    const rollback = install("rollback");
+    assert.notEqual(rollback.status, 0);
+    assert.match(rollback.stderr, /rejected move/);
+    assert.equal(await readFile(sentinel, "utf8"), "old");
+    const occupied = install("stage");
+    assert.notEqual(occupied.status, 0);
+    assert.match(occupied.stderr, /Unexpected dependency destination/);
+    assert.equal(await readFile(sentinel, "utf8"), "old");
+    await rm(join(project, "node_modules"), { recursive: true });
+    const direct = install("stage");
+    assert.equal(direct.status, 0, direct.stderr);
+    const stage = join(project, ".install-rc72");
+    assert.deepEqual(await readdir(stage), ["node_modules"]);
+    assert(!existsSync(join(project, "node_modules")));
+    assert.equal(
+      await readFile(join(stage, "node_modules/receipt/package.json"), "utf8"),
+      await readFile(join(payload, "package.json"), "utf8"),
+    );
+    assert.notEqual(install("stage").status, 0);
+    assert.deepEqual(await readdir(stage), ["node_modules"]);
+    await rm(stage, { recursive: true });
+    await mkdir(dirname(sentinel));
+    await writeFile(sentinel, "old");
     await writeFile(
       join(project, "package.json"),
       JSON.stringify({ ...manifest, workspaces: ["*"] }),

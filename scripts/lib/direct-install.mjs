@@ -55,7 +55,7 @@ function fileHash(path) {
   const fd = openSync(path, "r"),
     buf = Buffer.allocUnsafe(1024 * 1024);
   try {
-    for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0; )
+    for (let n; (n = readSync(fd, buf, 0, buf.length, null)) > 0;)
       hash.update(buf.subarray(0, n));
     return hash.digest();
   } finally {
@@ -189,6 +189,7 @@ function journal(root, manifest, fresh) {
         [
           "start",
           "building",
+          "extracted",
           ...Object.keys(output),
           "packaged",
           "ready",
@@ -354,7 +355,7 @@ export async function installDirect(state, manifest, prepared, emit) {
         if (!present(source)) mkdirSync(source, { mode: 0o700 });
         requireSafe(!readdirSync(source).length);
         j.save({ phase: "building", sourceId: identity(source) });
-      } else {
+      } else if (j.data.phase !== "extracted") {
         const disposable = output[j.data.phase];
         requireSafe(
           identity(source) === j.data.sourceId &&
@@ -367,7 +368,60 @@ export async function installDirect(state, manifest, prepared, emit) {
         }
         emit("resume", "Verified " + j.data.phase + " checkpoint");
       }
+      const pending = join(source, ".install-rc72");
+      const modules = join(pending, "node_modules");
+      const target = join(source, "node_modules");
+      const sourceHash = () =>
+        fingerprint(source, [".install-rc72", "node_modules"]);
       const resume = {
+        stageDependencies() {
+          guard();
+          requireSafe(identity(source) === j.data.sourceId && !present(target));
+          const pendingId = identity(pending);
+          const modulesId = identity(modules);
+          requireSafe(readdirSync(pending).length === 1);
+          j.save({
+            phase: "extracted",
+            pendingId,
+            modulesId,
+            sourceHash: sourceHash(),
+            modulesHash: fingerprint(modules),
+          });
+          emit("checkpoint", "extracted");
+        },
+        installDependencies() {
+          // A crash can leave the authenticated tree on either side of the
+          // rename. Never replace or merge with an unrelated destination.
+          const check = (moved) => {
+            guard();
+            requireSafe(identity(source) === j.data.sourceId);
+            if (present(pending)) {
+              requireSafe(
+                identity(pending) === j.data.pendingId &&
+                  readdirSync(pending).length === (moved ? 0 : 1),
+              );
+            } else requireSafe(moved);
+            requireSafe(
+              !present(moved ? modules : target) &&
+                identity(moved ? target : modules) === j.data.modulesId,
+            );
+          };
+          const moved = present(target);
+          check(moved);
+          requireSafe(
+            sourceHash() === j.data.sourceHash &&
+              fingerprint(moved ? target : modules) === j.data.modulesHash,
+          );
+          emit("resume", "Verified extracted dependencies");
+          if (!moved) move(modules, target, () => check(false), emit);
+          check(true);
+          requireSafe(
+            fingerprint(target) === j.data.modulesHash &&
+              sourceHash() === j.data.sourceHash,
+          );
+          if (present(pending)) rmdirSync(pending);
+          this.seal("dependencies");
+        },
         get phase() {
           return j.data.phase === "building" ? null : j.data.phase;
         },
