@@ -118,8 +118,14 @@ export function AssistantWorkbench({
       setSaving(false);
     }
   }
+  const failure = error && (
+    <p role="alert" className="notice error">
+      {error}
+    </p>
+  );
   return (
     <shortcutContainer.Provider value={host}>
+      {!inspectorOpen && failure}
       <div
         className="assistant-workbench ds-workbench"
         data-panel={inspectorOpen ? "inspector" : "closed"}
@@ -234,7 +240,6 @@ export function AssistantWorkbench({
               )}
             </div>
             <div className="ds-shortcuts" ref={setHost} />
-            {error && <p role="alert">{error}</p>}
           </div>
         </div>
         {children}
@@ -245,6 +250,7 @@ export function AssistantWorkbench({
           heading={heading}
           title={inspector}
         >
+          {inspectorOpen && failure}
           <div className="inspector-info">
             {doc || folder ? (
               <>
