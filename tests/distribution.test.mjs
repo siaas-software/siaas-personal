@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import builder from "../electron-builder.cjs";
+import { executable } from "../scripts/lib/source-desktop.mjs";
+import policy from "../scripts/lib/rc71.cjs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   REPOSITORY,
   releaseTargets,
@@ -175,5 +178,24 @@ test("RC7.1 has exactly two planned targets, legacy sources keep six", async () 
     const check = () => validateManifest(m, platform, arch);
     if (releaseTargets(version).includes(target)) assert.equal(check(), m);
     else assert.throws(check, /platform/);
+  }
+});
+
+test("RC8 builder and isolated desktop launcher agree on application identity", async () => {
+  assert.equal(builder.appId, "it.siaas.desktop.rc8");
+  assert.equal(builder.productName, "SIAAS Personal RC8");
+  assert.equal(builder.linux.executableName, "siaas-rc8");
+  const home = await mkdtemp(join(tmpdir(), "rc8-identity-"));
+  try {
+    const source = join(home, policy.leaf, "versions", "candidate");
+    const name = process.platform === "win32" ? builder.productName + ".exe"
+      : process.platform === "darwin" ? join(builder.productName + ".app", "Contents", "MacOS", builder.productName)
+      : builder.linux.executableName;
+    const target = join(source, "dist", "unpacked", name);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, "");
+    assert.equal(executable(source), target);
+  } finally {
+    await rm(home, { recursive: true, force: true });
   }
 });
