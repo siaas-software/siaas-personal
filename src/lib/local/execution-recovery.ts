@@ -424,13 +424,18 @@ export function toolCheckpoint(
   });
 }
 
-function ownerExited(pid: number) {
-  if (pid === process.pid || !Number.isSafeInteger(pid) || pid <= 0) return false;
+// A failed liveness probe other than ESRCH proves neither life nor death.
+// Never use it to release a competing writer's lease.
+function leaseState(c: Checkpoint, row: Record<string, unknown> | null) {
+  if (!row || !ownsLease(c, row) || row.lease_until !== c.until || !(Date.parse(c.until) > Date.now()))
+    return "stale";
+  if (c.pid === process.pid) return "live";
+  if (!Number.isSafeInteger(c.pid) || c.pid <= 0) return "unknown";
   try {
-    process.kill(pid, 0);
-    return false;
+    process.kill(c.pid, 0);
+    return "live";
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
+    return (error as NodeJS.ErrnoException).code === "ESRCH" ? "stale" : "unknown";
   }
 }
 
@@ -563,15 +568,7 @@ export function reconcileExecutions(
     for (const item of rows) {
       const c = read(db, String(item.trace));
       if (!c) continue; // quarantine: never trust a damaged record to release another lease
-      const row = sessionRow(db, c);
-      if (
-        !row ||
-        !ownsLease(c, row) ||
-        ownerExited(c.pid) ||
-        !(Date.parse(c.until) > Date.now()) ||
-        row.lease_until !== c.until
-      )
-        interrupt(db, c, false);
+      if (leaseState(c, sessionRow(db, c)) === "stale") interrupt(db, c, false);
       signal?.throwIfAborted();
     }
   };
@@ -633,16 +630,24 @@ export function inspectRecovery(
         children: [],
         tools: [],
       };
+      const row = c && sessionRow(db, c);
       if (
         !c ||
         c.damaged ||
-        !sessionRow(db, c) ||
+        !row ||
         !c.children.every((s) => member(db, c, s.assistant, s.revision)) ||
         !evidenceValid(db, c)
       )
         return unavailable;
       const current = revision(db, project) === c.authorization;
-      const uncertain = c.tools.some((r) => r.status === "uncertain");
+      // Project a stale open checkpoint without manufacturing a terminal
+      // receipt. Only explicit reconciliation or startup may settle it.
+      const lease = open(c) ? leaseState(c, row) : null;
+      if (lease === "unknown") return unavailable;
+      const stale = lease === "stale";
+      const toolState = (r: Receipt) =>
+        stale && r.status === "running" ? (unsafe(r) ? "uncertain" : "stale") : r.status;
+      const uncertain = c.tools.some((r) => toolState(r) === "uncertain");
       const response = c.reply && db.get("messages", c.reply);
       // Recoverable means local transcript continuity only, never replay.
       const recoverable =
@@ -661,27 +666,27 @@ export function inspectRecovery(
         trace: c.trace,
         session,
         updated: c.updated,
-        state: c.state,
+        state: stale ? "stale" : c.state,
         uncertain,
-        verified: true,
+        verified: !stale,
         authorizationCurrent: current,
         recoverable,
         children: c.children.map((s) => ({
           trace: s.trace,
           parent: c.trace,
           assistant: s.assistant,
-          state: s.state,
+          state: stale && s.state === "running" ? "stale" : s.state,
         })),
         tools: c.tools.map((r) => ({
           trace: r.trace,
           operation: r.operation,
           safety: replaySafety[r.operation],
-          status: r.status,
+          status: toolState(r),
           started: r.started,
           finished: r.finished,
         })),
       };
     });
     return { snapshot, executions, truncated: rows.length > 16, replayAllowed: false };
-  });
+  }, !reconcile);
 }

@@ -138,7 +138,7 @@ export async function desktop() {
     assert.equal(res.status, expected, path + " " + raw.slice(0, 120));
     return path === "/api/chat" ? raw : raw ? JSON.parse(raw) : null;
   }
-  async function start() {
+  async function start(readyPath = "/api/conversations?assistant=" + a.id) {
     const start = performance.now();
     const cwd = resolve(".next/standalone");
     proc = spawn(
@@ -174,7 +174,7 @@ export async function desktop() {
     for (let i = 0; i < 350; i++) {
       if (proc.exitCode !== null) break;
       try {
-        await get("/api/conversations?assistant=" + a.id);
+        await get(readyPath);
         return performance.now() - start;
       } catch (e) {
         if (e.name !== "TypeError") throw e;

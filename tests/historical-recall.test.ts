@@ -1,11 +1,12 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LocalDatabase, migrateRecallGrants } from "../src/lib/local/database";
 import { ExecutionEventStore } from "../src/lib/local/execution-events";
+import { beginExecution, abandonExecution } from "../src/lib/local/execution-recovery";
 import { manageConversation, SessionBusy, TranscriptLimit, prepareRecall, recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
 import { SessionSnapshots, type SessionOwner } from "../src/lib/local/session-snapshots";
 import { LOCAL_USER_ID as tenant_id } from "../src/lib/runtime";
@@ -312,4 +313,172 @@ test("opt-out between recall preparation and transport blocks dispatch", t => {
   f.db.put("assistants", { ...f.assistant, recall_enabled: false }, true);
   assert.throws(() => prepared.guard(() => assert.fail("transport"))("http://localhost"), /disabled/);
   assert.throws(() => f.search(), RecallScopeError);
+});
+
+test("a legacy transcript can be backed up without making it eligible for recall or granting provenance", (t) => {
+  const f = fixture(t);
+  const fields = { tenant_id, conversation_id: f.past.sessionId, assistant_id: f.past.assistantId };
+  const old = f.db.put("messages", { ...fields, role: "user", content: "Cedar Harbor." });
+  f.db.put("messages", { ...fields, role: "assistant", content: "Agreed.", agent_steps: ["private"] });
+  const backup = () => manageConversation(f.db, f.past, "backup").messages!;
+  const original = f.db.sql.prepare("SELECT body FROM messages ORDER BY rowid").all();
+  assert.deepEqual(
+    backup().map((m) => m.content),
+    ["Cedar Harbor.", "Agreed."],
+  );
+  assert.doesNotMatch(JSON.stringify(backup()), /private|trace|revision/);
+  // Remove only RC8 schema objects on a disposable v12-shaped fixture.
+  for (const { name } of f.db.sql
+    .prepare(
+      `SELECT name FROM sqlite_schema WHERE type='trigger'
+    AND (name LIKE 'recall_%' OR name LIKE 'snapshot_%' OR name IN ('drop_chat_checkpoints','drop_run_checkpoints'))`,
+    )
+    .all())
+    f.db.sql.exec('DROP TRIGGER "' + name + '"');
+  f.db.sql.exec(`DROP TABLE session_snapshots; DROP TABLE recall_grants; DROP TABLE execution_checkpoints;
+    DROP INDEX execution_events_owner_session; PRAGMA user_version=12`);
+  f.reopen();
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
+  assert.deepEqual(
+    backup().map((m) => m.content),
+    ["Cedar Harbor.", "Agreed."],
+  );
+  assert.deepEqual(f.db.sql.prepare("SELECT body FROM messages ORDER BY rowid").all(), original);
+  assert.equal(f.search().matches.length, 0);
+  f.turn(f.past, "Cedar station.");
+  assert.equal(backup().length, 4);
+  assert.deepEqual(
+    f.search().matches.map((hit) => hit.text),
+    ["Cedar station."],
+  );
+  assert.throws(
+    () => manageConversation(f.db, { ...f.past, projectId: f.foreign.projectId }, "backup"),
+    RecallScopeError,
+  );
+  assert.throws(
+    () => manageConversation(f.db, { ...f.past, assistantId: f.peer.assistantId }, "backup"),
+    RecallScopeError,
+  );
+  for (const bad of [
+    { chat_project_revision: null },
+    { chat_project_revision: randomUUID() },
+    { chat_trace_id: randomUUID() },
+  ]) {
+    f.db.put("messages", { ...old, ...bad }, true);
+    assert.throws(backup, RecallScopeError);
+  }
+  f.db.put("messages", old, true);
+  f.db.sql
+    .prepare("UPDATE messages SET body=json_set(body,'$.assistant_id',?) WHERE id=?")
+    .run(f.peer.assistantId, old.id);
+  assert.throws(backup, RecallScopeError);
+  assert.throws(() => manageConversation(f.db, f.past, "delete"), RecallScopeError);
+  assert(f.db.get("messages", old.id));
+});
+
+test("legacy messages cannot cross project boundaries after an assistant move", (t) => {
+  const f = fixture(t);
+  f.db.put("messages", {
+    tenant_id,
+    conversation_id: f.past.sessionId,
+    assistant_id: f.past.assistantId,
+    role: "user",
+    content: "Cedar.",
+  });
+  new ExecutionEventStore(f.db).append({ ...f.past, traceId: randomUUID(), kind: "session.started" });
+  f.db.put("assistants", { ...f.assistant, project_id: f.foreign.projectId }, true);
+  const moved = { ...f.past, projectId: f.foreign.projectId };
+  assert.throws(() => manageConversation(f.db, moved, "backup"), RecallScopeError);
+  assert.throws(() => manageConversation(f.db, f.past, "backup"), RecallScopeError);
+});
+
+test("owner deletion is atomic across checkpoint, grant, snapshot, events and transcript but preserves linked originals", (t) => {
+  const f = fixture(t);
+  const directory = mkdtempSync(join(tmpdir(), "siaas-external-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, "notes.txt");
+  writeFileSync(file, "Leave this file alone.");
+  const source = f.db.put("knowledge_sources", {
+    tenant_id,
+    assistant_id: f.current.assistantId,
+    path: directory,
+    enabled: true,
+    status: "connected",
+  });
+  const document = f.db.put("documents", {
+    tenant_id,
+    assistant_id: f.current.assistantId,
+    source_id: source.id,
+    relative_path: "notes.txt",
+    status: "ready",
+  });
+  const evidence = (owner: SessionOwner) => {
+    const rows = (table: string, field: string) =>
+      f.db.sql.prepare("SELECT * FROM " + table + " WHERE " + field + "=?").all(owner.sessionId);
+    return [
+      rows("conversations", "id"),
+      rows("messages", "conversation_id"),
+      rows("execution_events", "session_id"),
+      rows("execution_checkpoints", "session"),
+      rows("session_snapshots", "session_id"),
+      rows("recall_grants", "session_id"),
+    ];
+  };
+  for (const owner of [f.current, f.past]) {
+    const fields = { tenant_id, conversation_id: owner.sessionId, assistant_id: owner.assistantId };
+    const turn = f.db.startChatTurn(
+      owner.sessionId,
+      { ...fields, role: "user", content: "Check" },
+      { ...fields, role: "assistant", status: "pending" },
+      randomUUID(),
+    );
+    assert.equal(turn.status, "accepted");
+    beginExecution(f.db, { ...owner, traceId: turn.traceId, lease: turn.lease }, owner.assistantId);
+    abandonExecution(f.db, turn.traceId, turn.lease, true);
+    for (let i = 0; i < 4; i++) f.turn(owner, "Cedar.", { sources: [{ id: document.id }] });
+    assert.equal(new SessionSnapshots(f.db).compact(owner).state, "complete");
+    setRecallGrant(f.db, owner, f.peer.assistantId, true);
+  }
+  const target = evidence(f.current),
+    kept = evidence(f.past);
+  assert(target.every((rows) => rows.length > 0) && kept.every((rows) => rows.length > 0));
+  const remove = () => manageConversation(f.db, f.current, "delete");
+  for (const fault of ["RAISE(ABORT,'fault')", "RAISE(IGNORE)"]) {
+    f.db.sql.exec(
+      "CREATE TRIGGER stop_delete BEFORE DELETE ON conversations BEGIN SELECT " + fault + "; END",
+    );
+    assert.throws(remove);
+    assert.deepEqual(evidence(f.current), target);
+    assert.deepEqual(evidence(f.past), kept);
+    f.db.sql.exec("DROP TRIGGER stop_delete");
+  }
+  remove();
+  f.reopen();
+  assert(evidence(f.current).every((rows) => rows.length === 0));
+  assert.deepEqual(evidence(f.past), kept);
+  assert.deepEqual(f.db.get("knowledge_sources", source.id), source);
+  assert.deepEqual(f.db.get("documents", document.id), document);
+  assert.equal(readFileSync(file, "utf8"), "Leave this file alone.");
+  assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+  assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("an eventless legacy transcript does not follow a moved assistant even on a round trip", (t) => {
+  const f = fixture(t);
+  f.db.put("messages", {
+    tenant_id,
+    assistant_id: f.past.assistantId,
+    conversation_id: f.past.sessionId,
+    role: "user",
+    content: "Old note.",
+  });
+  assert.equal(manageConversation(f.db, f.past, "backup").messages?.length, 1);
+  f.db.put("assistants", { ...f.assistant, project_id: f.foreign.projectId }, true);
+  const moved = { ...f.past, projectId: f.foreign.projectId };
+  assert.throws(() => manageConversation(f.db, moved, "backup"), RecallScopeError);
+  f.db.put("assistants", f.assistant, true);
+  f.reopen();
+  assert.throws(() => manageConversation(f.db, f.past, "backup"), RecallScopeError);
+  f.turn(f.current, "New conversation.");
+  assert.equal(manageConversation(f.db, f.current, "backup").messages?.length, 2);
 });

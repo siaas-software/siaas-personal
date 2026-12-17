@@ -163,7 +163,21 @@ export function migrateRecallGrants(db: LocalDatabase) {
 
 export class LocalDatabase {
   readonly sql: DatabaseSync;
-  constructor(readonly directory = dataDirectory()) {
+  constructor(readonly directory = dataDirectory(), mode: "normal" | "inspect" = "normal") {
+    // The first HTTP request can itself be a recovery inspection. Never run
+    // startup reconciliation, migrations or directory creation on that path.
+    if (mode === "inspect") {
+      this.sql = new DatabaseSync(join(directory, "siaas.sqlite"), { readOnly: true });
+      try {
+        this.sql.exec("PRAGMA busy_timeout=5000");
+        if (this.sql.prepare("PRAGMA user_version").get()?.user_version !== 15)
+          throw new Error("Recovery inspection requires an initialized profile.");
+      } catch (error) {
+        this.sql.close();
+        throw error;
+      }
+      return;
+    }
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.sql = new DatabaseSync(join(directory, "siaas.sqlite"));
     this.sql.exec(
@@ -327,8 +341,8 @@ export class LocalDatabase {
   close() {
     this.sql.close();
   }
-  transaction<T>(fn: () => T): T {
-    this.sql.exec("BEGIN IMMEDIATE");
+  transaction<T>(fn: () => T, readOnly = false): T {
+    this.sql.exec(readOnly ? "BEGIN" : "BEGIN IMMEDIATE");
     try {
       const result = fn();
       this.sql.exec("COMMIT");
@@ -454,8 +468,14 @@ export class LocalDatabase {
       };
       if (table === "knowledge_sources")
         rotate("link_revision", ["path", "assistant_id", "enabled", "status", "recursive"]);
-      if (table === "assistants")
+      if (table === "assistants") {
         rotate("project_revision", ["project_id"]);
+        // Legacy messages have no project revision. A move irreversibly
+        // breaks their original ownership chain, even if the assistant
+        // returns or a stale settings object is saved. Never rewrite text.
+        if (prior && (prior.project_id !== row.project_id || prior.legacy_transcript_detached))
+          row.legacy_transcript_detached = true;
+      }
       if (table === "documents") {
         rotate("input_revision", [
           "enabled", "source_id", "assistant_id", "relative_path",

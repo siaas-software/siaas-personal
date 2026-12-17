@@ -221,34 +221,71 @@ export function manageConversation(db: LocalDatabase, owner: SessionOwner, opera
       return { active, recipients: grants.map(r=>String(r.id)) };
     }
     if (active) throw new SessionBusy();
+    // A direct chat cannot inherit evidence from a different owner. Check
+    // this before exporting text or allowing cascades to remove any rows.
+    const conflict = db.sql
+      .prepare(
+        `SELECT 1 FROM execution_events
+      WHERE session_id=? AND (project_id<>? OR assistant_id IS NOT ?)
+      UNION ALL SELECT 1 FROM execution_checkpoints
+      WHERE session=? AND (project<>? OR owner IS NOT ?) LIMIT 1`,
+      )
+      .get(sessionId, projectId, assistantId, sessionId, projectId, assistantId);
+    if (conflict) throw new RecallScopeError();
+
+    // A missing revision is legacy only without a trace or evidence of
+    // a move. An explicit null or mismatched revision always fails closed.
+    // This exception is strictly for owner maintenance, never for recall.
+    const incompatible = `tenant_id IS NOT ? OR assistant_id IS NOT ?
+      OR json_extract(body,'$.id') IS NOT id
+      OR json_extract(body,'$.tenant_id') IS NOT tenant_id
+      OR json_extract(body,'$.assistant_id') IS NOT assistant_id
+      OR json_extract(body,'$.conversation_id') IS NOT conversation_id
+      OR (json_type(body,'$.project_id') IS NOT NULL AND json_extract(body,'$.project_id') IS NOT ?)
+      OR (json_extract(body,'$.chat_project_revision') IS NOT ?
+        AND (? OR json_type(body,'$.chat_project_revision') IS NOT NULL
+          OR json_type(body,'$.chat_trace_id') IS NOT NULL))`;
+    const moved = db.get("assistants", assistantId)?.legacy_transcript_detached;
+    const binding = [LOCAL_USER_ID, assistantId, projectId, revision, moved ? 1 : 0] as const;
     if (operation === "delete") {
-      // Deletion is always explicit. Cascades also drop messages, grants and
-      // checkpoints. Never touch linked originals or any other session.
-      db.sql.prepare("DELETE FROM execution_events WHERE session_id=? AND project_id=? AND assistant_id=?")
-        .run(sessionId,projectId,assistantId);
-      db.sql.prepare("DELETE FROM session_snapshots WHERE session_id=? AND project_id=? AND assistant_id=?")
-        .run(sessionId,projectId,assistantId);
-      db.sql.prepare("DELETE FROM conversations WHERE id=? AND assistant_id=? AND tenant_id=?")
-        .run(sessionId,assistantId,LOCAL_USER_ID);
-      return { deleted:true };
-    }
-    const rows=db.sql.prepare(`SELECT json_extract(body,'$.role') AS role,json_extract(body,'$.content') AS content,
-      json_extract(body,'$.created_at') AS at,json_extract(body,'$.status') AS status,
-      assistant_id AS assistant, tenant_id AS tenant, json_extract(body,'$.chat_project_revision') AS revision,
-      json_extract(body,'$.conversation_id') AS chat, json_extract(body,'$.assistant_id') AS member,
-      json_extract(body,'$.tenant_id') AS account FROM messages WHERE conversation_id=? ORDER BY rowid LIMIT 5001`);
-    const messages=[];
-    let bytes=0;
-    for(const row of rows.iterate(sessionId)){
-      if (row.tenant!==LOCAL_USER_ID || row.account!==LOCAL_USER_ID || row.member!==assistantId ||
-          row.chat!==sessionId || row.assistant!==assistantId || row.revision!==revision ||
-          (row.role!=="user" && row.role!=="assistant") || typeof row.content!=="string")
+      if (
+        db.sql
+          .prepare(`SELECT 1 FROM messages WHERE conversation_id=? AND (${incompatible}) LIMIT 1`)
+          .get(sessionId, ...binding)
+      )
         throw new RecallScopeError();
-      const entry={role:row.role, content:row.content, at:row.at, status:row.status};
-      bytes+=Buffer.byteLength(JSON.stringify(entry));
-      if(bytes>2097152 || messages.length>=5000) throw new TranscriptLimit();
+      // Cascades also drop messages, grants and checkpoints. Never touch
+      // linked originals or any other session.
+      db.sql
+        .prepare("DELETE FROM execution_events WHERE session_id=? AND project_id=? AND assistant_id=?")
+        .run(sessionId, projectId, assistantId);
+      db.sql
+        .prepare("DELETE FROM session_snapshots WHERE session_id=? AND project_id=? AND assistant_id=?")
+        .run(sessionId, projectId, assistantId);
+      const deleted = db.sql
+        .prepare("DELETE FROM conversations WHERE id=? AND assistant_id=? AND tenant_id=?")
+        .run(sessionId, assistantId, LOCAL_USER_ID);
+      if (deleted.changes !== 1) throw new RecallScopeError();
+      return { deleted: true };
+    }
+    const rows = db.sql
+      .prepare(`SELECT json_extract(body,'$.role') AS role,json_extract(body,'$.content') AS content,
+      json_extract(body,'$.created_at') AS at,json_extract(body,'$.status') AS status,
+      (${incompatible}) AS invalid FROM messages WHERE conversation_id=? ORDER BY rowid LIMIT 5001`);
+    const messages = [];
+    let bytes = 0;
+    for (const row of rows.iterate(...binding, sessionId)) {
+      if (
+        row.invalid !== 0 ||
+        (row.role !== "user" && row.role !== "assistant") ||
+        typeof row.content !== "string"
+      )
+        throw new RecallScopeError();
+      const entry = { role: row.role, content: row.content, at: row.at, status: row.status };
+      bytes += Buffer.byteLength(JSON.stringify(entry));
+      if (bytes > 2097152 || messages.length >= 5000) throw new TranscriptLimit();
       messages.push(entry);
     }
-    return { version:1, kind:"transcript", messages };
+    return { version: 1, kind: "transcript", messages };
   });
 }

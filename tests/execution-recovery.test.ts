@@ -96,6 +96,17 @@ for (const phase of ["reserved", "before", "dispatched", "write", "receipt", "tr
       { encoding: "utf8", timeout: 20000 },
     );
     assert.equal(child.status, 73, child.stderr);
+    // Inspect from the surviving connection before any startup reconciliation.
+    const writes = f.db.sql.prepare("SELECT total_changes() AS n").get();
+    const seen = inspectRecovery(f.db, f.projectId, f.sessionId, f.assistantId, undefined, false)!;
+    const pending = seen.executions[0];
+    assert.equal(pending.state, phase === "complete" ? "completed" : "stale");
+    assert.equal(pending.uncertain, phase === "dispatched" || phase === "write");
+    assert.equal(pending.recoverable, false);
+    assert.equal(seen.replayAllowed, false);
+    if (pending.tools.length)
+      assert.equal(pending.tools[0].status, pending.uncertain ? "uncertain" : "completed");
+    assert.deepEqual(f.db.sql.prepare("SELECT total_changes() AS n").get(), writes);
     f.reopen();
     const before = phase === "before" || phase === "reserved";
     const uncertain = phase === "dispatched" || phase === "write";
@@ -307,6 +318,10 @@ test("project restart preserves completed delegation, interrupts successor and n
   finishExecution(f.db, first, f.assistantId, "completed", () => {});
   beginExecution(f.db, second, peer.id);
   f.db.put("project_runs", { ...run, lease_until: null }, true);
+  const readonly = inspectRecovery(f.db, f.projectId, run.id, undefined, undefined, false)!;
+  assert.equal(readonly.executions[0].state, "stale");
+  assert.deepEqual(readonly.executions[0].children.map(s=>s.state), ["completed", "stale"]);
+  assert.equal(f.db.get("project_runs", run.id)?.status, "running");
   f.reopen();
   const view = inspectRecovery(f.db, f.projectId, run.id)!;
   assert.equal(view.executions[0].state, "interrupted");
@@ -398,8 +413,48 @@ test("read-only inspection never claims, reconciles or replays an expired lease"
   f.expire();
   const before = f.db.sql.prepare("SELECT total_changes() n").get();
   const view = inspectRecovery(f.db, f.projectId, f.sessionId, f.assistantId, undefined, false);
-  assert.equal(view?.executions[0].state, "running");
+  assert.equal(view?.executions[0].state, "stale");
+  assert.equal(view?.executions[0].recoverable, false);
+  assert.equal(view?.executions[0].uncertain, false);
   assert.deepEqual(f.db.sql.prepare("SELECT total_changes() n").get(), before);
   assert.equal(f.reply().status, "pending");
   assert.equal(f.inspect().executions[0].state, "interrupted");
+});
+
+test("inspection distinguishes an active writer from an unverified or replaced lease", (t) => {
+  const f = fixture(t);
+  const scope = f.start();
+  const inspect = () => inspectRecovery(f.db, f.projectId, f.sessionId, f.assistantId, undefined, false)!;
+  assert.equal(inspect().executions[0].state, "running");
+  const row = f.db.get("conversations", f.sessionId)!;
+  f.db.put("conversations", { ...row, lease_token: randomUUID() }, true);
+  assert.equal(inspect().executions[0].state, "stale");
+  assert.notEqual(f.db.get("conversations", f.sessionId)?.lease_token, scope.lease);
+  f.db.sql.prepare("UPDATE execution_checkpoints SET checksum=?").run("0".repeat(64));
+  const unknown = inspect().executions[0];
+  assert.equal(unknown.state, "uncertain");
+  assert.equal(unknown.verified, false);
+  assert.equal(unknown.recoverable, false);
+  assert.equal(f.reply().status, "pending");
+});
+
+test("matching but expired deadlines are stale even while the owning process exists", (t) => {
+  const f = fixture(t);
+  const until = new Date(0).toISOString();
+  const run = f.db.put("project_runs", { tenant_id, project_id: f.projectId, lease_until: until });
+  const scope = { projectId: f.projectId, sessionId: run.id, traceId: run.id, lease: randomUUID() };
+  f.db.transaction(() => reserveExecution(f.db, scope, scope.lease, until));
+  const reader = new LocalDatabase(f.dir, "inspect");
+  try {
+    const view = inspectRecovery(reader, f.projectId, run.id, undefined, undefined, false)!;
+    assert.equal(view.executions[0].state, "stale");
+    assert.equal(view.executions[0].verified, false);
+    assert.equal(view.executions[0].recoverable, false);
+    assert.equal(reader.sql.prepare("SELECT total_changes() n").get()?.n, 0);
+    assert.throws(() => reader.sql.exec("DELETE FROM execution_checkpoints"), /readonly/i);
+    assert.equal(f.db.get("project_runs", run.id)?.status, "running");
+  } finally {
+    reader.close();
+  }
+  assert.equal(inspectRecovery(f.db, f.projectId, run.id)?.executions[0].state, "interrupted");
 });

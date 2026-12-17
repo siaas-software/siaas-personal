@@ -20,6 +20,14 @@ const mem = "/api/conversations/" + session + "/memory";
 const projectPath = "/api/projects/" + project.id;
 let browser, page;
 try {
+  db.put("messages", {
+    tenant_id: f.tenant_id,
+    assistant_id: a.id,
+    conversation_id: session,
+    role: "user",
+    content: "Earlier transcript.",
+    created_at: "2026-10-01T10:00:00Z",
+  });
   f.seed(session, 5, "The design review is on Tuesday.", "Tuesday works for the review.");
   f.seed(source, 1);
   // Persist authentic lifecycle outcomes for the UI, with a simulated lost peer response.
@@ -58,7 +66,42 @@ try {
   }
   const long = f.chat(a, "Archive");
   f.seed(long, 51, "Previous topic.", "Okay.");
-  await f.start();
+  const claim = (id) => {
+    const binding = { tenant_id: f.tenant_id, assistant_id: a.id, conversation_id: id };
+    const turn = db.startChatTurn(
+      id,
+      { ...binding, role: "user", content: "Review the schedule" },
+      { ...binding, role: "assistant", status: "pending" },
+      randomUUID(),
+    );
+    assert.equal(turn.status, "accepted");
+    beginExecution(
+      db,
+      { projectId: project.id, sessionId: id, traceId: turn.traceId, lease: turn.lease },
+      a.id,
+    );
+  };
+  const expire = (id) =>
+    db.put("conversations", { ...db.get("conversations", id), lease_until: new Date(0).toISOString() }, true);
+  const inspect = (id) => projectPath + "/recovery?" + new URLSearchParams({ assistant: a.id, session: id });
+  const dataVersion = () => db.sql.prepare("PRAGMA data_version").get().data_version;
+  const cold = f.chat(a);
+  claim(cold);
+  expire(cold);
+  const originalVersion = dataVersion();
+  // No earlier call to an ordinary route may initialize the writer here.
+  await f.start(inspect(cold));
+  const pending = await get(inspect(cold));
+  assert.equal(pending.executions[0].state, "stale");
+  assert.equal(dataVersion(), originalVersion);
+  assert(db.get("conversations", cold).lease_token);
+  const settled = await get(projectPath + "/recovery", { assistant: a.id, session: cold });
+  assert.equal(settled.executions[0].state, "interrupted");
+  assert.equal(settled.replayAllowed, false);
+  assert.equal(db.get("conversations", cold).lease_token, null);
+  console.log(
+    "PASS cold recovery GET leaves SQLite data_version and lease intact. Explicit POST settles without replay.",
+  );
   const recent = await get("/api/conversations/" + long + "?page=recent");
   const prior = await get("/api/conversations/" + long + "?page=recent&before=" + recent.before);
   assert.equal(recent.messages.length, 100);
@@ -70,12 +113,23 @@ try {
   await get(mem + "?" + new URLSearchParams({ ...fields, assistant: b.id }), undefined, 404);
   await get(mem, { ...fields, project: f.outside.project_id, confirmed: true }, 404);
   await get(mem, { ...fields, confirmed: false }, 400, "DELETE");
-  const check = projectPath + "/recovery?" + new URLSearchParams({ assistant: a.id, session: history });
+  const check = inspect(history);
+  claim(history);
+  assert.equal((await get(check)).executions[0].state, "running");
+  expire(history);
+  const revision = dataVersion();
+  assert.equal((await fetch(f.origin + check)).status, 403);
+  await get(
+    projectPath + "/recovery?" + new URLSearchParams({ assistant: b.id, session: history }),
+    undefined,
+    404,
+  );
   const changes = db.sql.prepare("SELECT count(*) AS n FROM execution_events").get().n;
   const recovery = await get(check);
   assert.deepEqual(
     recovery.executions.map((e) => [e.state, e.uncertain]),
     [
+      ["stale", false],
       ["interrupted", true],
       ["cancelled", false],
       ["interrupted", false],
@@ -84,6 +138,13 @@ try {
   assert.equal(db.sql.prepare("SELECT count(*) AS n FROM execution_events").get().n, changes);
   await get(check + "&replay=true", undefined, 400);
   assert(!JSON.stringify(recovery).includes("never-display"));
+  assert.equal(recovery.executions[0].recoverable, false);
+  assert.equal(recovery.replayAllowed, false);
+  assert.equal(dataVersion(), revision);
+  await get("/api/conversations/" + history + "/memory", { ...fields, confirmed: true }, 409, "DELETE");
+  console.log(
+    "PASS active to stale, unchanged SQLite, wrong owner, missing authentication and busy deletion refusal.",
+  );
   browser = await chromium.launch({
     chromiumSandbox: true,
     executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
@@ -114,6 +175,7 @@ try {
       await page.evaluate(() => document.fonts.ready);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       if (modal) assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      if (process.argv.includes("--recovery-only") && !["recovery", "mobile"].includes(name)) return;
       await page.screenshot({ path: join(out, lang + "-" + name + ".png"), animations: "disabled" });
     };
     const settings = async () => by("tab", t("Configuration", "Configurazione")).click();
@@ -185,19 +247,21 @@ try {
     const download = page.waitForEvent("download");
     await button(t("Save text backup", "Salva copia di testo")).click();
     const json = JSON.parse(readFileSync(await (await download).path(), "utf8"));
-    assert(json.messages.length >= 10);
+    assert(json.messages.length >= 11);
+    assert.equal(json.messages[0].content, "Earlier transcript.");
     assert.deepEqual(Object.keys(json.messages[0]).sort(), ["at", "content", "role", "status"]);
     await page.keyboard.press("Escape");
     await visit(history);
     await open();
     await dialog.getByText(t("Execution outcomes", "Esiti delle esecuzioni"), { exact: true }).click();
     for (const label of [
+      t("Awaiting verification", "In attesa di verifica"),
       t("Outcome uncertain", "Esito incerto"),
       t("Cancelled", "Annullata"),
       t("Interrupted", "Interrotta"),
     ])
       await dialog.getByText(label, { exact: true }).first().waitFor();
-    assert(!/never-display|Completed|Completata/.test(await dialog.innerText()));
+    assert(!/never-display|Completed|Completata|Running|In corso/.test(await dialog.innerText()));
     await capture("recovery");
     await page.setViewportSize({ width: 390, height: 844 });
     await capture("mobile");
@@ -240,6 +304,12 @@ try {
   await wipe.getByRole("dialog").waitFor({ state: "detached", timeout: 5000 });
   assert.equal(db.get("conversations", session), null);
   assert(db.get("conversations", source));
+  assert(db.get("conversations", history).lease_token);
+  assert.equal((await get(check)).executions[0].state, "stale");
+  assert.equal(
+    db.sql.prepare("SELECT count(*) n FROM execution_checkpoints WHERE session=?").get(session).n,
+    0,
+  );
   console.log(
     "PASS HTTP authentication, read-only recovery, invalid owner, replay and deletion refusal, confirmed owner deletion.",
   );

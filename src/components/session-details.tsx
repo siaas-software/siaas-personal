@@ -35,6 +35,8 @@ export function outcomeLabel(state: string, uncertain: boolean, it: boolean) {
     case "running":
     case "reserved":
       return it ? "In corso" : "Running";
+    case "stale":
+      return it ? "In attesa di verifica" : "Awaiting verification";
     case "cancelled":
       return it ? "Annullata" : "Cancelled";
     case "interrupted":
@@ -92,6 +94,13 @@ export function RecoveryDetails({
         <div className="session-outcome" key={i}>
           <strong>{outcomeLabel(run.state, run.uncertain, it)}</strong>
           {"updated" in run && <small>{when(run.updated, it)}</small>}
+          {run.state === "stale" && (
+            <p>
+              {it
+                ? "L’esecuzione non risulta più attiva. L’esito deve ancora essere verificato."
+                : "SIAAS can no longer confirm this execution is active. Its outcome is unverified."}
+            </p>
+          )}
           {run.uncertain && <Caution it={it} />}
           {run.recoverable && (
             <p>
@@ -119,7 +128,12 @@ export function RecoveryDetails({
           {"children" in run &&
             run.children.map((step, n) => (
               <p key={step.trace}>
-                {it ? "Passaggio" : "Step"} {n + 1} · {outcomeLabel(step.state, run.uncertain, it)}
+                {it ? "Passaggio" : "Step"} {n + 1} ·{" "}
+                {outcomeLabel(
+                  step.state,
+                  run.tools.some((t) => t.trace === step.trace && t.status === "uncertain"),
+                  it,
+                )}
               </p>
             ))}
           {"trace" in run && (
