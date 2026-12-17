@@ -1,0 +1,285 @@
+name: One-shot SIAAS Personal 1.1.0-rc.7.2.1 publication
+'on':
+  push:
+    branches: ['publication/personal-once-20261217']
+    paths: ['.github/workflows/promote-personal.yml']
+permissions: {}
+concurrency:
+  group: publish-personal-20261217
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'siaas-software/siaas-personal' && github.actor == 'davideabbatiello' && github.run_attempt == 1 && github.event.repository.private == false
+    environment: rc721-publication
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      ledger: ${{ steps.transfer.outputs.ledger }}
+      rid: ${{ steps.transfer.outputs.rid }}
+    steps:
+      - name: Require exact approval and promote retained payload only
+        id: transfer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import os, json, re, subprocess as sp, hashlib, io, zipfile, tarfile, http.client
+          from pathlib import Path
+          assert __debug__
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+
+          def envelope(archive, size, outer, inner, names, sums, container, prefix):
+              assert len(archive)==size and sha(archive)==outer
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  assert z.namelist()==[container]
+                  raw=z.read(container)
+              assert sha(raw)==inner
+              with tarfile.open(fileobj=io.BytesIO(raw),mode='r:') as t:
+                  members=t.getmembers()
+                  assert len(members)==len(names)+2
+                  assert {m.name for m in members}=={'payload','receipt.txt'}|{'payload/'+n for n in names}
+                  assert all(m.isdir() if m.name=='payload' else m.isfile() for m in members)
+                  receipt=t.extractfile('receipt.txt').read().decode().splitlines()
+                  assert receipt[:len(prefix)]==prefix
+                  data={n:t.extractfile('payload/'+n).read() for n in names}
+              rows=data[sums].decode().splitlines()
+              assert sorted(rows)==sorted(sha(b)+'  '+n for n,b in data.items() if n!=sums)
+              for n,b in data.items():
+                  assert b and receipt.count(sha(b)+'  payload/'+n)==1
+                  assert receipt.count(f'payload/{n} {len(b)}'+(' bytes' if sums.endswith('.txt') else ''))==1
+              return data
+
+          repo='siaas-software/siaas-personal'
+          tag='v1.1.0-rc.7.2.1'
+          source='67d1c9f930c4a2d474cc9e89fbaae981f2d6efee'
+          tree='e719d570db5b61d40c9682c3bee700b101002899'
+          branch='release/1.1.0-rc.7.2.1'
+          personal=repo.endswith('-personal')
+          event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
+          assert event['repository']['full_name']==repo and event['sender']['id']==13166191
+          assert event['ref']=='refs/heads/publication/personal-once-20261217'
+          assert not event['forced'] and not event['created'] and not event['deleted']
+          assert event['after']==os.environ['GITHUB_SHA'] and os.environ['GITHUB_RUN_ATTEMPT']=='1'
+          intent='PROMOTE v1.1.0-rc.7.2.1 IMMUTABLE-PRERELEASE 49906165782 17048557730 a022f04edd4e1bcfd04c4617ac732e64a0f5453cd94127cea821d0dfd6db6b39 9cb882184d919ccb3b15f1c318185290199a629f61c40283bfe88042a7a5f229 9456b7863d97b4f4da0ae5a1c2dd3308d831e33f'
+          line=event['head_commit']['message'].strip()
+          assert line==intent and re.fullmatch(r'PROMOTE v1\.1\.0\-rc\.7\.2\.1 IMMUTABLE-PRERELEASE [0-9]+ [0-9]+ [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{40}',line)
+          run,aid,outer,inner,workflow=line.split()[3:]
+          base='repos/'+repo+'/'
+          def api(path, body=None, method='GET', pages=False):
+              args=['gh','api',base+path,'--method',method]
+              if pages:
+                  assert method=='GET' and body is None and path.endswith('?per_page=100')
+                  result=[]
+                  while True:
+                      result.append(api(path+'&page='+str(len(result)+1)))
+                      if len(result[-1])<100:
+                          return result
+              if body is not None:
+                  args+=['--input','-']
+              return json.loads(sp.check_output(args,input=json.dumps(body).encode() if body is not None else None))
+
+          approvals=api('actions/runs/'+os.environ['GITHUB_RUN_ID']+'/approvals')
+          assert any(a['state'].lower()=='approved' and a['user']['id']==13166191 and
+                     a['comment']==('IMMUTABILITY-ENABLED ' if personal else '')+intent and any(e['name']=='rc721-publication' for e in a['environments']) for a in approvals)
+          commit=api('commits/'+event['after'])
+          assert [p['sha'] for p in commit['parents']]==[event['before']]
+          path='.github/workflows/promote-personal.yml'
+          assert [(f['filename'],f['status']) for f in commit['files']]==[(path,'added')]
+          assert api('contents/'+path+'.disabled?ref='+event['before'])['sha']==commit['files'][0]['sha']
+          staging=api('commits/'+event['before'])
+          assert [p['sha'] for p in staging['parents']]==[source]
+          assert [(f['filename'],f['status']) for f in staging['files']]==[(path+'.disabled','added')]
+          q=api('actions/runs/'+run)
+          assert q['head_sha']==workflow and q['run_attempt']==1 and q['conclusion']=='success'
+          assert q['head_branch']=='qualification/rc721-bound-l3-67d1c9f' and q['path']=='.github/workflows/rc721-final-native.yml'
+          assert q['event']=='push' and q['actor']['id']==13166191 and q['head_repository']['full_name']==repo
+          jobs=api('actions/runs/'+run+'/jobs?per_page=100')
+          assert jobs['total_count']==4 and sorted(j['name'] for j in jobs['jobs'])==sorted(['assemble', 'managed-windows', 'desktop-linux (bash)', 'desktop-linux (cli)'])
+          assert all(j['conclusion']=='success' for j in jobs['jobs'])
+          artifact=api('actions/artifacts/'+aid)
+          assert not artifact['expired'] and artifact['digest']=='sha256:'+outer
+          assert artifact['name']=='rc721-personal-canonical' and artifact['workflow_run']['id']==int(run)
+          assert artifact['workflow_run']['head_sha']==workflow
+          assert artifact['size_in_bytes']==1877082
+          archive=sp.check_output(['gh','api',base+'actions/artifacts/'+aid+'/zip'])
+          src='SIAAS-Personal-1.1.0-rc.7.2.1-source.zip'
+          names=set('SIAAS-Personal-1.1.0-rc.7.2.1-install.json install-siaas.ps1 install-siaas.sh rc-manifests.json rc-manifests.tsv install-rc.ps1 install-rc.sh RELEASE_NOTES.md READINESS.md WINDOWS_TESTING.md SHA256SUMS.txt'.split())|{src}
+          prefix=['source='+source,'tree='+tree,'cli_matrix_receipt=49846458271','workflow='+workflow,'run='+run]
+          data=envelope(archive,artifact['size_in_bytes'],outer,inner,names,'SHA256SUMS.txt','personal-source.tar',prefix)
+          assert zipfile.ZipFile(io.BytesIO(data[src])).comment.decode()==source
+          manifest=json.loads(data['rc-manifests.json'])
+          rows=data['rc-manifests.tsv'].decode().splitlines()
+          assert len(rows)==len(manifest)==2
+          targets={'win32-x64','linux-x64'}
+          for row in rows:
+              platform,arch,v,name,size,digest,url,rv,rn,rh,ru=row.split(chr(9))
+              key=platform+'-'+arch
+              targets.remove(key)
+              m=manifest[key]
+              assert v==m['version']==tag[1:] and name==m['name']==src
+              assert int(size)==m['size']==len(data[src]) and digest==m['sha256']==sha(data[src])
+              assert url==m['downloadUrl'] and rv==m['runtime']['version']=='24.24.0'
+              assert [rn,rh,ru]==[m['runtime'][k] for k in ('name','sha256','url')]
+              assert rh=={'win32-x64':'97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc','linux-x64':'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937'}[key]
+          assert not targets
+          ledger={n:[len(b),'sha256:'+sha(b)] for n,b in data.items()}
+          assert ledger=={'READINESS.md': [1912, 'sha256:e14a6d9352c82135b61e79af6c6ba7b55bfbbd422378ef85801a8a09495af930'], 'RELEASE_NOTES.md': [2049, 'sha256:3f3e1019c7be2468b935b890fdf2e2c577082ce8845c23bfab8752d31cccd129'], 'SHA256SUMS.txt': [958, 'sha256:8e67b8aceae209a7a657834f9bf283aa2a91d781cce54cf2e7ca912e40cfd79a'], 'SIAAS-Personal-1.1.0-rc.7.2.1-install.json': [84, 'sha256:b4025dcc9b573ab96d604d05bf7bba94724236f6ef0d1246702e959c82e47d0c'], 'SIAAS-Personal-1.1.0-rc.7.2.1-source.zip': [1978822, 'sha256:3ebcc4d8b59756f46ba2bdbba4836178d2dd60a2e048c2beff79ef60fdfa66ae'], 'WINDOWS_TESTING.md': [1897, 'sha256:e1a8615d67ffce63c75e1f3dadf6286498fad12898d792c696a31428158737e4'], 'install-rc.ps1': [10009, 'sha256:87f7efacd2095030595c4c9d00e845dcda1af6b92a2eccefbea7c1528247ae51'], 'install-rc.sh': [5860, 'sha256:6b0f3ce72026689a6f793a2d627b8edebc722499ee111234c9a193ab41dfd6aa'], 'install-siaas.ps1': [5674, 'sha256:80feff756a6a7aa166b8ff026bce9d11fa2666bc128333504f9b90bcf46277bd'], 'install-siaas.sh': [5116, 'sha256:153d315c5c2318f1ab0e52f54c215accb5c8f03d8dd440234085a84ff68f10ee'], 'rc-manifests.json': [1373, 'sha256:c5b062dc7066649c2ae3e1f59f54ad719cb5082d4ef38392768c8b8bafc1b7ec'], 'rc-manifests.tsv': [852, 'sha256:40edb8217c2f9d8f9246fc26602a480987243ffa2872445254af8618c14596b9']}
+          print(json.dumps(ledger,sort_keys=True),flush=True)
+
+          def public(product,path):
+              url='https://api.github.com/repos/siaas-software/siaas-'+product+'/'+path
+              return json.loads(sp.check_output(['curl','-fsS','--retry','3',url]))
+          def paired():
+              assert public('personal','git/ref/heads/release/1.1.0-rc.7.2.1')['object']['sha']=='67d1c9f930c4a2d474cc9e89fbaae981f2d6efee'
+              assert public('cli','git/ref/heads/main')['object']['sha']=='a6f505c38ac567c9537cc0f8cc19fa79559c2840'
+              assert public('personal','releases/latest')['id']==421455029
+              previous=public('personal','releases/485029426')
+              assert previous['tag_name']=='v1.1.0-rc.7.2' and previous['immutable'] and previous['prerelease'] and not previous['draft']
+              for product,number,commit,attempt in [('cli',49846458271,'8e82c2f0f7dd78eb6e1d9f24dcdb709c4dd3b0aa',3),('personal',49906165782,'9456b7863d97b4f4da0ae5a1c2dd3308d831e33f',1),('cli',50018095660,'b7c303af0e05e22996eef86eaa60d4714791af03',1)]:
+                  receipt=public(product,'actions/runs/'+str(number))
+                  assert receipt['head_sha']==commit and receipt['conclusion']=='success' and receipt['run_attempt']==attempt
+              other=public('personal','actions/artifacts/17048557730')
+              assert not other['expired'] and other['digest']=='sha256:a022f04edd4e1bcfd04c4617ac732e64a0f5453cd94127cea821d0dfd6db6b39' and other['workflow_run']['id']==49906165782
+              cli=public('cli','releases/latest')
+              assert cli['tag_name']=='v0.2.4' and not cli['draft'] and not cli['prerelease']
+              assert cli['id']==486111840 and cli['target_commitish']=='a6f505c38ac567c9537cc0f8cc19fa79559c2840' and len(cli['assets'])==14
+              assert {a['name']:[a['id'],a['size'],a['digest']] for a in cli['assets'] if a['state']=='uploaded'}=={'SHA256SUMS': [895023977, 1132, 'sha256:cf1cee78f9e5e3d5423bdc97171021391ee932c715a124e3446414045101b39c'], 'GO-LICENSE.txt': [895024096, 1453, 'sha256:911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad'], 'LICENSE': [895024200, 1074, 'sha256:5258a7fc8297d6e728c4649e8e20679ceea811326633a03c8b098a25e8459d4e'], 'README.md': [895024314, 24657, 'sha256:851c85590363677cff3dd2fbb868aa1cac1cd41d3f85cbe1aa093cda0242457a'], 'RELEASE_NOTES.md': [895024406, 2974, 'sha256:c1d14b89b915d9720a7e0399a3b37112619e419e2b266a56033ca509aa0d5062'], 'cli-release-v1.txt': [895024517, 725, 'sha256:dd434cc92569f28cda179ca5dbc2fb17c74f12aedcc345f68a2e84dedb46e39a'], 'install.ps1': [895024627, 18206, 'sha256:11ba92e231d16c35408c3178ef502aaaf8a070f2a6aa14bb50482278c16129a9'], 'install.sh': [895024757, 10528, 'sha256:a956f0dd40afe8e71c4efc93e3cb447e0e818d679d92e13be9d4201a34b47b3c'], 'siaas-cli_0.2.4_darwin_amd64': [895024850, 7413264, 'sha256:c1847d37a1451dfb8d02eac2f0806ce563513f5949c2121fafadcd6af20a26a1'], 'siaas-cli_0.2.4_darwin_arm64': [895024976, 6859858, 'sha256:a51a0a0638c23493fa55761cf6b0be64a891f82c52e6484b3559287b4666bbd6'], 'siaas-cli_0.2.4_linux_amd64': [895025121, 7503996, 'sha256:030ed13ae2befe4684dab86031eca1f3886fd52f224052679994ea16a4a5cd84'], 'siaas-cli_0.2.4_linux_arm64': [895025275, 6684796, 'sha256:ae8afc07d56dbe9d059758498d534a401f89974338d912c12069e4b187d3d8b3'], 'siaas-cli_0.2.4_windows_amd64.exe': [895025410, 7454208, 'sha256:1d1d1119d53c534db7715389ead6c212234e54a2ceea242cec64b63e72ae33ed'], 'siaas-cli_0.2.4_windows_arm64.exe': [895025535, 6767616, 'sha256:0fb038c3bc80fa98fa9bb8f6d610445bcb4c675b4c72cf87b8923a30a5943ec9']}
+              tagref=public('cli','git/ref/tags/v0.2.4')
+              assert tagref['ref']=='refs/tags/v0.2.4'
+              ob=tagref['object']
+              for _ in range(4):
+                  if ob['type']!='tag':break
+                  ob=public('cli','git/tags/'+ob['sha'])['object']
+              assert ob['type']=='commit' and ob['sha']=='a6f505c38ac567c9537cc0f8cc19fa79559c2840'
+              route='actions/runs/50019404773'
+              record=public('cli',route)
+              assert record['path']=='.github/workflows/promote-cli.yml' and record['head_sha']=='cb5412a81fb28bf15605d969319b32573111968e'
+              assert record['event']=='push' and record['head_branch']=='publication/cli-once-20261217'
+              assert record['actor']['id']==13166191 and record['run_attempt']==1 and record['conclusion']=='success'
+              assert record['created_at']<=cli['published_at']<=record['updated_at']
+              assert {j['id']:[j['name'],j['conclusion']] for j in public('cli',route+'/jobs')['jobs']}=={154188722326: ['publish', 'success'], 154191448224: ['anonymous', 'success']}
+          paired()
+
+          def preflight():
+              head=api('commits/'+api('git/ref/heads/'+branch)['object']['sha'])
+              assert head['sha']==source and head['commit']['tree']['sha']==tree
+              assert api('releases/latest')['id']==421455029
+              assert not api('git/matching-refs/tags/'+tag)
+              if personal:
+                  old=api('releases/485029426')
+                  assert old['tag_name']=='v1.1.0-rc.7.2' and old['immutable'] and not old['draft']
+
+          preflight()
+          assert all(x['tag_name']!=tag for page in api('releases?per_page=100',pages=True) for x in page)
+          meta=dict(tag_name=tag,target_commitish=source,name='SIAAS Personal 1.1.0-rc.7.2.1',body='SIAAS Personal 1.1.0-rc.7.2.1 is an unsigned source prerelease for isolated testing. Stable Latest remains v1.0.0. Optional integrated graphics apply to Ollama started by SIAAS. Check GPU shows memory placement only. See RELEASE_NOTES.md and READINESS.md before installing. Preserve prior profiles. Windows x64 PowerShell and Ubuntu 22.04 x64 glibc with working Chromium sandbox only. CLI 0.2.4 can verify the exact version and install on fresh supported Ubuntu only. Avoid sensitive data and authenticated proxies.',
+                    prerelease=personal,draft=True,make_latest='false')
+          draft=api('releases',meta,'POST')
+          rid=draft['id']
+          print('Draft',rid,flush=True)
+          def verify_release(d,drafting):
+              assert d['id']==rid and d['draft'] is drafting
+              assert all(d[k]==meta[k] for k in ('tag_name','target_commitish','prerelease','name','body'))
+          def verify_asset(a,n):
+              assert a['name']==n and a['state']=='uploaded' and [a['size'],a['digest']]==ledger[n]
+          verify_release(draft,True)
+          assert not draft['assets']
+          endpoint='releases/'+str(rid)
+          ids={}
+          for n,b in sorted(data.items(),key=lambda x:(not x[0].startswith('SHA256SUMS'),x[0])):
+              h=http.client.HTTPSConnection('uploads.github.com',timeout=120)
+              h.request('POST','/'+base+endpoint+'/assets?name='+n,b,{'Authorization':'Bearer '+os.environ['GH_TOKEN'],
+                        'User-Agent':'siaas-release','Content-Type':'application/octet-stream'})
+              response=h.getresponse()
+              assert response.status==201, (n,response.status)
+              a=json.loads(response.read())
+              h.close()
+              verify_asset(a,n)
+              ids[n]=a['id']
+              assert sp.check_output(['gh','api',base+'releases/assets/'+str(a['id']),'-H','Accept: application/octet-stream'])==b
+              print(n,a['id'],a['digest'],flush=True)
+          preflight()
+          d=api(endpoint)
+          verify_release(d,True)
+          assert sorted(a['name'] for a in d['assets'])==sorted(ledger)
+          for a in d['assets']:
+              verify_asset(a,a['name'])
+              assert ids[a['name']]==a['id']
+          paired()
+          published=api(endpoint,dict(draft=False,prerelease=personal,make_latest='false' if personal else 'true'),'PATCH')
+          print('Published, verification pending',rid,flush=True)
+          verify_release(published,False)
+          if personal and not published.get('immutable'):
+              assert api(endpoint)['immutable']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('ledger='+json.dumps({n:[ids[n]]+v for n,v in ledger.items()}),file=f)
+              print('rid='+str(rid),file=f)
+
+  anonymous:
+    needs: publish
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Resolve public tag, flags and every anonymous download
+        env:
+          LEDGER: ${{ needs.publish.outputs.ledger }}
+          RID: ${{ needs.publish.outputs.rid }}
+        shell: python
+        run: |
+          import json, os, hashlib, subprocess
+          from pathlib import Path
+          repo='siaas-software/siaas-personal'
+          tag='v1.1.0-rc.7.2.1'
+          rid=int(os.environ['RID'])
+          ledger=json.loads(os.environ['LEDGER'])
+          def read(url):
+              return subprocess.check_output(['curl','--proto','=https','--proto-redir','=https','-fsSL','--retry','4','--retry-all-errors',url])
+          def api(p):
+              return json.loads(read('https://api.github.com/repos/'+repo+'/'+p))
+          d=api('releases/tags/'+tag)
+          assert d['id']==rid and d['tag_name']==tag and not d['draft'] and d['prerelease'] is True
+          assert api('releases/latest')['id']==(421455029 if True else rid)
+          if True:
+              assert d['immutable'] and api('releases/485029426')['immutable']
+          print("Release immutability",d['immutable'])
+          ref=api('git/ref/tags/'+tag)
+          assert ref['ref']=='refs/tags/'+tag
+          target=ref['object']
+          for i in range(4):
+              if target['type']!='tag':
+                  break
+              target=api('git/tags/'+target['sha'])['object']
+          assert target['type']=='commit' and target['sha']=='67d1c9f930c4a2d474cc9e89fbaae981f2d6efee'
+          assert sorted(a['name'] for a in d['assets'])==sorted(ledger)
+          Path('verified').mkdir()
+          for a in d['assets']:
+              name=a['name']
+              url=f'https://github.com/{repo}/releases/download/{tag}/{name}'
+              assert a['browser_download_url']==url and a['state']=='uploaded'
+              b=read(url)
+              assert [a['id'],len(b),'sha256:'+hashlib.sha256(b).hexdigest()]==ledger[name]==[a['id'],a['size'],a['digest']]
+              Path('verified',name).write_bytes(b)
+              print(name,*ledger[name])
+
+      - name: Verify published personal
+        shell: bash
+        env:
+          TZ: UTC
+        run: |
+          set -euo pipefail
+          git init -q accepted
+          git -C accepted fetch --no-tags --depth=1 https://github.com/siaas-software/siaas-personal.git refs/tags/v1.1.0-rc.7.2.1
+          git -C accepted checkout --detach FETCH_HEAD
+          test "$(git -C accepted rev-parse HEAD)" = 67d1c9f930c4a2d474cc9e89fbaae981f2d6efee
+          test "$(git -C accepted rev-parse 'HEAD^{tree}')" = e719d570db5b61d40c9682c3bee700b101002899
+          archive=node-v24.24.0-linux-x64.tar.gz
+          curl -fsSL "https://nodejs.org/dist/v24.24.0/$archive" -o "$archive"
+          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $archive" | sha256sum -c
+          tar xzf "$archive"
+          export PATH="$PWD/node-v24.24.0-linux-x64/bin:$PATH"
+          cd accepted
+          node scripts/verify-source-release.mjs --directory="$GITHUB_WORKSPACE/verified" --published
