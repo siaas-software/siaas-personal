@@ -369,6 +369,7 @@ try {
   if (process.argv.includes("--ui")) {
     const { chromium } = await import("playwright");
     const browser = await chromium.launch({
+      chromiumSandbox: true,
       headless: true,
       ...(process.env.CHROMIUM_EXECUTABLE_PATH
         ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }

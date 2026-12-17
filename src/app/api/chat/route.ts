@@ -83,7 +83,7 @@ export async function POST(req: Request) {
     }
     if (turn.status === "busy")
       throw new HttpError(409, "Una risposta è già in corso in questa conversazione.");
-    const { lease, prior } = turn;
+    const { lease, traceId } = turn;
     try {
       let disconnected = false;
       const agentAbort = new AbortController();
@@ -111,10 +111,7 @@ export async function POST(req: Request) {
                 question,
                 action,
                 language,
-                history: prior.map((message) => ({
-                  role: message.role as "user" | "assistant",
-                  content: message.content,
-                })),
+                chatTurn: { traceId, lease },
                 conversationId: conversation_id,
                 signal: AbortSignal.any([agentAbort.signal, req.signal]),
                 emit(event: AssistantExecutionEvent) {

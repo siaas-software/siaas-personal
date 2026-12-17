@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { buildSessionHistory, readSessionHistory, type ActiveChatTurn, type HistoryWindow } from "./session-history";
 import type { LocalDatabase } from "./database";
 import { ExecutionEventStore, type ExecutionEventRecord } from "./execution-events";
 
@@ -22,8 +23,8 @@ function counts(values: string[]) {
 }
 
 // The input is always the bounded, revalidated raw projection from SQLite.
-// Neither prior summaries nor chat, document or tool payloads are inputs.
-function derive(source: ExecutionEventRecord[], createdAt: string) {
+// Chat links carry IDs and hashes only. Never persist excerpts or re-summarize derived text.
+function derive(source: ExecutionEventRecord[], createdAt: string, window: HistoryWindow) {
   const first = source[0], last = source[source.length - 1];
   const summary = {
     count: source.length,
@@ -35,14 +36,23 @@ function derive(source: ExecutionEventRecord[], createdAt: string) {
     tools: counts(source.flatMap(row =>
       typeof row.details.tool_key === "string" ? [row.details.tool_key] : [])),
   };
-  const provenance = source.map(row => ({
-    event: row.id, sequence: row.sequence, trace: row.trace_id, parent: row.parent_trace_id,
-  }));
+  const linked = new Set<string>();
+  const provenance = source.map(row => {
+    const turn = row.kind === "execution.completed" && !row.parent_trace_id &&
+      !linked.has(row.trace_id) ? window.pairs.get(row.trace_id)?.proof : undefined;
+    if (turn) linked.add(row.trace_id);
+    return {
+      event: row.id, sequence: row.sequence, trace: row.trace_id, parent: row.parent_trace_id,
+      ...(turn ? { turn } : {}),
+    };
+  });
   const record = {
-    version, algorithm, model: null, created_at: createdAt,
+    version: linked.size ? 2 : version,
+    algorithm: linked.size ? "event-counts-chat-links-v2" : algorithm,
+    model: null, created_at: createdAt,
     source_sequence_start: first.sequence,
     source_sequence_end: last.sequence,
-    input_hash: digest(source),
+    input_hash: digest(linked.size ? [source, provenance] : source),
     provenance: JSON.stringify(provenance),
     summary: JSON.stringify(summary),
   };
@@ -52,11 +62,11 @@ function derive(source: ExecutionEventRecord[], createdAt: string) {
 type Projection = ReturnType<typeof derive>;
 type Stored = Projection & { state: Exclude<State, "absent"> };
 
-function validated(stored: Stored, source: ExecutionEventRecord[]) {
+function validated(stored: Stored, source: ExecutionEventRecord[], window: HistoryWindow) {
   if (stored.state !== "complete" || source.length < minimum ||
       !Number.isFinite(Date.parse(stored.created_at)) ||
       new Date(stored.created_at).toISOString() !== stored.created_at) return null;
-  const expected = derive(source, stored.created_at);
+  const expected = derive(source, stored.created_at, window);
   for (const key of Object.keys(expected) as (keyof Projection)[])
     if (expected[key] !== stored[key]) return null;
   return expected;
@@ -97,7 +107,7 @@ export class SessionSnapshots {
         source_sequence_start=excluded.source_sequence_start,
         source_sequence_end=excluded.source_sequence_end, input_hash=excluded.input_hash,
         provenance=excluded.provenance, summary=excluded.summary, checksum=excluded.checksum`)
-      .run(owner.projectId, owner.assistantId, owner.sessionId, version, algorithm, null,
+      .run(owner.projectId, owner.assistantId, owner.sessionId, value?.version ?? version, value?.algorithm ?? algorithm, null,
         value?.created_at ?? new Date().toISOString(), state,
         value?.source_sequence_start ?? null, value?.source_sequence_end ?? null,
         value?.input_hash ?? null, value?.provenance ?? null,
@@ -112,12 +122,27 @@ export class SessionSnapshots {
     return this.resolve(owner, budget, true, signal);
   }
 
-  private resolve(owner: SessionOwner, budget: number, refresh: boolean, signal?: AbortSignal) {
+  // Only a live, server-reserved turn can materialize conversational text.
+  // Read the message bindings and the event window under one SQLite lock.
+  forChat(owner: SessionOwner, turn: ActiveChatTurn, agent: boolean, signal: AbortSignal) {
+    signal.throwIfAborted();
+    return this.db.transaction(() => {
+      new ExecutionEventStore(this.db).authorizeSession(owner.projectId, owner.assistantId, owner.sessionId);
+      const window = readSessionHistory(this.db, owner, turn);
+      const evidence = this.resolve(owner, maxContextBytes, true, signal, window);
+      signal.throwIfAborted();
+      return buildSessionHistory(window, evidence.snapshot, agent,
+        evidence.context.truncated || evidence.state === "failed");
+    });
+  }
+
+  private resolve(owner: SessionOwner, budget: number, refresh: boolean, signal?: AbortSignal,
+    activeWindow?: HistoryWindow) {
     if (!Number.isSafeInteger(budget) || budget < 64 || budget > maxContextBytes)
       throw new Error("Invalid session context budget.");
     const { projectId, assistantId, sessionId } = owner;
     const events = new ExecutionEventStore(this.db);
-    return this.db.transaction(() => {
+    const read = () => {
       events.authorizeSession(projectId, assistantId, sessionId);
       const stored = this.db.sql.prepare(`SELECT state, version,
           substr(algorithm,1,64) AS algorithm, substr(model,1,128) AS model,
@@ -137,7 +162,8 @@ export class SessionSnapshots {
           context: { ...context([], null, budget), truncated: true } };
       }
       const source = rows.slice(recent, recent + windowSize).reverse();
-      let snapshot = stored ? validated(stored, source) : null;
+      const window = activeWindow ?? readSessionHistory(this.db, owner);
+      let snapshot = stored ? validated(stored, source, window) : null;
       let state: State = "absent";
       if (snapshot) state = "complete";
       else if (stored) state = stored.state === "incomplete" || stored.state === "failed"
@@ -146,20 +172,29 @@ export class SessionSnapshots {
         if (signal?.aborted || source.length < minimum) {
           state = "incomplete";
         } else {
-          snapshot = derive(source, new Date().toISOString());
+          snapshot = derive(source, new Date().toISOString(), window);
           if (signal?.aborted) snapshot = null;
           state = snapshot ? "complete" : "incomplete";
         }
         this.save(owner, state, snapshot ?? undefined);
+        if (snapshot) {
+          const saved = this.db.sql.prepare(`SELECT * FROM session_snapshots
+            WHERE project_id=? AND assistant_id=? AND session_id=?`)
+            .get(projectId, assistantId, sessionId) as Stored | undefined;
+          if (!saved || !validated(saved, source, window))
+            throw new Error("Session snapshot write did not verify.");
+        }
       }
+      const data = context(rows, snapshot, budget);
       return {
         state, snapshot: snapshot && {
           ...snapshot,
           provenance: JSON.parse(snapshot.provenance),
           summary: JSON.parse(snapshot.summary),
         },
-        context: context(rows, snapshot, budget),
+        context: { ...data, truncated: data.truncated || window.omitted },
       };
-    });
+    };
+    return activeWindow ? read() : this.db.transaction(read);
   }
 }

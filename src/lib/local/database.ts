@@ -477,18 +477,21 @@ export class LocalDatabase {
       }
       const lease = this.call("claim_conversation", { target_conversation: conversationId });
       if (!lease) return { status: "busy" as const };
-      const prior = this.sql.prepare(`
-        SELECT json_extract(body, '$.role') AS role, json_extract(body, '$.content') AS content
-        FROM messages WHERE conversation_id = ? AND json_extract(body, '$.status') = 'complete'
-        ORDER BY json_extract(body, '$.created_at') DESC, rowid ASC LIMIT 12
-      `).all(conversationId).reverse() as { role: string; content: string }[];
-      this.put("messages", { ...user, created_at: new Date(now).toISOString() });
-      this.put("messages", { ...assistant, created_at: new Date(now + 1).toISOString() });
-      if (!prior.length) {
+      const existing = this.sql.prepare(
+        "SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1",
+      ).get(conversationId);
+      const owner = this.get("assistants", user.assistant_id);
+      if (!owner || owner.tenant_id !== LOCAL_USER_ID || user.assistant_id !== assistant.assistant_id ||
+          user.conversation_id !== conversationId || assistant.conversation_id !== conversationId)
+        throw new Error("Invalid chat turn owner.");
+      const binding = { chat_trace_id: randomUUID(), chat_project_revision: owner.project_revision };
+      this.put("messages", { ...user, ...binding, created_at: new Date(now).toISOString() });
+      this.put("messages", { ...assistant, ...binding, created_at: new Date(now + 1).toISOString() });
+      if (!existing) {
         const conversation = this.get("conversations", conversationId)!;
         this.put("conversations", { ...conversation, title: user.content.slice(0, 80) }, true);
       }
-      return { status: "accepted" as const, lease, prior };
+      return { status: "accepted" as const, lease, traceId: binding.chat_trace_id };
     });
   }
   private call(name: string, a: Row): any {
