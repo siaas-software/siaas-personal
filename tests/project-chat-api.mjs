@@ -9,6 +9,8 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { ExecutionEventStore } from "../src/lib/local/execution-events.ts";
+import { randomUUID } from "node:crypto";
 import { LocalDatabase } from "../src/lib/local/database.ts";
 import { LOCAL_USER_ID } from "../src/lib/runtime.ts";
 
@@ -687,6 +689,31 @@ try {
   const older = await api(scopedTrace + "&before=" + page.next);
   assert.equal(older.events[0].assistant_id, assistants[0].id);
   assert.notEqual(older.events[0].id, page.events[0].id);
+  {
+    const path = tracePath + "/session";
+    const session = randomUUID();
+    const owner = { assistant: assistants[0].id, session };
+    const pathFor = (id) => path + "?assistant=" + id + "&session=" + session;
+    const store = new ExecutionEventStore(db);
+    const baseline = calls;
+    const traceId = randomUUID();
+    for (let i = 0; i < 20; i++)
+      store.append({ projectId: project.id, assistantId: owner.assistant,
+        sessionId: session, traceId, kind: "router.decision", details: { execution_path: "help" } });
+    assert.equal((await fetch(origin + pathFor(owner.assistant))).status, 403);
+    await api(path, "POST", { ...owner, model: "unapproved" }, 400);
+    await api(path, "POST", { ...owner, assistant: stranger.id }, 404);
+    assert.equal((await api(pathFor(owner.assistant))).state, "absent");
+    const result = await api(path, "POST", owner);
+    assert.equal(result.state, "complete");
+    assert.equal(result.snapshot.summary.routes.help, 14);
+    assert.equal(result.context.data.originals.length, 6);
+    assert.deepEqual(await api(pathFor(owner.assistant)), result);
+    const isolated = await api(pathFor(assistants[1].id));
+    assert.equal(isolated.snapshot, null);
+    assert.deepEqual(isolated.context.data.originals, []);
+    assert.equal(calls, baseline, "compaction and inspection never call a model");
+  }
   for (const decision of ["ask", "deny"]) {
     const rules = [{ capability: "documents.read", decision }];
     await api(permissionsPath, "PUT", { rules });
@@ -872,7 +899,7 @@ try {
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
-    12,
+    13,
   );
   reopened.close();
   await api("/api/projects/" + project.id, "DELETE");

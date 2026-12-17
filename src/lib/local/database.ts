@@ -62,6 +62,59 @@ export function dataDirectory() {
   if (!profile) throw Error("Missing verified profile.");
   return profile;
 }
+export function migrateSessionSnapshots(db: LocalDatabase) {
+  if (db.sql.prepare("PRAGMA user_version").get()?.user_version !== 12)
+    throw new Error("Unexpected session schema version.");
+  db.transaction(() => {
+    db.sql.exec(`
+    CREATE INDEX IF NOT EXISTS execution_events_owner_session
+      ON execution_events(project_id, assistant_id, session_id, sequence DESC);
+    CREATE TABLE IF NOT EXISTS session_snapshots (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      assistant_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+      session_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      algorithm TEXT NOT NULL,
+      model TEXT,
+      created_at TEXT NOT NULL,
+      state TEXT NOT NULL CHECK(state IN ('complete','incomplete','failed','stale')),
+      source_sequence_start INTEGER,
+      source_sequence_end INTEGER,
+      input_hash TEXT,
+      provenance TEXT,
+      summary TEXT,
+      checksum TEXT,
+      PRIMARY KEY(project_id, assistant_id, session_id),
+      CHECK(state <> 'complete' OR (
+        source_sequence_start IS NOT NULL AND source_sequence_start > 0 AND
+        source_sequence_end IS NOT NULL AND source_sequence_end >= source_sequence_start AND
+        input_hash IS NOT NULL AND length(input_hash) = 64 AND
+        checksum IS NOT NULL AND length(checksum) = 64 AND
+        provenance IS NOT NULL AND length(CAST(provenance AS BLOB)) <= 16384 AND
+        summary IS NOT NULL AND length(CAST(summary AS BLOB)) <= 2048
+      ))
+    ) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS snapshot_source_removed AFTER DELETE ON execution_events
+      BEGIN
+        UPDATE session_snapshots SET state='stale', provenance=NULL, summary=NULL
+        WHERE project_id=OLD.project_id AND assistant_id=OLD.assistant_id
+          AND session_id=OLD.session_id
+          AND OLD.sequence BETWEEN source_sequence_start AND source_sequence_end;
+      END;
+    CREATE TRIGGER IF NOT EXISTS snapshot_owner_changed AFTER UPDATE OF project_id ON assistants
+      WHEN OLD.project_id <> NEW.project_id
+      BEGIN
+        DELETE FROM session_snapshots WHERE project_id=OLD.project_id AND assistant_id=OLD.id;
+      END;
+    `);
+    // Refuse to advance past a partial or incompatible derived table.
+    db.sql.prepare(`SELECT project_id, assistant_id, session_id, version, algorithm, model,
+        created_at, state, source_sequence_start, source_sequence_end, input_hash,
+        provenance, summary, checksum FROM session_snapshots LIMIT 0`).all();
+    db.sql.exec("PRAGMA user_version=13");
+  });
+}
+
 export class LocalDatabase {
   readonly sql: DatabaseSync;
   constructor(readonly directory = dataDirectory()) {
@@ -73,7 +126,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 12)
+    if (version.user_version > 13)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -209,6 +262,9 @@ export class LocalDatabase {
       DROP TRIGGER IF EXISTS media_workspace_media_image_generate_update;
       PRAGMA user_version=12;
     `));
+    // RC8 runs only inside its own verified installation or isolated fixtures.
+    // The index and derived records share the event log's transaction boundary.
+    if (version.user_version < 13) migrateSessionSnapshots(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,
