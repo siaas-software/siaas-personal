@@ -11,21 +11,21 @@ jobs:
   verify:
     if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false && github.run_attempt == 1
     runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
-      CANDIDATE_SHA: 26bf58c5a860724c534a941afdb27326375d79f5
-      CANDIDATE_TREE: 8bff662fc3be4d103cd83fb02316f3c314b57896
+      CANDIDATE_SHA: 87c534a0b15c25a8bc72dacf6f81d0b5bad6d8df
+      CANDIDATE_TREE: c5415b96f30f319788e3d309d82c262abc64efc4
       NEXT_TELEMETRY_DISABLED: '1'
       TZ: UTC
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 26bf58c5a860724c534a941afdb27326375d79f5
-          fetch-depth: 3
+          ref: 87c534a0b15c25a8bc72dacf6f81d0b5bad6d8df
+          fetch-depth: 4
           persist-credentials: false
-      - name: Verify pinned source, Node, npm, SQLite and L1
+      - name: Verify pinned source, Node, npm, SQLite, L1 then scoped L2
         shell: bash
         run: |
           set -euo pipefail
@@ -63,6 +63,17 @@ jobs:
             return "$status"
           }
           check node scripts/verified-ci.mjs
-          check node --import tsx --test tests/session-snapshots.test.ts tests/execution-events.test.ts tests/local-database.test.ts
+          check node --import tsx --test tests/session-history.test.ts tests/session-snapshots.test.ts tests/execution-events.test.ts tests/local-database.test.ts
           check npm run typecheck
+          echo 'L1 complete, starting affected L2'
+          check node --import tsx --test tests/tool-permission-gateway.test.ts tests/operation-approval.test.ts tests/resource-deletion.test.ts tests/project-chat-integration.test.ts
+          check node --test tests/rc71-isolation.test.mjs
+          check node --import tsx --test tests/project-orchestration.test.ts tests/chat-failure.test.ts tests/local-agent.test.ts tests/native-actions.test.ts tests/mcp.test.ts
+          check npm run desktop:build
+          check node --import tsx tests/project-chat-api.mjs
+          check node tests/structured-bundle.test.mjs
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/pw-browsers"
+          check node node_modules/playwright/cli.js install chromium --only-shell
+          check env SIAAS_TEST_UI=1 SIAAS_TEST_SESSION=1 npm run test:chat
+          check node --import tsx tests/project-chat-api.mjs --ui
           git diff --exit-code --stat
