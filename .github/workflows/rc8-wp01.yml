@@ -15,15 +15,15 @@ jobs:
     permissions:
       contents: read
     env:
-      CANDIDATE_SHA: 87c534a0b15c25a8bc72dacf6f81d0b5bad6d8df
-      CANDIDATE_TREE: c5415b96f30f319788e3d309d82c262abc64efc4
+      CANDIDATE_SHA: 0a4c8bf27d60131835ef1a55f63670cb18e9c235
+      CANDIDATE_TREE: cb9d31cd6c194fd16830ea01e07f2c4fb2d6589d
       NEXT_TELEMETRY_DISABLED: '1'
       TZ: UTC
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 87c534a0b15c25a8bc72dacf6f81d0b5bad6d8df
-          fetch-depth: 4
+          ref: 0a4c8bf27d60131835ef1a55f63670cb18e9c235
+          fetch-depth: 5
           persist-credentials: false
       - name: Verify pinned source, Node, npm, SQLite, L1 then scoped L2
         shell: bash
