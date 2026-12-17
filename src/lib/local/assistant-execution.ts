@@ -32,6 +32,7 @@ import type { LocalDatabase } from "./database";
 export type AssistantExecutionEvent = { type: string; [key: string]: unknown };
 
 export type AssistantExecutionResult = {
+  memoryUsage?: import("../catalog").Message["memory_usage"];
   text: string;
   status: "complete" | "error";
   error?: string;
@@ -173,6 +174,7 @@ async function runAssistantTask(
   let structuredAnalysis: unknown = null;
   let plannerInput: number | null = 0,
     plannerOutput: number | null = 0;
+  let memoryUsage: AssistantExecutionResult["memoryUsage"];
   let generationStarted = false;
   let errorMessage: string | undefined;
   const invocation = actionInvocation(question, action);
@@ -312,6 +314,7 @@ async function runAssistantTask(
           : null;
         const prepared = recallOwner ? prepareRecall(db, recallOwner, question, signal) : null;
         const recall = prepared?.content;
+        if (session?.note || prepared) memoryUsage = { partial: !!session?.note, ...prepared?.usage };
         const messages: OllamaMessage[] = [
           {
             role: "system",
@@ -405,6 +408,7 @@ async function runAssistantTask(
     executionPath,
     structuredAnalysis,
     status: errorMessage ? "error" : "complete",
+    ...(memoryUsage && !errorMessage ? { memoryUsage } : {}),
     error: errorMessage,
   };
 }

@@ -391,3 +391,15 @@ test("orphaned tool event cannot authorize local recovery", (t) => {
   assert.equal(run.uncertain, true);
   assert.equal(run.recoverable, false);
 });
+
+test("read-only inspection never claims, reconciles or replays an expired lease", (t) => {
+  const f = fixture(t);
+  f.start();
+  f.expire();
+  const before = f.db.sql.prepare("SELECT total_changes() n").get();
+  const view = inspectRecovery(f.db, f.projectId, f.sessionId, f.assistantId, undefined, false);
+  assert.equal(view?.executions[0].state, "running");
+  assert.deepEqual(f.db.sql.prepare("SELECT total_changes() n").get(), before);
+  assert.equal(f.reply().status, "pending");
+  assert.equal(f.inspect().executions[0].state, "interrupted");
+});

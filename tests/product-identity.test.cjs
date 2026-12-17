@@ -8,7 +8,7 @@ function startIdentity(profile = "", platform = "linux", admitted = true) {
   const events = [];
   const app = {
     isPackaged: true,
-    getVersion: () => "1.1.0-rc.7.2.1",
+    getVersion: () => "1.1.0-rc.8",
     commandLine: { getSwitchValue: () => profile },
     getPath: (name) => {
       assert.equal(name, "appData");
@@ -26,12 +26,12 @@ function startIdentity(profile = "", platform = "linux", admitted = true) {
       process: {
         platform,
         env: { SIAAS_INSTALL_DIR: "/install", SIAAS_INSTALLATION_ID: "owned" },
-        execPath: "/install/versions/current/dist/siaas-rc721",
+        execPath: "/install/versions/current/dist/siaas-rc8",
       },
       require: (name) => {
         if (name === "../scripts/lib/rc71.cjs")
           return {
-            version: "1.1.0-rc.7.2.1",
+            version: "1.1.0-rc.8",
             requireLinuxDesktop: () => { if (!admitted) throw Error("unsupported desktop"); },
             identity: () => {},
             verify: (root, path) => {
@@ -59,7 +59,7 @@ test("an explicit Electron profile stays isolated from existing user data", () =
   assert.deepEqual(startIdentity("/isolated-profile"), [
     ["userData", "/isolated-profile"],
     ["sessionData", "/isolated-profile"],
-    ["name", "SIAAS Personal RC7.2.1"],
+    ["name", "SIAAS Personal RC8"],
   ]);
 });
 
@@ -67,8 +67,8 @@ test("Windows uses the packaged application identity without changing the data p
   assert.deepEqual(startIdentity("/isolated-profile", "win32"), [
     ["userData", "/isolated-profile"],
     ["sessionData", "/isolated-profile"],
-    ["name", "SIAAS Personal RC7.2.1"],
-    ["appId", "it.siaas.desktop.rc721"],
+    ["name", "SIAAS Personal RC8"],
+    ["appId", "it.siaas.desktop.rc8"],
   ]);
 });
 

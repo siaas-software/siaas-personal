@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 function Assert-SiaasPolicy {
     param([string]$Effective, [string]$HostName = 'PowerShell')
     if ($Effective -cne 'RemoteSigned') {
-        throw "$HostName reported '$Effective'. RC7.2.1 requires an approved RemoteSigned session for both hosts. Check Get-ExecutionPolicy -List in PowerShell 7 and Windows PowerShell 5.1. Stop and consult your administrator if blocked. Keep Group Policy and download protections intact."
+        throw "$HostName reported '$Effective'. RC8 requires an approved RemoteSigned session for both hosts. Check Get-ExecutionPolicy -List in PowerShell 7 and Windows PowerShell 5.1. Stop and consult your administrator if blocked. Keep Group Policy and download protections intact."
     }
 }
 function Get-SiaasPolicySnapshot {
@@ -68,10 +68,10 @@ function Get-SiaasArchive {
     }
     Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination -TimeoutSec 180
 }
-if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.7.2.1') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.7.2.1.' }
-if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC7.2.1 requires Windows x64 and 64-bit PowerShell.' }
+if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.8') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.8.' }
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC8 requires Windows x64 and 64-bit PowerShell.' }
 $nativeArch = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE
-if ($nativeArch -ne 'AMD64') { throw 'RC7.2.1 requires Windows x64.' }
+if ($nativeArch -ne 'AMD64') { throw 'RC8 requires Windows x64.' }
 $supervisor = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
 $arch = 'x64'
 $stage = $null
@@ -86,7 +86,7 @@ try {
     try {
         $all = Invoke-RestMethod -Uri "https://github.com/siaas-software/siaas-personal/releases/download/$env:SIAAS_RELEASE_TAG/rc-manifests.json" -TimeoutSec 30
         $keys = @($all.PSObject.Properties.Name)
-        if ($keys.Count -ne 2 -or $keys -cnotcontains 'win32-x64' -or $keys -cnotcontains 'linux-x64') { throw 'Invalid RC7.2.1 platform list.' }
+        if ($keys.Count -ne 2 -or $keys -cnotcontains 'win32-x64' -or $keys -cnotcontains 'linux-x64') { throw 'Invalid RC8 platform list.' }
         $m = $all."win32-$arch"
         if ($m.version -cne $env:SIAAS_RELEASE_TAG.Substring(1)) { throw 'Release tag mismatch.' }
     }
@@ -98,9 +98,9 @@ try {
     $nodeName = "node-v$($m.runtime.version)-win-$arch.zip"
     $nodeUrl = "https://nodejs.org/dist/v$($m.runtime.version)/$nodeName"
     if ($m.name -cne $name -or $m.downloadUrl -cne $sourceUrl -or $m.runtime.name -cne $nodeName -or $m.runtime.url -cne $nodeUrl -or $m.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.runtime.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.size -lt 1 -or $m.size -gt 500000000 -or [math]::Floor($m.size) -ne $m.size) { throw 'Invalid asset URL or integrity metadata.' }
-    if ($m.version -cne '1.1.0-rc.7.2.1' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC7.2.1 requires its pinned runtime and no path overrides.' }
+    if ($m.version -cne '1.1.0-rc.8' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC8 requires its pinned runtime and no path overrides.' }
     $homeDir = [Environment]::GetFolderPath('UserProfile')
-    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.7.2.1'
+    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.8'
     for ($parent = Get-Item -Force -LiteralPath $homeDir; $parent; $parent = $parent.Parent) {
         if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse points are unsupported.' }
     }
@@ -108,10 +108,10 @@ try {
     foreach ($directory in @($root,$cache)) {
         if (Test-Path -LiteralPath $directory) {
             $entry = Get-Item -Force -LiteralPath $directory
-            if (!$entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe RC7.2.1 path. Preserve existing files.' }
+            if (!$entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe RC8 path. Preserve existing files.' }
         }
     }
-    if ((Test-Path -LiteralPath $root) -and !(Test-Path -LiteralPath (Join-Path $root '.install.json') -PathType Leaf)) { throw 'Unrecognized RC7.2.1 installation. Preserve existing files for review.' }
+    if ((Test-Path -LiteralPath $root) -and !(Test-Path -LiteralPath (Join-Path $root '.install.json') -PathType Leaf)) { throw 'Unrecognized RC8 installation. Preserve existing files for review.' }
     $stage = Join-Path ([IO.Path]::GetTempPath()) ('siaas-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $sourceZip = Join-Path $stage 'source.zip'

@@ -326,7 +326,7 @@ export function finishExecution(
     if (
       c.state !== "running" ||
       (state === "completed" &&
-        (c.tools.some((r) => r.status === "running") ||
+        (c.tools.some((r) => r.status === "running" || r.status === "uncertain") ||
           (!step && c.children.some((s) => s.state !== "completed"))))
     )
       throw new Error("Incomplete execution.");
@@ -342,16 +342,21 @@ export function finishExecution(
     target.state = state;
     target.end = event.id;
     commit();
+    const uncertain = c.tools.some(r=>r.status==="uncertain");
+    if (!step && !c.owner && state !== "completed") {
+      const run = db.get("project_runs",c.session);
+      if (run) db.put("project_runs",{...run, recovery_state: state, uncertain}, true);
+    }
     if (c.owner) {
       const row = sessionRow(db, c)!;
       const response = db.get("messages", c.reply!);
       if (
-        response?.status === "pending" &&
+        response && state !== "completed" &&
         response.chat_trace_id === c.trace &&
         response.conversation_id === c.session &&
         response.assistant_id === c.owner
       )
-        db.put("messages", { ...response, status: "error", error: "Execution interrupted." }, true);
+        db.put("messages", { ...response, status: "error", error: response.error ?? "Execution interrupted.", recovery_state: state, uncertain }, true);
       db.put("conversations", { ...row, lease_token: null, lease_until: null }, true);
     }
     save(db, c);
@@ -503,8 +508,8 @@ function interrupt(db: LocalDatabase, c: Checkpoint, cancelled: boolean) {
         assistantId: c.owner,
         kind: terminal(state),
       }).id;
-    const message =
-      c.damaged || c.tools.some((r) => r.status === "uncertain")
+    const uncertain = !!c.damaged || c.tools.some(r => r.status === "uncertain");
+    const message = uncertain
         ? "Outcome uncertain. Inspect before repeating / Esito incerto. Verifica prima di ripetere."
         : state === "cancelled"
           ? "Execution cancelled / Esecuzione annullata."
@@ -517,13 +522,14 @@ function interrupt(db: LocalDatabase, c: Checkpoint, cancelled: boolean) {
         response.assistant_id === c.owner &&
         response.conversation_id === c.session
       )
-        db.put("messages", { ...response, status: "error", error: message }, true);
+        db.put("messages", { ...response, status: "error", error: message, recovery_state: state, uncertain }, true);
       db.put("conversations", { ...row, lease_token: null, lease_until: null }, true);
     } else {
       db.put(
         "project_runs",
         {
           ...row,
+          recovery_state: state, uncertain,
           status: "error",
           error: message,
           completed_at: new Date().toISOString(),
@@ -586,6 +592,7 @@ export function inspectRecovery(
   session: string,
   assistant?: string,
   signal?: AbortSignal,
+  reconcile = true,
 ) {
   return db.transaction(() => {
     const resource = db.get(assistant ? "conversations" : "project_runs", session);
@@ -597,7 +604,7 @@ export function inspectRecovery(
         : resource.project_id !== project)
     )
       return null;
-    reconcileExecutions(db, { project, session }, signal);
+    if (reconcile) reconcileExecutions(db, { project, session }, signal);
     const snapshot = assistant
       ? new SessionSnapshots(db).forRecall(
           {

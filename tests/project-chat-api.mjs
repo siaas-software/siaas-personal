@@ -460,18 +460,25 @@ try {
       await api(policyUrl, "PUT", { rules: [{capability:"documents.read",decision:"ask"}] });
       for (const lang of ["en", "it"]) {
         await page.goto(origin + "/?project=" + project.id + "&lang=" + lang);
+        const startedAt = performance.now();
         const run = complete("List sources", "builtin:list-sources");
         const prompt = page.getByRole("region", { name: lang === "it" ? "Richiesta di approvazione" : "Approval request" });
         await prompt.waitFor({ timeout: 4500 });
         assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
         assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
+        const visibleAt = performance.now();
         await checkApprovalLayouts(page, prompt, { language: lang, surface: "project" });
         await page.screenshot({path:`test-results/rc7-ui/project-approval-${lang}.png`,fullPage:true});
         await prompt.locator("summary").focus();
         await page.keyboard.press("Enter");
         assert(await prompt.locator("pre").isVisible());
+        const approveAt = performance.now();
         await prompt.getByRole("button", { name: lang === "it" ? "Approva" : "Approve", exact: true }).click({ timeout: 4500 });
         assert.equal((await run).status, "complete");
+        console.log("Project approval", lang, "ms", {
+          toVisible: Math.round(visibleAt-startedAt), layoutAndKeyboard: Math.round(approveAt-visibleAt),
+          clickToCompletion: Math.round(performance.now()-approveAt), total: Math.round(performance.now()-startedAt),
+        });
       }
       // A direct approval belongs in its own conversation, even when the project
       // temporarily has a different chat in view.

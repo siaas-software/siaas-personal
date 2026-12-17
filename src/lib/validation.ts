@@ -15,6 +15,7 @@ export const assistantSchema = z.object({
 
 export const desktopAssistantSchema = assistantSchema.extend({
   research: researchSettingsSchema.optional(),
+  recall_enabled: z.boolean().optional(),
   model_id: z
     .string()
     .refine(isLocalModelId, "Scegli un modello Ollama locale.")

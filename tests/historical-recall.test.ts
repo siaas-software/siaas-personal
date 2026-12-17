@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LocalDatabase, migrateRecallGrants } from "../src/lib/local/database";
 import { ExecutionEventStore } from "../src/lib/local/execution-events";
-import { prepareRecall, recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
+import { manageConversation, SessionBusy, TranscriptLimit, prepareRecall, recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
 import { SessionSnapshots, type SessionOwner } from "../src/lib/local/session-snapshots";
 import { LOCAL_USER_ID as tenant_id } from "../src/lib/runtime";
 
@@ -257,4 +257,59 @@ test("revoked recall between preparation and transport blocks dispatch", t => {
   f.grant(false);
   assert.throws(() => dispatch("http://127.0.0.1/"), /changed before dispatch/);
   assert.equal(calls, 0);
+});
+
+test("owner export is text only and deletion rolls back events, grants and snapshots together", t => {
+  const f = fixture(t);
+  const a = f.turn(f.peer, "Cedar Harbor.", { sources: [{ secret: "hidden" }], agent_steps: ["private argument"] });
+  for(const day of ["Cedar Thursday.", "Monday.", "Sunday."]) f.turn(f.peer, day);
+  const kept = f.turn(f.current, "Stay here.");
+  assert.equal(new SessionSnapshots(f.db).compact(f.peer).state, "complete");
+  f.grant();
+  const manage = (op: "inspect" | "backup" | "delete") => manageConversation(f.db, f.peer, op);
+  assert.deepEqual(manage("inspect"), { active: false, recipients: [f.current.assistantId] });
+  assert.throws(() => manageConversation(f.db, { ...f.peer, assistantId: f.assistant.id }, "delete"), RecallScopeError);
+  const copy = manage("backup");
+  assert.equal(copy.messages?.length, 8);
+  assert.deepEqual(Object.keys(copy.messages![0]).sort(), ["at", "content", "role", "status"]);
+  assert.doesNotMatch(JSON.stringify(copy), /private argument|hidden|agent_steps|chat_trace/);
+  f.db.sql.exec("CREATE TRIGGER refuse BEFORE DELETE ON conversations BEGIN SELECT RAISE(ABORT,'interrupted'); END");
+  assert.throws(() => manage("delete"), /interrupted/);
+  assert(f.db.get("messages", a.user.id));
+  assert.equal(new SessionSnapshots(f.db).inspect(f.peer).state, "complete");
+  assert.equal(f.search().matches.length, 1);
+  f.db.sql.exec("DROP TRIGGER refuse");
+  manage("delete");
+  f.reopen();
+  for (const table of ["recall_grants", "session_snapshots", "execution_events"]) {
+    assert.equal(f.db.sql.prepare("SELECT 1 FROM "+table+" WHERE session_id=?").get(f.peer.sessionId), undefined);
+  }
+  assert.equal(f.db.get("messages", a.user.id), null);
+  assert(f.db.get("messages", kept.user.id));
+  assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.equal(f.search().matches.length, 0);
+});
+
+test("active conversations and oversized exports fail closed, moved recipients lose access", t => {
+  const f = fixture(t);
+  f.turn(f.peer, "x".repeat(2097152));
+  assert.throws(() => manageConversation(f.db, f.peer, "backup"), TranscriptLimit);
+  f.grant();
+  f.db.put("assistants", { ...f.assistant, project_id: f.foreign.projectId }, true);
+  assert.deepEqual(manageConversation(f.db, f.peer, "inspect").recipients, []);
+  const session=f.db.get("conversations",f.peer.sessionId);
+  f.db.put("conversations", { ...session, lease_token:randomUUID() }, true);
+  for (const op of ["backup","delete"] as const)
+    assert.throws(() => manageConversation(f.db, f.peer, op), SessionBusy);
+});
+
+test("opt-out between recall preparation and transport blocks dispatch", t => {
+  const f = fixture(t);
+  f.turn(f.past, "Cedar Harbor.");
+  f.db.put("assistants", { ...f.assistant, recall_enabled: true }, true);
+  const prepared = prepareRecall(f.db, f.current, "cedar", new AbortController().signal);
+  assert.equal(prepared.usage.recalled, 1);
+  f.db.put("assistants", { ...f.assistant, recall_enabled: false }, true);
+  assert.throws(() => prepared.guard(() => assert.fail("transport"))("http://localhost"), /disabled/);
+  assert.throws(() => f.search(), RecallScopeError);
 });

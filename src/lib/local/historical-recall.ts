@@ -95,6 +95,7 @@ export function recallHistory(db: LocalDatabase, current: SessionOwner, query: s
   return db.transaction(() => {
     const { projectId, assistantId, sessionId } = current;
     const { revision } = checkConversation(db, current);
+    if (db.get("assistants", assistantId)?.recall_enabled === false) throw new RecallScopeError();
     const allTerms = [...terms(query.slice(0, 256))];
     const keys = allTerms.slice(0, 12);
     const result: Recall = { kind: "historical_recall", confidence: "unverified", incomplete: false,
@@ -181,16 +182,73 @@ export function recallHistory(db: LocalDatabase, current: SessionOwner, query: s
 // streamLocal can yield while preparing transport. Recheck the projection
 // immediately before every dispatch, including retries.
 export function prepareRecall(db: LocalDatabase, current: SessionOwner, query: string, signal: AbortSignal) {
-  const projection = () => JSON.stringify(recallHistory(db, current, query, signal));
-  const content = projection();
+  const projection = () => {
+    if (db.get("assistants", current.assistantId)?.recall_enabled === false)
+      throw new Error("Historical recall disabled.");
+    return recallHistory(db, current, query, signal);
+  };
+  const result = projection();
+  const content = JSON.stringify(result);
   return {
     content,
+    usage: { recalled: result.matches.length, shared: result.matches.filter(hit => hit.shared).length,
+      incomplete: result.incomplete || result.truncated },
     guard(request: typeof fetch): typeof fetch {
       return (input, init) => {
         signal.throwIfAborted();
-        if (projection() !== content) throw new Error("Historical recall changed before dispatch.");
+        if (JSON.stringify(projection()) !== content) throw new Error("Historical recall changed before dispatch.");
         return request(input, init);
       };
     },
   };
+}
+
+// Desktop owner only. Resolve live membership on every inspection. Never
+// export knowledge, grants, tool arguments or a resumable execution token.
+export class SessionBusy extends Error {}
+export class TranscriptLimit extends Error {}
+export function manageConversation(db: LocalDatabase, owner: SessionOwner, operation: "inspect" | "backup" | "delete") {
+  return db.transaction(() => {
+    const { projectId, assistantId, sessionId } = owner;
+    const { revision, busy } = checkConversation(db, owner);
+    const active = busy || !!db.sql.prepare("SELECT 1 FROM execution_checkpoints WHERE session=? AND active=1").get(sessionId);
+    if (operation === "inspect") {
+      const grants = db.sql.prepare(`SELECT g.recipient_id AS id FROM recall_grants g
+        JOIN assistants a ON g.recipient_id=a.id AND g.project_id=a.project_id
+        WHERE g.session_id=? AND g.project_id=? AND g.owner_id=? AND g.owner_revision=?
+        AND a.tenant_id=? AND json_extract(a.body,'$.project_revision')=g.recipient_revision`)
+        .all(sessionId,projectId,assistantId,revision,LOCAL_USER_ID);
+      return { active, recipients: grants.map(r=>String(r.id)) };
+    }
+    if (active) throw new SessionBusy();
+    if (operation === "delete") {
+      // Deletion is always explicit. Cascades also drop messages, grants and
+      // checkpoints. Never touch linked originals or any other session.
+      db.sql.prepare("DELETE FROM execution_events WHERE session_id=? AND project_id=? AND assistant_id=?")
+        .run(sessionId,projectId,assistantId);
+      db.sql.prepare("DELETE FROM session_snapshots WHERE session_id=? AND project_id=? AND assistant_id=?")
+        .run(sessionId,projectId,assistantId);
+      db.sql.prepare("DELETE FROM conversations WHERE id=? AND assistant_id=? AND tenant_id=?")
+        .run(sessionId,assistantId,LOCAL_USER_ID);
+      return { deleted:true };
+    }
+    const rows=db.sql.prepare(`SELECT json_extract(body,'$.role') AS role,json_extract(body,'$.content') AS content,
+      json_extract(body,'$.created_at') AS at,json_extract(body,'$.status') AS status,
+      assistant_id AS assistant, tenant_id AS tenant, json_extract(body,'$.chat_project_revision') AS revision,
+      json_extract(body,'$.conversation_id') AS chat, json_extract(body,'$.assistant_id') AS member,
+      json_extract(body,'$.tenant_id') AS account FROM messages WHERE conversation_id=? ORDER BY rowid LIMIT 5001`);
+    const messages=[];
+    let bytes=0;
+    for(const row of rows.iterate(sessionId)){
+      if (row.tenant!==LOCAL_USER_ID || row.account!==LOCAL_USER_ID || row.member!==assistantId ||
+          row.chat!==sessionId || row.assistant!==assistantId || row.revision!==revision ||
+          (row.role!=="user" && row.role!=="assistant") || typeof row.content!=="string")
+        throw new RecallScopeError();
+      const entry={role:row.role, content:row.content, at:row.at, status:row.status};
+      bytes+=Buffer.byteLength(JSON.stringify(entry));
+      if(bytes>2097152 || messages.length>=5000) throw new TranscriptLimit();
+      messages.push(entry);
+    }
+    return { version:1, kind:"transcript", messages };
+  });
 }

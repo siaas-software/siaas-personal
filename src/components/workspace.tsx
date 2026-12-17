@@ -3,6 +3,7 @@ import {Button,Input,Select} from "@fluentui/react-components";
 import dynamic from "next/dynamic";
 import { AppShell, PageHeader, Sidebar } from "./workspace-layout";
 
+import { SessionDetails, Caution, outcomeLabel } from "./session-details";
 import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
@@ -538,6 +539,7 @@ export function Workspace() {
           method: edit ? "PATCH" : "POST",
           body: JSON.stringify({
             ...Object.fromEntries(f),
+            ...(desktop && edit ? { recall_enabled: f.has("recall_enabled") } : {}),
             ...(desktop && f.has("research")
               ? { research: JSON.parse(String(f.get("research"))) }
               : {}),
@@ -1790,6 +1792,7 @@ export function Workspace() {
                     >
                       <section className="workbench-chat" aria-label="Chat">
                         <Chat
+                          peers={activeAssistants}
                           key={selected.id}
                           assistant={selected}
                           desktop={desktop}
@@ -2089,6 +2092,7 @@ function AppLogo() {
 }
 function Chat({
   assistant,
+  peers,
   desktop = false,
   preview = false,
   ready,
@@ -2096,6 +2100,7 @@ function Chat({
   onError,
 }: {
   assistant: Assistant;
+  peers: Assistant[];
   desktop?: boolean;
   preview?: boolean;
   ready: boolean;
@@ -2111,6 +2116,9 @@ function Chat({
     [input, setInput] = useState(""),
     [streaming, setStreaming] = useState(false),
     [loading, setLoading] = useState(false);
+  const [details,setDetails] = useState(false);
+  const [earlier, setEarlier] = useState<string | null>(null);
+  const [pastPage, setPastPage] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   const chatAbort = useRef<AbortController | null>(null);
@@ -2128,18 +2136,21 @@ function Chat({
     setConversations(c);
   }, [assistant.id]);
   const open = useCallback(
-    async (id: string) => {
+    async (id: string, before?: string) => {
       setLoading(true);
       try {
         const d = await api<{
+          before: string | null;
           conversation: { assistant_id: string };
           messages: Message[];
-        }>(`/api/conversations/${id}`);
+        }>(`/api/conversations/${id}?page=recent${before ? "&before="+before : ""}`);
         if (d.conversation.assistant_id !== assistant.id)
           throw new Error(
             "This conversation does not belong to this assistant.",
           );
         setConversation(id);
+        setEarlier(d.before);
+        setPastPage(!!before);
         setMessages(d.messages);
         window.history.replaceState(
           {},
@@ -2179,6 +2190,7 @@ function Chat({
     onError("");
     let id = conversation;
     const localId = crypto.randomUUID();
+    let responseId = "";
     const controller = new AbortController();
     chatAbort.current = controller;
     try {
@@ -2195,8 +2207,9 @@ function Chat({
           `/?project=${assistant.project_id}&assistant=${assistant.id}&conversation=${id}`,
         );
       }
+      setPastPage(false);
       setMessages((prev) => [
-        ...prev,
+        ...(pastPage ? [] : prev),
         {
           id: crypto.randomUUID(),
           role: "user",
@@ -2219,6 +2232,7 @@ function Chat({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           request_id: localId,
+          recall: assistant.recall_enabled === true && !action,
           conversation_id: id,
           question,
           ...(action ? { action_id: action.id } : {}),
@@ -2244,6 +2258,7 @@ function Chat({
         for (const line of lines) {
           if (!line) continue;
           const event = JSON.parse(line);
+          if (event.type === "start" || event.type === "error") responseId = event.id ?? responseId;
           if (event.type === "error") throw new Error(event.error);
           if (event.type === "done") doneEvent = true;
           setMessages((prev) =>
@@ -2292,6 +2307,16 @@ function Chat({
       }
     } catch (e) {
       onError((e as Error).message);
+      // A stream error can arrive after a terminal receipt. Prefer the
+      // stored cancellation or uncertainty over a transient local message.
+      if (id && mounted.current) {
+        const saved = await api<{messages:Message[],before:string|null}>(`/api/conversations/${id}?page=recent`).catch(()=>null);
+        if (saved?.messages.some(m=>m.id===responseId && m.status==="error")) {
+          setEarlier(saved.before);
+          setMessages(saved.messages);
+          return;
+        }
+      }
       setMessages((prev) =>
         prev.map((m) =>
           m.id === localId
@@ -2312,6 +2337,7 @@ function Chat({
   }
   return (
     <div className="chat-layout">
+      <div className="session-bar">
       <details className="history-panel">
         <summary>{italian?"Conversazioni":"Conversations"}</summary>
         <div className="section-toolbar">
@@ -2322,6 +2348,7 @@ function Chat({
             disabled={streaming}
             onClick={() => {
               setConversation(null);
+              setPastPage(false);setEarlier(null);
               setMessages([]);
               window.history.replaceState(
                 {},
@@ -2348,6 +2375,21 @@ function Chat({
           <p className="muted small">{italian?"Le conversazioni sono salvate qui.":"Your conversations are saved here."}</p>
         )}
       </details>
+      {conversation && earlier && <Button appearance="subtle" disabled={loading||streaming}
+        onClick={()=>void open(conversation, earlier)}>{italian?"Messaggi precedenti":"Earlier messages"}</Button>}
+      {conversation && pastPage && <Button appearance="subtle" disabled={loading||streaming}
+        onClick={()=>void open(conversation)}>{italian?"Ultimi messaggi":"Latest messages"}</Button>}
+      {desktop && conversation && <Button appearance="subtle" disabled={streaming||loading} onClick={()=>setDetails(true)}
+        icon={<ShieldCheck size={17}/>}>{italian?"Memoria e privacy":"Memory and privacy"}</Button>}
+      </div>
+      {desktop && details && conversation && <Modal title={italian?"Memoria e privacy":"Memory and privacy"} onClose={()=>setDetails(false)}>
+        <SessionDetails key={conversation} it={italian} assistant={assistant} peers={peers} session={conversation}
+          onDelete={()=>{
+            setDetails(false);setConversation(null);setMessages([]);setEarlier(null);setPastPage(false);
+            setConversations(list=>list.filter(c=>c.id!==conversation));
+            window.history.replaceState({}, "", `/?project=${assistant.project_id}&assistant=${assistant.id}`);
+          }}/>
+      </Modal>}
       <section className="chat-panel">
         <div
           className="chat-messages"
@@ -2358,15 +2400,24 @@ function Chat({
           aria-busy={streaming || loading}
         >
           {loading ? (
-            <SiaasLoader label="Loading conversation…" compact />
+            <SiaasLoader label={italian?"Caricamento conversazione…":"Loading conversation…"} compact />
           ) : messages.length ? (
             messages.map((m) => (
               <article key={m.id} className={`message ${m.role}`}>
                 <span className="message-label">
                   {m.role === "user" ? (italian?"Tu":"You") : assistant.name}
-                  {m.status === "error" ? " · Interrupted" : ""}
+                  {m.status === "error" ? " · "+outcomeLabel(m.recovery_state??"failed",!!m.uncertain,italian) : ""}
                   {m.action_name ? ` · Action: ${m.action_name}` : ""}
                 </span>
+                {m.uncertain && <Caution it={italian}/>}
+                {m.memory_usage && <div className="session-usage">
+                  {m.memory_usage.partial && <span>{italian?"Contesto parziale":"Partial context"}</span>}
+                  {m.memory_usage.recalled !== undefined && <span>
+                    {italian?"Estratti non verificati":"Unverified excerpts"} · {m.memory_usage.recalled}
+                    {!!m.memory_usage.shared && (italian?" · condivisi ":" · shared ")+m.memory_usage.shared}
+                    {m.memory_usage.incomplete && (italian?" · ricerca parziale":" · partial search")}
+                  </span>}
+                </div>}
                 <div className="message-text">
                   {m.content ? (
                     m.role === "assistant" ? (
@@ -2374,7 +2425,7 @@ function Chat({
                     ) : (
                       shortcutDisplayPrompt(m.content)
                     )
-                  ) : (
+                  ) : m.status==="error" ? (m.error || (italian?"Risposta interrotta.":"Response interrupted.")) : (
                     <span className="thinking">
                       <SiaasLoader
                         iconOnly

@@ -26,7 +26,7 @@ export async function POST(req: Request) {
       question,
       language,
       action_id,
-      recall,
+      recall: requestedRecall,
       request_id,
     } = z
       .object({
@@ -55,6 +55,7 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (aError) throw aError;
     if (!assistant) throw new HttpError(404, "Assistente non trovato.");
+    const recall = requestedRecall && assistant.recall_enabled !== false && !action_id && !localIntent(question);
     const action = action_id ? getAction(db, action_id) : undefined;
     if (
       !assistant.model_id &&
@@ -173,6 +174,7 @@ export async function POST(req: Request) {
                       ...pending(),
                       content: result.text || result.error || "",
                       status: result.status,
+                      memory_usage: result.memoryUsage,
                       error: result.error,
                       sources: result.sources,
                       ...(result.artifacts.length
