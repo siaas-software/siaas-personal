@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { buildSessionHistory, readSessionHistory, type ActiveChatTurn, type HistoryWindow } from "./session-history";
+import { buildSessionHistory, readSessionHistory, requireCompletedTurns, type ActiveChatTurn, type HistoryWindow } from "./session-history";
 import type { LocalDatabase } from "./database";
 import { ExecutionEventStore, type ExecutionEventRecord } from "./execution-events";
 
@@ -157,12 +157,14 @@ export class SessionSnapshots {
         rows = events.sessionTail(projectId, assistantId, sessionId, recent + windowSize + 1);
       } catch (error) {
         if (error instanceof Error && "code" in error) throw error;
+        if (activeWindow) requireCompletedTurns(activeWindow, []);
         if (refresh) this.save(owner, "failed");
         return { state: "failed" as const, snapshot: null,
           context: { ...context([], null, budget), truncated: true } };
       }
       const source = rows.slice(recent, recent + windowSize).reverse();
       const window = activeWindow ?? readSessionHistory(this.db, owner);
+      requireCompletedTurns(window, rows);
       let snapshot = stored ? validated(stored, source, window) : null;
       let state: State = "absent";
       if (snapshot) state = "complete";

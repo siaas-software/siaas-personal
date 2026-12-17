@@ -14,6 +14,7 @@ import {
 } from "./assistant-research";
 import type { ResearchResult } from "./research-workflow";
 import { inferenceFetch } from "./inference-telemetry";
+import { SESSION_HISTORY_POLICY } from "./session-history";
 import { randomUUID } from "node:crypto";
 import { isAIMessage, isToolMessage } from "@langchain/core/messages";
 import { ChatOllama } from "@langchain/ollama";
@@ -402,7 +403,7 @@ export async function runLocalAgent(
   const agent = createAgent({
     model,
     tools: [...scoped.tools,...scoped.external],
-    systemPrompt: `${options.instructions.slice(0, 4000)}
+    systemPrompt: `${options.instructions.slice(0, 4000)}${options.sessionNote || options.history.length ? SESSION_HISTORY_POLICY : ""}
 General conversation, writing instructions and standalone arithmetic do not require Knowledge or tools; answer them directly.
 For spreadsheet calculations, use inspect_datasets and query_datasets; never calculate exact totals from semantic snippets. Respect confirmed mappings, currency partitions, missing data and query errors. If a required operation is unsupported, explain the limitation instead of fabricating a result.
 You are the local SIAAS Personal assistant. Respond in English by default, or in the language explicitly requested by the user. For questions about knowledge, use search_documents and cite source titles.

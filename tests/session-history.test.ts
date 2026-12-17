@@ -80,6 +80,64 @@ test("chat uses verified event and message links, keeps original IDs and flags o
   assert.doesNotMatch(JSON.stringify(f.view.forChat(f.owner, active, false, signal)), /Rome/);
 });
 
+for (const outcome of ["absent", "cancelled", "failed", "duplicate", "conflict", "wrong assistant",
+  "wrong status", "wrong path", "late event", "missing start", "invalid metadata"]) {
+  test(`completed messages with ${outcome} execution evidence are omitted from both prompts`, t => {
+    const f = fixture(t);
+    const valid = f.previous("Keep this nearby turn.");
+    const rejected = f.previous("Do not reuse this turn.");
+    const scope = { ...f.owner, traceId: rejected.traceId };
+    const store = new ExecutionEventStore(f.db);
+    const remove = (kind: string) => f.db.sql.prepare("DELETE FROM execution_events WHERE trace_id=? AND kind=?")
+      .run(scope.traceId, kind);
+    if (outcome === "missing start") remove("session.started");
+    else if (outcome === "duplicate") store.append({ ...scope, kind: "execution.completed" });
+    else if (outcome === "conflict") store.append({ ...scope, kind: "execution.failed" });
+    else if (outcome === "late event") store.append({ ...scope, kind: "model.completed" });
+    else {
+      remove("execution.completed");
+      if (outcome === "cancelled") store.append({ ...scope, kind: "execution.cancelled" });
+      if (outcome === "failed") store.append({ ...scope, kind: "execution.failed" });
+      if (outcome === "wrong assistant") {
+        const peer = f.db.put("assistants", { tenant_id, project_id: scope.projectId, name: "Peer" });
+        store.append({ ...scope, assistantId: peer.id, kind: "execution.completed" });
+      }
+      if (outcome === "wrong status") store.append({ ...scope, kind: "execution.completed", details: { status: "error" } });
+      if (outcome === "wrong path") store.append({ ...scope, kind: "execution.completed", details: { execution_path: "mcp" } });
+      if (outcome === "invalid metadata") {
+        f.db.sql.prepare(`INSERT INTO execution_events
+          (id, project_id, assistant_id, session_id, trace_id, sequence, kind, created_at, details)
+          VALUES (?,?,?,?,?,8,'execution.completed',?,'[]')`)
+          .run(randomUUID(), scope.projectId, scope.assistantId, scope.sessionId, scope.traceId, new Date().toISOString());
+      }
+    }
+    const active = f.begin();
+    const original = f.db.sql.prepare("SELECT * FROM messages ORDER BY rowid").all();
+    for (const agent of [false, true]) {
+      const built = f.view.forChat(f.owner, active, agent, new AbortController().signal);
+      assert.equal(built.truncated, true);
+      assert.match(built.note!, /Partial session history/);
+      assert(!JSON.stringify(built).includes(rejected.user.content));
+      assert(!JSON.stringify(built).includes(rejected.answer.content));
+      const keep = agent && outcome !== "invalid metadata";
+      assert.deepEqual(built.history.map(m => m.content), keep ? [valid.user.content, valid.answer.content] : []);
+    }
+    assert.deepEqual(f.db.sql.prepare("SELECT * FROM messages ORDER BY rowid").all(), original);
+  });
+}
+
+test("a recent direct completion survives restart without requiring a snapshot", t => {
+  const f = fixture(t);
+  const valid = f.previous("Keep my latest turn.");
+  const active = f.begin();
+  f.reopen();
+  for (const agent of [false, true]) {
+    const built = f.view.forChat(f.owner, active, agent, new AbortController().signal);
+    assert.deepEqual(built.history.map(m => m.content), [valid.user.content, valid.answer.content]);
+    assert.equal(built.note, null);
+  }
+});
+
 test("bounded long chat excludes commands, credentials, source answers and past directives", t => {
   const f = fixture(t);
   for (let i = 0; i < 80; i++) f.previous("Beyond the window " + i);

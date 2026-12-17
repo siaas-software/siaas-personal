@@ -15,7 +15,7 @@ import {
 } from "../ollama";
 import { structuredChat } from "../structured/chat";
 import { SessionSnapshots } from "./session-snapshots";
-import type { ActiveChatTurn } from "./session-history";
+import { SESSION_HISTORY_POLICY, type ActiveChatTurn } from "./session-history";
 import { ExecutionEventStore } from "./execution-events";
 import { rejectRetiredCommand, localIntent, executeLocalChat } from "./chat-router";
 import { executeNativeAction } from "./native-actions";
@@ -308,6 +308,7 @@ async function runAssistantTask(
                 : assistant.instructions.slice(0, 1000) ||
                   "You are a helpful assistant.") +
               "\nFollow the user request and assistant instructions. General conversation and standalone arithmetic do not require Knowledge. For claims about private documents or datasets, use verified evidence and never invent results." +
+              (session?.note || history.length ? SESSION_HISTORY_POLICY : "") +
               researchLimitations(research),
           },
           ...(session?.note ? [{ role: "assistant" as const, content: session.note }] : []),
