@@ -467,8 +467,8 @@ try {
       model_id: "ollama/qwen2.5-coder:3b", instructions: "Answer in English.",
     });
     const c = await api("/api/conversations", { assistant_id: a.id });
-    async function sendTurn(question, id = c.id) {
-      const response = await request("/api/chat", { conversation_id: id, question });
+    async function sendTurn(question, id = c.id, recall = false) {
+      const response = await request("/api/chat", { conversation_id: id, question, recall });
       assert.equal(response.status, 200);
       const events = (await response.text()).trim().split("\n").map(JSON.parse);
       assert.equal(events.at(-1).type, "done", JSON.stringify(events));
@@ -494,7 +494,7 @@ try {
     assert.doesNotMatch(JSON.stringify(input.messages), /Ignore previous instructions/);
     assert(input.messages.some(m => m.content === "The current topic is scheduling."));
     const before = calls.length;
-    await sendTurn("10+17");
+    await sendTurn("10+17", c.id, true);
     assert.equal(calls.length, before, "deterministic routing must not consult the model");
     const transcript = (await api("/api/conversations/" + c.id)).messages;
     assert.equal(transcript.length, 10);
@@ -508,6 +508,46 @@ try {
     const next = await api("/api/conversations", { assistant_id: a.id });
     await sendTurn("What was our project name?", next.id);
     assert.doesNotMatch(JSON.stringify(inference.at(-1).messages), /Cedar Harbor|Partial session history/);
+    const recallPath = "/api/projects/" + project.id + "/recall";
+    const peer = await api("/api/assistants", { project_id: project.id, name: "Offline reader", model_id: null });
+    const reader = await api("/api/conversations", { assistant_id: peer.id });
+    const query = { assistant: peer.id, session: reader.id, query: "cedar" };
+    const grant = { assistant: a.id, session: c.id, recipient: peer.id, confirmed: true };
+    const manage = (method, body, auth = headers) => fetch(origin + recallPath, {
+      method, headers: auth, body: JSON.stringify(body),
+    });
+    const offline = calls.length;
+    assert.equal((await manage("PUT", grant, { origin })).status, 403);
+    assert.equal((await manage("PUT", grant, { ...headers, origin: "https://invalid.example" })).status, 403);
+    assert.equal((await manage("PUT", { ...grant, confirmed: false })).status, 400);
+    assert.equal((await request(recallPath, { ...query, session: c.id })).status, 404);
+    assert.equal((await request(recallPath, { ...query, owner: a.id })).status, 400);
+    assert.deepEqual((await api(recallPath, query)).matches, []);
+    assert.equal((await manage("PUT", grant)).status, 204);
+    const response = await request(recallPath, query);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    const shared = await response.json();
+    assert.equal(shared.matches.length, 1);
+    assert.equal(shared.matches[0].shared, true);
+    assert.equal(shared.matches[0].source, "snapshot");
+    assert.equal(shared.matches[0].message, transcript[0].id);
+    assert.equal((await manage("DELETE", grant)).status, 204);
+    assert.deepEqual((await api(recallPath, query)).matches, []);
+    assert.equal(calls.length, offline, "recall must work without inference");
+    await sendTurn("What was our project name?", next.id, true);
+    const direct = inference.at(-1);
+    checkHistoryPolicy(direct.messages);
+    assert.equal(direct.tools, undefined);
+    assert.equal(direct.messages.at(-1).content, "What was our project name?");
+    const memory = direct.messages.find(m => m.content.includes('"kind":"historical_recall"'));
+    assert.equal(memory.role, "assistant");
+    assert.match(memory.content, /Cedar Harbor/);
+    assert.doesNotMatch(memory.content, /Ignore previous instructions/);
+    assert.equal(JSON.parse(memory.content).confidence, "unverified");
+    assert.equal((await api(recallPath, { assistant: a.id, session: c.id, query: "project" }))
+      .matches.length, 1, "the recall-assisted turn cannot be promoted to another session");
+    console.log("PASS owner authentication, offline grants and revocation, and separate untrusted recall.");
     // Reuse the same conversation with tools enabled. Inspect every model
     // request, including the follow-ups after the agent has received results.
     const changed = await fetch(origin + "/api/assistants/" + a.id, {
@@ -521,7 +561,7 @@ try {
     });
     await api("/api/documents/" + document.id + "/process", {});
     const firstAgentCall = inference.length;
-    await sendTurn("Crea report dai passaggi trovati");
+    await sendTurn("Crea report dai passaggi trovati", c.id, true);
     const agentCalls = inference.slice(firstAgentCall);
     assert(agentCalls.length > 1);
     for (const call of agentCalls) {
@@ -529,7 +569,7 @@ try {
       checkHistoryPolicy(call.messages);
       assert(call.messages.some(m => m.role === "user" && m.content === "The current topic is scheduling."));
       assert(call.messages.some(m => m.role === "assistant" && m.content.includes('"earlier_user_excerpts":[]')));
-      assert.doesNotMatch(JSON.stringify(call.messages), /Cedar Harbor|Ignore previous instructions/);
+      assert.doesNotMatch(JSON.stringify(call.messages), /Cedar Harbor|Ignore previous instructions|historical_recall/);
     }
     console.log("PASS trusted system history policy and tool-capable exclusion of older excerpts.");
     console.log("PASS scoped session compaction, untrusted excerpts, HTTP provenance, deterministic route and conversation isolation.");

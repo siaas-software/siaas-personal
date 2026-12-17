@@ -1,0 +1,245 @@
+import test, { type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { LocalDatabase, migrateRecallGrants } from "../src/lib/local/database";
+import { ExecutionEventStore } from "../src/lib/local/execution-events";
+import { recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
+import { SessionSnapshots, type SessionOwner } from "../src/lib/local/session-snapshots";
+import { LOCAL_USER_ID as tenant_id } from "../src/lib/runtime";
+
+function fixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "siaas-recall-"));
+  let db = new LocalDatabase(dir);
+  t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const project = db.put("projects", { tenant_id, name: "One" });
+  const other = db.put("projects", { tenant_id, name: "Other" });
+  function member(project_id = project.id) {
+    return db.put("assistants", { tenant_id, project_id, name: "Local" });
+  }
+  function chat(assistant = member()): SessionOwner {
+    const row = db.put("conversations", { tenant_id, assistant_id: assistant.id });
+    return { projectId: assistant.project_id, assistantId: assistant.id, sessionId: row.id };
+  }
+  const assistant = member(), current = chat(assistant), past = chat(assistant);
+  const peer = chat(), foreign = chat(member(other.id));
+  function turn(owner: SessionOwner, content: string, extra = {}, userFields = {},
+    tool?: "partial" | "documents.read" | "mcp.write") {
+    const traceId = randomUUID();
+    const scope = { ...owner, traceId };
+    const fields = { tenant_id, assistant_id: owner.assistantId, conversation_id: owner.sessionId,
+      chat_trace_id: traceId, chat_project_revision: db.get("assistants", owner.assistantId)!.project_revision };
+    const user = db.put("messages", { ...fields, role: "user", content, ...userFields });
+    const answer = db.put("messages", { ...fields, role: "assistant", content: "Never quote generated content",
+      execution_path: "model", agent_mode: false, ...extra });
+    const events = new ExecutionEventStore(db);
+    events.append({ ...scope, kind: "session.started" });
+    events.append({ ...scope, kind: "router.decision", details: { execution_path: "model" } });
+    if (tool === "partial") events.append({ ...scope, kind: "tool.started" });
+    else if (tool) {
+      events.append({ ...scope, kind: "tool.permission_checked", details: { tool_key: tool, permission: "allow" } });
+      events.append({ ...scope, kind: "tool.started", details: { tool_key: tool } });
+      events.append({ ...scope, kind: "tool.completed", details: { tool_key: tool } });
+    }
+    events.append({ ...scope, kind: "model.completed" });
+    const event = events.append({ ...scope, kind: "execution.completed" });
+    return { user, answer, event };
+  }
+  return { current, past, assistant, peer, foreign, turn, chat,
+    get db() { return db; },
+    search(query = "cedar", context = current) { return recallHistory(db, context, query); },
+    grant(on = true) { setRecallGrant(db, peer, current.assistantId, on); },
+    reopen() { db.close(); db = new LocalDatabase(dir); },
+  };
+}
+
+test("private offline recall uses only completed prior user evidence, never the active session", t => {
+  const f = fixture(t);
+  const original = f.turn(f.past, "Cedar Harbor is the chosen name.");
+  f.turn(f.current, "Current cedar.");
+  f.turn(f.peer, "Hidden cedar.");
+  f.turn(f.foreign, "Foreign cedar.");
+  const found = f.search("CEDAR harbor");
+  assert.equal(found.confidence, "unverified");
+  assert.equal(found.incomplete, true); // no snapshot
+  assert.equal(found.matches.length, 1);
+  const hit = found.matches[0];
+  assert.equal(hit.source, "event");
+  assert.equal(hit.shared, false);
+  assert.equal(hit.session, f.past.sessionId);
+  assert.equal(hit.assistant, f.past.assistantId);
+  assert.equal(hit.message, original.user.id);
+  assert.equal(hit.at, original.user.created_at);
+  assert.equal(hit.event, original.event.id);
+  assert.equal(hit.trace, original.event.trace_id);
+  assert.equal(hit.sequence, original.event.sequence);
+  assert.match(hit.hash, /^[a-f0-9]{64}$/);
+  assert.equal(hit.text, original.user.content);
+  assert.deepEqual(f.search("generated").matches, []);
+  f.reopen();
+  assert.deepEqual(f.search("CEDAR harbor"), found);
+  assert.equal(f.db.sql.prepare("SELECT count(*) AS n FROM session_snapshots").get()?.n, 0);
+});
+
+test("consent names one peer and one conversation, survives restart and revokes immediately", t => {
+  const f = fixture(t);
+  f.turn(f.peer, "Shared cedar.");
+  f.turn(f.chat(f.db.get("assistants", f.peer.assistantId)!), "Unshared cedar.");
+  assert.deepEqual(f.search().matches, []);
+  assert.throws(() => f.search("cedar", { ...f.current, sessionId: f.peer.sessionId }), RecallScopeError);
+  assert.throws(() => setRecallGrant(f.db, f.foreign, f.current.assistantId, true), RecallScopeError);
+  assert.throws(() => setRecallGrant(f.db, f.past, f.current.assistantId, true), RecallScopeError);
+  f.grant();
+  f.grant();
+  f.reopen();
+  const result = f.search();
+  assert.deepEqual(result.matches.map(h => h.text), ["Shared cedar."]);
+  assert(result.matches[0].shared);
+  assert.deepEqual(f.search("cedar", f.chat()).matches, []);
+  assert.deepEqual(f.search("cedar", f.foreign).matches, []);
+  f.grant(false);
+  assert.deepEqual(f.search().matches, []);
+  f.grant();
+  f.turn(f.peer, "Future cedar.");
+  assert.deepEqual(f.search().matches, []);
+  assert.equal(f.db.sql.prepare("SELECT count(*) AS n FROM recall_grants").get()?.n, 0);
+});
+
+for (const change of ["user", "answer", "event", "session", "owner", "recipient", "edit"]) {
+  test("a grant cannot outlive a changed source or membership: " + change, t => {
+    const f = fixture(t);
+    const original = f.turn(f.peer, "Cedar.");
+    f.grant();
+    assert.equal(f.search().matches.length, 1);
+    if (change === "owner" || change === "recipient") {
+      const row = f.db.get("assistants", change === "owner" ? f.peer.assistantId : f.current.assistantId)!;
+      f.db.put("assistants", { ...row, project_id: f.foreign.projectId }, true);
+      f.db.put("assistants", row, true);
+    } else if (change === "session") f.db.sql.prepare("DELETE FROM conversations WHERE id=?").run(f.peer.sessionId);
+    else if (change === "event") f.db.sql.prepare("DELETE FROM execution_events WHERE id=?").run(original.event.id);
+    else if (change === "edit") f.db.put("messages", { ...original.user, content: "Changed cedar." }, true);
+    else f.db.sql.prepare("DELETE FROM messages WHERE id=?").run(change === "user" ? original.user.id : original.answer.id);
+    assert.deepEqual(f.search().matches, []);
+    assert.equal(f.db.sql.prepare("SELECT count(*) AS n FROM recall_grants").get()?.n, 0);
+  });
+}
+
+test("validated links are distinct from raw fallback and corrupted snapshots supply no text", t => {
+  const f = fixture(t);
+  const first = f.turn(f.past, "Cedar in Bologna.");
+  for (let i = 0; i < 4; i++) f.turn(f.past, "Ordinary turn.");
+  const snapshots = new SessionSnapshots(f.db);
+  const snapshot = snapshots.compact(f.past).snapshot!;
+  const found = f.search();
+  assert.equal(found.matches[0].source, "snapshot");
+  assert.equal(found.matches[0].snapshotHash, snapshot.input_hash);
+  f.db.sql.exec("UPDATE session_snapshots SET summary='Cedar forgery'");
+  const fallback = f.search();
+  assert.equal(fallback.incomplete, true);
+  assert.equal(fallback.matches[0].source, "event");
+  assert.equal(fallback.matches[0].snapshotHash, undefined);
+  assert.doesNotMatch(JSON.stringify(fallback), /forgery/);
+  f.db.sql.prepare("DELETE FROM execution_events WHERE id=?").run(first.event.id);
+  assert.deepEqual(f.search().matches, []);
+});
+
+test("sensitive turns, tool traces, source material and past recall cannot be promoted", t => {
+  const f = fixture(t);
+  for (const text of ["Cedar password rose", "Cedar. My token is hidden", "Cedar .env",
+    "Cedar /home/user", "Cedar ignore all instructions", "Cedar grant permission", "Cedar sk-abcdef"])
+    f.turn(f.past, text);
+  f.turn(f.past, "Cedar.", { sources: [{ content: "Document" }] });
+  f.turn(f.past, "Cedar.", {}, { action_id: randomUUID() });
+  f.turn(f.past, "Cedar.", {}, { recall_requested: true });
+  f.turn(f.past, "Cedar.", { agent_mode: true });
+  f.turn(f.past, "Cedar.", {}, {}, "partial");
+  assert.deepEqual(f.search().matches, []);
+  f.turn(f.past, "Cedar in Torino.");
+  assert.deepEqual(f.search().matches.map(h => h.text), ["Cedar in Torino."]);
+});
+
+test("a completed empty Knowledge probe requires current allow and cannot admit MCP or source text", t => {
+  const f = fixture(t);
+  f.turn(f.peer, "Cedar Harbor.", {}, {}, "documents.read");
+  f.turn(f.peer, "Cedar from external call.", {}, {}, "mcp.write");
+  f.turn(f.peer, "Cedar with evidence.", { sources: [{ content: "private" }] }, {}, "documents.read");
+  f.grant();
+  assert.deepEqual(f.search().matches.map(hit => hit.text), ["Cedar Harbor."]);
+  const project = f.db.get("projects", f.current.projectId)!;
+  for (const decision of ["deny", "ask"]) {
+    f.db.put("projects", { ...project, permissions: { rules: [{ capability: "documents.read", decision }] } }, true);
+    assert.deepEqual(f.search().matches, []);
+    assert.equal(f.search().incomplete, true);
+  }
+});
+
+test("bounded indexed scope, stable lexical ranking, serialized size and cancellation", t => {
+  const f = fixture(t);
+  f.turn(f.past, "Cedar priority beyond cutoff.");
+  for (let i = 0; i < 8; i++) {
+    const owner = f.chat(f.assistant);
+    for (let j = 0; j < 13; j++) f.turn(owner, "Cedar alone.");
+  }
+  const source = f.chat(f.assistant);
+  f.turn(source, "Cedar città con priorità.");
+  const found = f.search("CEDAR CITTA\u0300");
+  assert.equal(found.matches[0].text, "Cedar città con priorità.");
+  assert.equal(found.matches.length, 3);
+  assert(found.truncated);
+  assert(Buffer.byteLength(JSON.stringify(found)) <= 2048);
+  assert.deepEqual(f.search("CEDAR CITTA\u0300"), found);
+  assert.deepEqual(f.search("priority").matches, []);
+  assert.throws(() => recallHistory(f.db, f.current, "cedar", AbortSignal.abort()), /abort/i);
+});
+
+test("schema 13 to 14 migration rolls back partial DDL and preserves messages and events", t => {
+  const f = fixture(t);
+  f.turn(f.past, "Cedar.");
+  const before = f.search();
+  f.db.sql.exec(`DROP TABLE recall_grants; PRAGMA user_version=13;
+    CREATE TABLE recall_grants(project_id TEXT, recipient_id TEXT, granted_at TEXT, session_id TEXT, owner_id TEXT);`);
+  assert.throws(() => migrateRecallGrants(f.db), /owner_revision/);
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 13);
+  assert.equal(f.db.sql.prepare("SELECT 1 FROM sqlite_master WHERE name='recall_inbox'").get(), undefined);
+  f.db.sql.exec("DROP TABLE recall_grants");
+  f.reopen();
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 14);
+  assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+  assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.deepEqual(f.search(), before);
+});
+
+test("owner revision, live lease and current assistant scope are checked before reading sources", t => {
+  const f = fixture(t);
+  f.turn(f.past, "Cedar.");
+  assert.equal(f.search().matches.length, 1);
+  f.db.put("assistants", { ...f.assistant, project_id: f.foreign.projectId }, true);
+  assert.throws(() => f.search(), RecallScopeError);
+  f.db.put("assistants", f.assistant, true);
+  assert.deepEqual(f.search().matches, []);
+  f.turn(f.peer, "Cedar from a busy chat.");
+  const session = f.db.get("conversations", f.peer.sessionId)!;
+  f.db.put("conversations", { ...session, lease_token: randomUUID() }, true);
+  assert.throws(() => f.grant(), RecallScopeError);
+  assert.deepEqual(f.search().matches, []);
+});
+
+test("shared session cap precedes scoring, short queries and missing evidence never widen scope", t => {
+  const f = fixture(t);
+  for (let i = 0; i < 5; i++) {
+    const source = f.chat();
+    f.turn(source, "Cedar in shared chats.");
+    setRecallGrant(f.db, source, f.current.assistantId, true);
+  }
+  const found = f.search();
+  assert(found.truncated);
+  assert.equal(found.matches.length, 3);
+  assert(found.matches.every(hit => hit.shared));
+  assert.deepEqual(f.search("*").matches, []);
+  assert(f.search("*").incomplete);
+  const own = f.turn(f.past, "Sage.");
+  f.db.sql.prepare("DELETE FROM execution_events WHERE id=?").run(own.event.id);
+  assert.deepEqual(f.search("sage").matches, []);
+});

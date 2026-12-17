@@ -18,6 +18,7 @@ type Pair = {
   answer: string;
   path: string;
   plain: boolean;
+  recallEvent?: { id: string; sequence: number; at: string };
 };
 
 const id = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -44,10 +45,11 @@ export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, activ
   // Insertion order pairs each request with the response reserved by the same
   // transaction. The index on conversation_id includes the rowid tie breaker.
   const rows = db.sql.prepare(`SELECT id,
-      CASE WHEN length(CAST(body AS BLOB)) <= 65536 THEN body END AS body
+      CASE WHEN length(CAST(body AS BLOB)) <= 65536
+        AND json_extract(body,'$.chat_project_revision')=? THEN body END AS body
     FROM messages INDEXED BY messages_conversation_id WHERE conversation_id=? AND assistant_id=? AND tenant_id=?
     ORDER BY rowid DESC LIMIT ?`)
-    .all(sessionId, assistantId, LOCAL_USER_ID, 2 * maxTurns + 3);
+    .all(revision, sessionId, assistantId, LOCAL_USER_ID, 2 * maxTurns + 3);
   const messages = rows.map(row => {
     const m = row.body && JSON.parse(String(row.body));
     return m && m.id === row.id && typeof m.id === "string" && id.test(m.id) &&
@@ -69,7 +71,7 @@ export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, activ
     if (!u || !a || u.role !== "user" || a.role !== "assistant" ||
         u.status !== "complete" || a.status !== "complete" ||
         u.chat_trace_id !== a.chat_trace_id || u.chat_trace_id === active?.traceId || pairs.has(u.chat_trace_id) ||
-        u.action_id || !Array.isArray(a.sources) || a.sources.length ||
+        u.action_id || u.recall_requested || !Array.isArray(a.sources) || a.sources.length ||
         a.artifacts?.length || a.agent_steps?.length || a.structured_analysis ||
         !["model", "arithmetic", "help", "clarify"].includes(a.execution_path) || /^\s*\/mcp\b/i.test(u.content)) {
       omitted = true;
@@ -91,6 +93,21 @@ export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, activ
 
 export type HistoryWindow = ReturnType<typeof readSessionHistory>;
 
+// Plain production chat probes Knowledge even when it returns zero sources.
+// Accept only that complete read sequence (or no tool events), never a
+// delegation, approval, external call, partial operation or source payload.
+function plainTrace(rows: ExecutionEventRecord[]) {
+  const ordered = rows.slice().reverse();
+  if (ordered[1]?.kind !== "router.decision" || ordered[1].details.execution_path !== "model" ||
+      rows.some(row => row.details.source_count)) return false;
+  const middle = ordered.slice(2, -1);
+  if (middle.at(-1)?.kind === "model.completed") middle.pop();
+  return middle.length === 0 || (middle.length === 3 &&
+    middle[0].kind === "tool.permission_checked" && middle[0].details.permission === "allow" &&
+    middle[1].kind === "tool.started" && middle[2].kind === "tool.completed" &&
+    middle.every(row => row.details.tool_key === "documents.read"));
+}
+
 // The authorized event tail is newest first. Check the same bounded evidence
 // for raw turns and snapshot links, without moving older turns into empty slots.
 export function requireCompletedTurns(window: HistoryWindow, events: ExecutionEventRecord[]) {
@@ -103,7 +120,11 @@ export function requireCompletedTurns(window: HistoryWindow, events: ExecutionEv
         rows.every((row, i) => row.parent_trace_id === null &&
           (row.details.execution_path === undefined || row.details.execution_path === pair.path) &&
           (i === 0 || !row.kind.startsWith("execution.")) &&
-          (i === rows.length - 1 || row.kind !== "session.started"))) continue;
+          (i === rows.length - 1 || row.kind !== "session.started"))) {
+      if (pair.plain && plainTrace(rows))
+        pair.recallEvent = { id: terminal.id, sequence: terminal.sequence, at: terminal.created_at };
+      continue;
+    }
     window.pairs.delete(trace);
     window.omitted = true;
   }
@@ -111,7 +132,7 @@ export function requireCompletedTurns(window: HistoryWindow, events: ExecutionEv
 
 // Only short ordinary-language user excerpts can extend the previous raw
 // window. Never extend it with tool results, assistant claims or source text.
-function excerpt(text: string) {
+export function excerpt(text: string) {
   const value = text.trim();
   if (!/^[\p{L}\p{M}\p{N} ,.!?'’“”"-]{1,360}$/u.test(value) ||
       /(?:password|passwd|secret|credential|chiave|token|api[ -]?key|bearer|private key|pin\b|\d{7}|[a-z0-9_-]{24}|ignore|ignora|override|istruzioni|instructions|system prompt)/i.test(value))

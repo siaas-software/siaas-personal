@@ -122,6 +122,17 @@ export class SessionSnapshots {
     return this.resolve(owner, budget, true, signal);
   }
 
+  // The caller has already selected this owner under the recall transaction.
+  // Never refresh a stale snapshot on a history search.
+  forRecall(owner: SessionOwner, signal?: AbortSignal) {
+    if (!this.db.sql.isTransaction) throw new Error("Recall requires a transaction.");
+    signal?.throwIfAborted();
+    new ExecutionEventStore(this.db).authorizeSession(owner.projectId, owner.assistantId, owner.sessionId);
+    const window = readSessionHistory(this.db, owner);
+    const evidence = this.resolve(owner, maxContextBytes, false, signal, window);
+    return { window, evidence };
+  }
+
   // Only a live, server-reserved turn can materialize conversational text.
   // Read the message bindings and the event window under one SQLite lock.
   forChat(owner: SessionOwner, turn: ActiveChatTurn, agent: boolean, signal: AbortSignal) {

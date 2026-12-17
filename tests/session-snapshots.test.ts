@@ -168,7 +168,7 @@ test("interrupted snapshot write leaves the previous evidence and original event
   assert.equal(f.view.compact(f.owner).state, "complete");
 });
 
-test("schema 12 fixture rolls back DDL and data on a failed migration, then reopens at 13", t => {
+test("schema 12 fixture rolls back DDL and data on a failed migration, then migrates through 13 and reopens at 14", t => {
   const f = fixture();
   t.after(() => f.clean());
   f.append(25);
@@ -186,8 +186,10 @@ test("schema 12 fixture rolls back DDL and data on a failed migration, then reop
   assert.equal(f.db.sql.prepare("SELECT name FROM sqlite_master WHERE name='execution_events_owner_session'").get(), undefined);
   assert.deepEqual(f.identities(), original);
   f.db.sql.exec("DROP TABLE session_snapshots");
-  f.reopen();
+  migrateSessionSnapshots(f.db);
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 13);
+  f.reopen();
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 14);
   assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
   assert.deepEqual(f.identities(), original);

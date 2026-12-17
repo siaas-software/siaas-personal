@@ -115,6 +115,51 @@ export function migrateSessionSnapshots(db: LocalDatabase) {
   });
 }
 
+// Grants contain references only. Consent covers one session as it exists now,
+// never future messages, replacement evidence or a move between projects.
+export function migrateRecallGrants(db: LocalDatabase) {
+  if (db.sql.prepare("PRAGMA user_version").get()?.user_version !== 13)
+    throw new Error("Unexpected recall schema version.");
+  db.transaction(() => {
+    db.sql.exec(`
+      CREATE TABLE IF NOT EXISTS recall_grants (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        owner_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+        recipient_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        owner_revision TEXT NOT NULL,
+        recipient_revision TEXT NOT NULL,
+        granted_at TEXT NOT NULL,
+        CHECK(owner_id <> recipient_id),
+        PRIMARY KEY(session_id, recipient_id)
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS recall_inbox
+        ON recall_grants(project_id, recipient_id, granted_at DESC, session_id);
+      CREATE INDEX IF NOT EXISTS recall_owner ON recall_grants(owner_id);
+      CREATE TRIGGER IF NOT EXISTS recall_member_move AFTER UPDATE OF project_id ON assistants
+        WHEN OLD.project_id <> NEW.project_id
+        BEGIN
+          DELETE FROM recall_grants WHERE owner_id=OLD.id OR recipient_id=OLD.id;
+        END;
+      CREATE TRIGGER IF NOT EXISTS recall_session_move AFTER UPDATE OF assistant_id ON conversations
+        WHEN OLD.assistant_id <> NEW.assistant_id
+        BEGIN DELETE FROM recall_grants WHERE session_id=OLD.id; END;
+      CREATE TRIGGER IF NOT EXISTS recall_message_change AFTER UPDATE ON messages
+        BEGIN DELETE FROM recall_grants WHERE session_id IN (OLD.conversation_id, NEW.conversation_id); END;
+    `);
+    for (const [table, column] of [["messages", "conversation_id"], ["execution_events", "session_id"]]) {
+      for (const [operation, row] of [["INSERT", "NEW"], ["DELETE", "OLD"]]) {
+        db.sql.exec(`CREATE TRIGGER IF NOT EXISTS recall_${table}_${operation} AFTER ${operation} ON ${table}
+          BEGIN DELETE FROM recall_grants WHERE session_id=${row}.${column}; END;`);
+      }
+    }
+    db.sql.prepare(`SELECT owner_revision, recipient_revision FROM recall_grants LIMIT 0`).all();
+    if (db.sql.prepare("SELECT 1 FROM recall_grants LIMIT 1").get())
+      throw new Error("Cannot inherit grants during recall migration.");
+    db.sql.exec("PRAGMA user_version=14");
+  });
+}
+
 export class LocalDatabase {
   readonly sql: DatabaseSync;
   constructor(readonly directory = dataDirectory()) {
@@ -126,7 +171,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 13)
+    if (version.user_version > 14)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -265,6 +310,7 @@ export class LocalDatabase {
     // RC8 runs only inside its own verified installation or isolated fixtures.
     // The index and derived records share the event log's transaction boundary.
     if (version.user_version < 13) migrateSessionSnapshots(this);
+    if (version.user_version < 14) migrateRecallGrants(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,

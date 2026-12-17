@@ -17,10 +17,11 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
     const { db, tenantId } = await localWorkspace(req);
-    const { conversation_id, question, language, action_id } = z
+    const { conversation_id, question, language, action_id, recall } = z
       .object({
         language: z.enum(["en", "it"]).default("en"),
         conversation_id: uuid,
+        recall: z.boolean().default(false),
         action_id: z.string().min(1).max(100).optional(),
         question: z.string().trim().min(1).max(1800),
       })
@@ -61,6 +62,9 @@ export async function POST(req: Request) {
       conversation_id,
       role: "user",
       content: question,
+      // Do not feed a recall-assisted answer back into subsequent history,
+      // especially after a revocation or a switch to a tool-capable model.
+      ...(recall ? { recall_requested: true } : {}),
       ...(action ? { action_id: action.id, action_name: action.name } : {}),
     }, {
       id: responseId,
@@ -112,6 +116,7 @@ export async function POST(req: Request) {
                 action,
                 language,
                 chatTurn: { traceId, lease },
+                recall,
                 conversationId: conversation_id,
                 signal: AbortSignal.any([agentAbort.signal, req.signal]),
                 emit(event: AssistantExecutionEvent) {
