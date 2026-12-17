@@ -2218,6 +2218,7 @@ function Chat({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          request_id: localId,
           conversation_id: id,
           question,
           ...(action ? { action_id: action.id } : {}),

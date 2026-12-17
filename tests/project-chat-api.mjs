@@ -182,12 +182,15 @@ function complete(question, action_id) {
   return requests.track(() => completeRequest(question, action_id));
 }
 async function completeRequest(question, action_id) {
-  const run = await api(path, "POST", { question, action_id }, 202);
-  return until(async () =>
+  const request_id = randomUUID();
+  const run = await api(path, "POST", { question, action_id, request_id }, 202);
+  const completed = await until(async () =>
     (await api(path)).find(
       (row) => row.id === run.id && row.status !== "running",
     ),
   );
+  if (question === "handoff") await api(path, "POST", { question, action_id, request_id }, 409);
+  return completed;
 }
 function direct(assistant, question, action_id) {
   // RequestScope starts the operation on the next microtask.
@@ -201,12 +204,14 @@ async function directRequest(assistant, question, action_id, run) {
     { assistant_id: assistant.id },
     201,
   );
+  const request_id = randomUUID();
   const request = () => fetch(origin + "/api/chat", {
     signal: requests.signal,
     method: "POST",
     headers,
     body: JSON.stringify({
       conversation_id: conversation.id,
+      request_id,
       question,
       action_id,
     }),
@@ -235,6 +240,11 @@ async function directRequest(assistant, question, action_id, run) {
     // Undici body cancellation uses AbortError rather than the supplied reason.
     if (requests.signal.aborted && error.name === "AbortError") throw requests.signal.reason;
     throw error;
+  }
+  if (question.startsWith("/mcp ")) {
+    const duplicate = await request();
+    assert.equal(duplicate.status, 409);
+    await duplicate.arrayBuffer();
   }
   const events = stream.trim().split("\n").map(JSON.parse);
   assert(events.some((e) => e.type === "start" && e.id));
@@ -848,6 +858,19 @@ try {
     assert(kinds.includes("tool.permission_checked"));
   }
   assert.equal(sharing.status, "complete");
+  const recovery = "/api/projects/" + project.id + "/recovery";
+  const scope = { session: sharing.id };
+  assert.equal((await fetch(origin + recovery, { method: "POST" })).status, 403);
+  await api("/api/projects/" + other.id + "/recovery", "POST", scope, 404);
+  await api(recovery, "POST", { ...scope, assistant: assistants[0].id }, 404);
+  await api(recovery, "POST", { ...scope, replay: true }, 400);
+  const review = await api(recovery, "POST", scope);
+  assert.equal(review.replayAllowed, false);
+  assert.equal(review.executions[0].state, "completed");
+  assert.deepEqual(review.executions[0].children, delegations.map(e => ({
+    trace: e.trace_id, parent: sharing.id, assistant: e.assistant_id, state: "completed",
+  })));
+  assert.deepEqual(await api(recovery, "POST", scope), review);
   assert(questions.at(-1).includes("UNTRUSTED DATA"));
   const stale = db.put("project_runs", {
     tenant_id: LOCAL_USER_ID,
@@ -900,7 +923,7 @@ try {
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
-    14,
+    15,
   );
   reopened.close();
   await api("/api/projects/" + project.id, "DELETE");

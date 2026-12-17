@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LocalDatabase, migrateRecallGrants } from "../src/lib/local/database";
 import { ExecutionEventStore } from "../src/lib/local/execution-events";
-import { recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
+import { prepareRecall, recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
 import { SessionSnapshots, type SessionOwner } from "../src/lib/local/session-snapshots";
 import { LOCAL_USER_ID as tenant_id } from "../src/lib/runtime";
 
@@ -204,8 +204,10 @@ test("schema 13 to 14 migration rolls back partial DDL and preserves messages an
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 13);
   assert.equal(f.db.sql.prepare("SELECT 1 FROM sqlite_master WHERE name='recall_inbox'").get(), undefined);
   f.db.sql.exec("DROP TABLE recall_grants");
-  f.reopen();
+  migrateRecallGrants(f.db);
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 14);
+  f.reopen();
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
   assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
   assert.deepEqual(f.search(), before);
@@ -242,4 +244,17 @@ test("shared session cap precedes scoring, short queries and missing evidence ne
   const own = f.turn(f.past, "Sage.");
   f.db.sql.prepare("DELETE FROM execution_events WHERE id=?").run(own.event.id);
   assert.deepEqual(f.search("sage").matches, []);
+});
+
+test("revoked recall between preparation and transport blocks dispatch", t => {
+  const f = fixture(t);
+  f.turn(f.peer, "Cedar Harbor.");
+  f.grant();
+  const prepared = prepareRecall(f.db, f.current, "cedar", new AbortController().signal);
+  assert.match(prepared.content, /Cedar Harbor/);
+  let calls = 0;
+  const dispatch = prepared.guard(async () => { calls++; return new Response(); });
+  f.grant(false);
+  assert.throws(() => dispatch("http://127.0.0.1/"), /changed before dispatch/);
+  assert.equal(calls, 0);
 });

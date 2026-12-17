@@ -1,3 +1,4 @@
+import { duplicateRequest, migrateExecutionCheckpoints, reconcileExecutions, reserveExecution } from "./execution-recovery";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
 import { researchSettingsSchema } from "../research";
@@ -171,7 +172,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 14)
+    if (version.user_version > 15)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -311,6 +312,8 @@ export class LocalDatabase {
     // The index and derived records share the event log's transaction boundary.
     if (version.user_version < 13) migrateSessionSnapshots(this);
     if (version.user_version < 14) migrateRecallGrants(this);
+    if (version.user_version < 15) migrateExecutionCheckpoints(this);
+    reconcileExecutions(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,
@@ -506,9 +509,10 @@ export class LocalDatabase {
       return { data: null, error: e as Error };
     }
   }
-  startChatTurn(conversationId: string, user: Row, assistant: Row) {
+  startChatTurn(conversationId: string, user: Row, assistant: Row, requestId?: string) {
     return this.transaction(() => {
       const now = Date.now();
+      if (duplicateRequest(this, requestId)) return { status: "duplicate" as const };
       const windowMs = 60_000;
       const threshold = this.sql.prepare(`
         SELECT json_extract(body, '$.created_at') AS created
@@ -532,16 +536,22 @@ export class LocalDatabase {
         throw new Error("Invalid chat turn owner.");
       const binding = { chat_trace_id: randomUUID(), chat_project_revision: owner.project_revision };
       this.put("messages", { ...user, ...binding, created_at: new Date(now).toISOString() });
-      this.put("messages", { ...assistant, ...binding, created_at: new Date(now + 1).toISOString() });
+      const reply = this.put("messages", { ...assistant, ...binding, created_at: new Date(now + 1).toISOString() });
       if (!existing) {
         const conversation = this.get("conversations", conversationId)!;
         this.put("conversations", { ...conversation, title: user.content.slice(0, 80) }, true);
       }
+      reserveExecution(this, { projectId: owner.project_id, sessionId: conversationId, traceId: binding.chat_trace_id },
+        lease, this.get("conversations", conversationId)!.lease_until, requestId,
+        { assistant: owner.id, reply: reply.id });
       return { status: "accepted" as const, lease, traceId: binding.chat_trace_id };
     });
   }
   private call(name: string, a: Row): any {
     if (name === "claim_conversation") {
+      reconcileExecutions(this, { session: a.target_conversation });
+      if (this.sql.prepare("SELECT 1 FROM execution_checkpoints WHERE session=? AND active=1")
+          .get(a.target_conversation)) return null;
       const c = this.get("conversations", a.target_conversation);
       if (!c || (c.lease_until && c.lease_until > new Date().toISOString()))
         return null;

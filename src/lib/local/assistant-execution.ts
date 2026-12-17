@@ -1,3 +1,4 @@
+import { assertExecution, beginExecution, finishExecution } from "./execution-recovery";
 import { skillGuidance } from "./project-skills";
 import { runNativeOperation, type ToolTrace } from "./native-permissions";
 import { randomUUID } from "node:crypto";
@@ -15,7 +16,7 @@ import {
 } from "../ollama";
 import { structuredChat } from "../structured/chat";
 import { SessionSnapshots } from "./session-snapshots";
-import { recallHistory } from "./historical-recall";
+import { prepareRecall } from "./historical-recall";
 import { SESSION_HISTORY_POLICY, type ActiveChatTurn } from "./session-history";
 import { ExecutionEventStore } from "./execution-events";
 import { rejectRetiredCommand, localIntent, executeLocalChat } from "./chat-router";
@@ -50,6 +51,8 @@ export type AssistantExecutionResult = {
  */
 type AssistantTaskOptions = {
   projectRunId?: string;
+  projectLease?: string;
+  commitResult?: (result: AssistantExecutionResult) => void;
   db: LocalDatabase;
   assistant: Pick<
     Assistant,
@@ -78,32 +81,44 @@ export async function executeAssistantTask(options: AssistantTaskOptions): Promi
     sessionId: options.projectRunId ?? options.conversationId ?? randomUUID(),
     traceId: options.chatTurn?.traceId ?? randomUUID(),
     parentTraceId: options.projectRunId,
+    lease: options.chatTurn?.lease ?? options.projectLease,
+  };
+  const record = (kind: "router.decision" | "model.completed", details: Parameters<typeof store.append>[0]["details"]) => {
+    const write = () => {
+      if (scope.lease) assertExecution(options.db, scope, scope.assistantId);
+      store.append({ ...scope, kind, details });
+    };
+    if (scope.lease) options.db.transaction(write);
+    else write();
   };
   const terminalScope = () => ({ ...scope,
     assistantId: options.db.get("assistants", scope.assistantId)?.project_id === scope.projectId ? scope.assistantId : null,
   });
   const started = performance.now();
-  store.append({ ...scope, kind: options.projectRunId ? "assistant.delegated" : "session.started" });
+  if (scope.lease) beginExecution(options.db, scope, scope.assistantId);
+  else store.append({ ...scope, kind: options.projectRunId ? "assistant.delegated" : "session.started" });
+  const finish = (state: "cancelled" | "failed" | "completed", result?: AssistantExecutionResult) => {
+    const duration = Math.round(performance.now() - started);
+    if (scope.lease) finishExecution(options.db, scope, scope.assistantId, state,
+      () => { if (result) options.commitResult?.(result); }, duration);
+    else store.append({ ...terminalScope(), kind: `execution.${state}`, details: { duration_ms: duration } });
+  };
   let result: AssistantExecutionResult;
   try {
     result = await runAssistantTask(options, scope, (executionPath) => {
-      store.append({ ...scope, kind: "router.decision", details: { execution_path: executionPath } });
+      record("router.decision", { execution_path: executionPath });
     });
   } catch (error) {
-    store.append({ ...terminalScope(), kind: options.signal.aborted ? "execution.cancelled" : "execution.failed" });
+    finish(options.signal.aborted ? "cancelled" : "failed");
     throw error;
   }
-  if (result.executionPath.startsWith("model") && (result.inputTokens !== null || result.outputTokens !== null))
-    store.append({ ...terminalScope(), kind: "model.completed", details: {
+  if (!options.signal.aborted && result.executionPath.startsWith("model") && (result.inputTokens !== null || result.outputTokens !== null))
+    record("model.completed", {
       ...(result.inputTokens !== null ? { input_tokens: result.inputTokens } : {}),
       ...(result.outputTokens !== null ? { output_tokens: result.outputTokens } : {}),
-    } });
-  store.append({
-    ...terminalScope(),
-    kind: options.signal.aborted ? "execution.cancelled" :
-      result.status === "complete" ? "execution.completed" : "execution.failed",
-    details: { duration_ms: Math.round(performance.now() - started) },
-  });
+    });
+  if (options.signal.aborted) result = { ...result, status: "error", error: "Execution cancelled." };
+  finish(options.signal.aborted ? "cancelled" : result.status === "complete" ? "completed" : "failed", result);
   return result;
 }
 
@@ -295,7 +310,8 @@ async function runAssistantTask(
         const recallOwner = options.recall && session && options.conversationId && !action
           ? { projectId: assistant.project_id, assistantId: assistant.id, sessionId: options.conversationId }
           : null;
-        const recall = recallOwner ? JSON.stringify(recallHistory(db, recallOwner, question, signal)) : null;
+        const prepared = recallOwner ? prepareRecall(db, recallOwner, question, signal) : null;
+        const recall = prepared?.content;
         const messages: OllamaMessage[] = [
           {
             role: "system",
@@ -332,13 +348,7 @@ async function runAssistantTask(
         for await (const event of streamLocal(
           modelId!,
           messages,
-          recallOwner ? (input, init) => {
-            // streamLocal can yield while preparing transport. Recheck the
-            // projection immediately before dispatch, including any revocation.
-            if (JSON.stringify(recallHistory(db, recallOwner, question, signal)) !== recall)
-              throw new Error("Historical recall changed before dispatch.");
-            return fetch(input, init);
-          } : fetch,
+          prepared ? prepared.guard(fetch) : fetch,
           {
             assistantId: assistant.id,
             projectId: assistant.project_id,

@@ -144,6 +144,7 @@ export function ProjectChat({
       const run = await request<Run>(path, {
         method: "POST",
         body: JSON.stringify({
+          request_id: crypto.randomUUID(),
           question: question.trim(),
           action_id: selectedAction || undefined,
           language: it ? "it" : "en",

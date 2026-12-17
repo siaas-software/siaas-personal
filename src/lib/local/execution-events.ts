@@ -120,7 +120,7 @@ export class ExecutionEventStore {
     if (!EXECUTION_EVENT_KINDS.includes(input.kind))
       throw new Error("Unknown execution event kind.");
     const details = validatedDetails(input.details);
-    return this.db.transaction(() => {
+    const write = () => {
       this.project(input.projectId);
       if (input.assistantId) this.assistant(input.projectId, input.assistantId);
       const previous = this.db.sql.prepare(
@@ -165,7 +165,8 @@ export class ExecutionEventStore {
           record.sequence, record.kind, record.created_at, JSON.stringify(details)
         );
       return record;
-    });
+    };
+    return this.db.sql.isTransaction ? write() : this.db.transaction(write);
   }
 
   private read(sql: string, values: (string | number)[]): ExecutionEventRecord[] {

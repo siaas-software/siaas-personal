@@ -177,3 +177,20 @@ export function recallHistory(db: LocalDatabase, current: SessionOwner, query: s
     return result;
   });
 }
+
+// streamLocal can yield while preparing transport. Recheck the projection
+// immediately before every dispatch, including retries.
+export function prepareRecall(db: LocalDatabase, current: SessionOwner, query: string, signal: AbortSignal) {
+  const projection = () => JSON.stringify(recallHistory(db, current, query, signal));
+  const content = projection();
+  return {
+    content,
+    guard(request: typeof fetch): typeof fetch {
+      return (input, init) => {
+        signal.throwIfAborted();
+        if (projection() !== content) throw new Error("Historical recall changed before dispatch.");
+        return request(input, init);
+      };
+    },
+  };
+}
