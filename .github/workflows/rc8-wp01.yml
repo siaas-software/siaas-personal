@@ -1,0 +1,76 @@
+name: RC8 WP01 review closure
+on:
+  push:
+    branches: ['qualification/rc8-wp01-review-20261217']
+    paths: ['.github/workflows/rc8-wp01.yml']
+permissions: {}
+concurrency:
+  group: rc8-wp01-isolated
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      CANDIDATE_SHA: 19ffeacba03e48cec35b56f974c81ab85794db85
+      CANDIDATE_TREE: 4e1d0e628cbfec6a31dd80b5860c5fa81597d420
+      NEXT_TELEMETRY_DISABLED: '1'
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 19ffeacba03e48cec35b56f974c81ab85794db85
+          fetch-depth: 10
+          persist-credentials: false
+      - name: Verify pinned source, Node, npm, SQLite, L1 then scoped L2
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ runner.environment }}" = github-hosted
+          test "$(id -u)" -ne 0
+          test "$(uname -m)" = x86_64
+          grep -Fx 'ID=ubuntu' /etc/os-release
+          grep -Fx 'VERSION_ID="22.04"' /etc/os-release
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CANDIDATE_TREE"
+          test "$(git rev-parse HEAD:package-lock.json)" = 55b0bcd545ac223f5d91537c039ed6fe24fc78b5
+          test -z "$(git status --porcelain)"
+          echo "Candidate $CANDIDATE_SHA tree $CANDIDATE_TREE workflow $GITHUB_SHA run $GITHUB_RUN_ID"
+          git diff --check 67d1c9f930c4a2d474cc9e89fbaae981f2d6efee...HEAD
+          echo "EXIT 0 git diff --check"
+          export HOME=$(mktemp -d "$RUNNER_TEMP/wp01-home-XXXXXXXX")
+          export TMPDIR=$(mktemp -d "$RUNNER_TEMP/wp01-tmp-XXXXXXXX")
+          archive=node-v24.24.0-linux-x64.tar.gz
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 90 "https://nodejs.org/dist/v24.24.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/$archive" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
+          export npm_execpath="$(realpath "$(command -v npm)")"
+          test "$(node -v)" = v24.24.0
+          test "$(npm -v)" = 11.21.3
+          node -v
+          npm -v
+          node -e 'const d=new(require("node:sqlite").DatabaseSync)(":memory:"); console.log(d.prepare("SELECT sqlite_version() AS sqlite").get()); d.close()'
+          check() {
+            echo "BEGIN $*"
+            local status=0
+            "$@" > "$RUNNER_TEMP/receipt" 2>&1 || status=$?
+            sed -E 's#(/home/runner|/tmp)/[^[:space:]"]+#<fixture-path>#g;s#(gh[pousr]_|github_pat_)[a-zA-Z0-9_]+#<redacted>#g;s#(Bearer |[Aa]uthorization: |[Kk]ey: )[^[:space:]]+#\1<redacted>#g;s/^/  /' "$RUNNER_TEMP/receipt"
+            echo "EXIT $status $*"
+            return "$status"
+          }
+          check node scripts/verified-ci.mjs
+          check node --import tsx --test tests/session-history.test.ts tests/session-snapshots.test.ts tests/execution-events.test.ts
+          check npm run typecheck
+          echo 'L1 complete, starting affected L2'
+          check node --import tsx --test tests/tool-permission-gateway.test.ts tests/operation-approval.test.ts tests/project-chat-integration.test.ts
+          check node --import tsx --test tests/chat-failure.test.ts tests/local-agent.test.ts
+          check npm run desktop:build
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/pw-browsers"
+          check node node_modules/playwright/cli.js install chromium --only-shell
+          check env SIAAS_TEST_UI=1 SIAAS_TEST_SESSION=1 npm run test:chat
+          check node --import tsx tests/project-chat-api.mjs --ui
+          git diff --exit-code --stat
