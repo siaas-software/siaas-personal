@@ -461,7 +461,12 @@ try {
       for (const lang of ["en", "it"]) {
         await page.goto(origin + "/?project=" + project.id + "&lang=" + lang);
         const startedAt = performance.now();
-        const run = complete("List sources", "builtin:list-sources");
+        // A pending permission cannot complete during the responsive layout checks.
+        const submission = requests.track(() => api(path, "POST", {
+          question: "List sources",
+          action_id: "builtin:list-sources",
+          request_id: randomUUID(),
+        }, 202));
         const prompt = page.getByRole("region", { name: lang === "it" ? "Richiesta di approvazione" : "Approval request" });
         await prompt.waitFor({ timeout: 4500 });
         assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
@@ -472,9 +477,18 @@ try {
         await prompt.locator("summary").focus();
         await page.keyboard.press("Enter");
         assert(await prompt.locator("pre").isVisible());
+        const run = await submission;
+        const { pending } = await api("/api/projects/" + project.id + "/approvals");
+        assert.equal(pending.length, 1);
+        assert.equal(pending[0].sessionId, run.id);
+        assert.equal(pending[0].operation, "list_sources");
+        assert.equal((await api(path)).find(row => row.id === run.id)?.status, "running");
         const approveAt = performance.now();
         await prompt.getByRole("button", { name: lang === "it" ? "Approva" : "Approve", exact: true }).click({ timeout: 4500 });
-        assert.equal((await run).status, "complete");
+        const completed = await until(async () =>
+          (await api(path)).find(row => row.id === run.id && row.status !== "running"),
+        );
+        assert.equal(completed.status, "complete");
         console.log("Project approval", lang, "ms", {
           toVisible: Math.round(visibleAt-startedAt), layoutAndKeyboard: Math.round(approveAt-visibleAt),
           clickToCompletion: Math.round(performance.now()-approveAt), total: Math.round(performance.now()-startedAt),
