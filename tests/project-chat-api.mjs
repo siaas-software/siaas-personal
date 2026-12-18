@@ -9,6 +9,8 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { ExecutionEventStore } from "../src/lib/local/execution-events.ts";
+import { randomUUID } from "node:crypto";
 import { LocalDatabase } from "../src/lib/local/database.ts";
 import { LOCAL_USER_ID } from "../src/lib/runtime.ts";
 
@@ -180,12 +182,15 @@ function complete(question, action_id) {
   return requests.track(() => completeRequest(question, action_id));
 }
 async function completeRequest(question, action_id) {
-  const run = await api(path, "POST", { question, action_id }, 202);
-  return until(async () =>
+  const request_id = randomUUID();
+  const run = await api(path, "POST", { question, action_id, request_id }, 202);
+  const completed = await until(async () =>
     (await api(path)).find(
       (row) => row.id === run.id && row.status !== "running",
     ),
   );
+  if (question === "handoff") await api(path, "POST", { question, action_id, request_id }, 409);
+  return completed;
 }
 function direct(assistant, question, action_id) {
   // RequestScope starts the operation on the next microtask.
@@ -199,12 +204,14 @@ async function directRequest(assistant, question, action_id, run) {
     { assistant_id: assistant.id },
     201,
   );
+  const request_id = randomUUID();
   const request = () => fetch(origin + "/api/chat", {
     signal: requests.signal,
     method: "POST",
     headers,
     body: JSON.stringify({
       conversation_id: conversation.id,
+      request_id,
       question,
       action_id,
     }),
@@ -233,6 +240,11 @@ async function directRequest(assistant, question, action_id, run) {
     // Undici body cancellation uses AbortError rather than the supplied reason.
     if (requests.signal.aborted && error.name === "AbortError") throw requests.signal.reason;
     throw error;
+  }
+  if (question.startsWith("/mcp ")) {
+    const duplicate = await request();
+    assert.equal(duplicate.status, 409);
+    await duplicate.arrayBuffer();
   }
   const events = stream.trim().split("\n").map(JSON.parse);
   assert(events.some((e) => e.type === "start" && e.id));
@@ -367,6 +379,7 @@ try {
   if (process.argv.includes("--ui")) {
     const { chromium } = await import("playwright");
     const browser = await chromium.launch({
+      chromiumSandbox: true,
       headless: true,
       ...(process.env.CHROMIUM_EXECUTABLE_PATH
         ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }
@@ -447,18 +460,39 @@ try {
       await api(policyUrl, "PUT", { rules: [{capability:"documents.read",decision:"ask"}] });
       for (const lang of ["en", "it"]) {
         await page.goto(origin + "/?project=" + project.id + "&lang=" + lang);
-        const run = complete("List sources", "builtin:list-sources");
+        const startedAt = performance.now();
+        // A pending permission cannot complete during the responsive layout checks.
+        const submission = requests.track(() => api(path, "POST", {
+          question: "List sources",
+          action_id: "builtin:list-sources",
+          request_id: randomUUID(),
+        }, 202));
         const prompt = page.getByRole("region", { name: lang === "it" ? "Richiesta di approvazione" : "Approval request" });
         await prompt.waitFor({ timeout: 4500 });
         assert(await prompt.evaluate(node => node.parentElement.nextElementSibling?.classList.contains("chat-composer")));
         assert.match(await prompt.getByRole("timer").innerText(), /\d+/);
+        const visibleAt = performance.now();
         await checkApprovalLayouts(page, prompt, { language: lang, surface: "project" });
         await page.screenshot({path:`test-results/rc7-ui/project-approval-${lang}.png`,fullPage:true});
         await prompt.locator("summary").focus();
         await page.keyboard.press("Enter");
         assert(await prompt.locator("pre").isVisible());
+        const run = await submission;
+        const { pending } = await api("/api/projects/" + project.id + "/approvals");
+        assert.equal(pending.length, 1);
+        assert.equal(pending[0].sessionId, run.id);
+        assert.equal(pending[0].operation, "list_sources");
+        assert.equal((await api(path)).find(row => row.id === run.id)?.status, "running");
+        const approveAt = performance.now();
         await prompt.getByRole("button", { name: lang === "it" ? "Approva" : "Approve", exact: true }).click({ timeout: 4500 });
-        assert.equal((await run).status, "complete");
+        const completed = await until(async () =>
+          (await api(path)).find(row => row.id === run.id && row.status !== "running"),
+        );
+        assert.equal(completed.status, "complete");
+        console.log("Project approval", lang, "ms", {
+          toVisible: Math.round(visibleAt-startedAt), layoutAndKeyboard: Math.round(approveAt-visibleAt),
+          clickToCompletion: Math.round(performance.now()-approveAt), total: Math.round(performance.now()-startedAt),
+        });
       }
       // A direct approval belongs in its own conversation, even when the project
       // temporarily has a different chat in view.
@@ -687,6 +721,31 @@ try {
   const older = await api(scopedTrace + "&before=" + page.next);
   assert.equal(older.events[0].assistant_id, assistants[0].id);
   assert.notEqual(older.events[0].id, page.events[0].id);
+  {
+    const path = tracePath + "/session";
+    const session = randomUUID();
+    const owner = { assistant: assistants[0].id, session };
+    const pathFor = (id) => path + "?assistant=" + id + "&session=" + session;
+    const store = new ExecutionEventStore(db);
+    const baseline = calls;
+    const traceId = randomUUID();
+    for (let i = 0; i < 20; i++)
+      store.append({ projectId: project.id, assistantId: owner.assistant,
+        sessionId: session, traceId, kind: "router.decision", details: { execution_path: "help" } });
+    assert.equal((await fetch(origin + pathFor(owner.assistant))).status, 403);
+    await api(path, "POST", { ...owner, model: "unapproved" }, 400);
+    await api(path, "POST", { ...owner, assistant: stranger.id }, 404);
+    assert.equal((await api(pathFor(owner.assistant))).state, "absent");
+    const result = await api(path, "POST", owner);
+    assert.equal(result.state, "complete");
+    assert.equal(result.snapshot.summary.routes.help, 14);
+    assert.equal(result.context.data.originals.length, 6);
+    assert.deepEqual(await api(pathFor(owner.assistant)), result);
+    const isolated = await api(pathFor(assistants[1].id));
+    assert.equal(isolated.snapshot, null);
+    assert.deepEqual(isolated.context.data.originals, []);
+    assert.equal(calls, baseline, "compaction and inspection never call a model");
+  }
   for (const decision of ["ask", "deny"]) {
     const rules = [{ capability: "documents.read", decision }];
     await api(permissionsPath, "PUT", { rules });
@@ -820,6 +879,19 @@ try {
     assert(kinds.includes("tool.permission_checked"));
   }
   assert.equal(sharing.status, "complete");
+  const recovery = "/api/projects/" + project.id + "/recovery";
+  const scope = { session: sharing.id };
+  assert.equal((await fetch(origin + recovery, { method: "POST" })).status, 403);
+  await api("/api/projects/" + other.id + "/recovery", "POST", scope, 404);
+  await api(recovery, "POST", { ...scope, assistant: assistants[0].id }, 404);
+  await api(recovery, "POST", { ...scope, replay: true }, 400);
+  const review = await api(recovery, "POST", scope);
+  assert.equal(review.replayAllowed, false);
+  assert.equal(review.executions[0].state, "completed");
+  assert.deepEqual(review.executions[0].children, delegations.map(e => ({
+    trace: e.trace_id, parent: sharing.id, assistant: e.assistant_id, state: "completed",
+  })));
+  assert.deepEqual(await api(recovery, "POST", scope), review);
   assert(questions.at(-1).includes("UNTRUSTED DATA"));
   const stale = db.put("project_runs", {
     tenant_id: LOCAL_USER_ID,
@@ -872,7 +944,7 @@ try {
   assert.equal(reopened.get("project_runs", sharing.id).status, "complete");
   assert.equal(
     reopened.sql.prepare("PRAGMA user_version").get().user_version,
-    12,
+    15,
   );
   reopened.close();
   await api("/api/projects/" + project.id, "DELETE");

@@ -198,6 +198,7 @@ try {
     },
   });
   browser = await chromium.launch({
+    chromiumSandbox: true,
     executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
     headless: true,
   });
@@ -207,7 +208,7 @@ try {
   });
   if (!before) await page.addInitScript(() => {
     window.siaasDesktop = {
-      updateState: async () => ({version:"1.1.0-rc.7.2.1",supported:false}),
+      updateState: async () => ({version:"1.1.0-rc.8",supported:false}),
       onUpdateState: () => () => {},
       getSetupError: async () => "",
       onSetupProgress: () => () => {},
@@ -460,7 +461,7 @@ try {
     "PASS",
     before
       ? "RC7.1 comparison"
-      : "RC7.2.1 toolbar, preferences, responsive layout and pull lifecycle",
+      : "RC8 toolbar, preferences, responsive layout and pull lifecycle",
   );
 } catch (error) {
   if (browser)

@@ -34,7 +34,7 @@ export function fail(error: unknown) {
     { status: 500 },
   );
 }
-export async function localWorkspace(request?: Request) {
+function authorizeWorkspace(request?: Request) {
   if (request && !["GET", "HEAD"].includes(request.method)) {
     const origin = request.headers.get("origin");
     const expectedOrigin = isDesktop()
@@ -43,15 +43,29 @@ export async function localWorkspace(request?: Request) {
     if (!origin || origin !== expectedOrigin)
       throw new HttpError(403, "Origine della richiesta non valida.");
   }
-  if (isDesktop()) {
-    const { localClient } = await import("./local/database");
-    return {
-      db: localClient(),
-      tenantId: LOCAL_USER_ID,
-    };
-  }
-  throw new HttpError(403, "Open SIAAS Personal from the desktop application.");
+  if (!isDesktop()) throw new HttpError(403, "Open SIAAS Personal from the desktop application.");
 }
+
+export async function localWorkspace(request?: Request) {
+  authorizeWorkspace(request);
+  const { localClient } = await import("./local/database");
+  return { db: localClient(), tenantId: LOCAL_USER_ID };
+}
+
+export async function inspectWorkspace<T>(
+  request: Request,
+  read: (db: import("./local/database").LocalDatabase) => T,
+) {
+  authorizeWorkspace(request);
+  const { LocalDatabase } = await import("./local/database");
+  const db = new LocalDatabase(undefined, "inspect");
+  try {
+    return read(db);
+  } finally {
+    db.close();
+  }
+}
+
 export async function jsonBody(request: Request, maxBytes = 200_000) {
   const reader = request.body?.getReader();
   if (!reader) throw new HttpError(400, "Richiesta vuota.");

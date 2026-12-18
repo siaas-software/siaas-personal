@@ -197,6 +197,18 @@ export async function checkMcp({
         .prepare("SELECT details FROM execution_events WHERE trace_id=?")
         .all(pending.traceId);
       assert(!JSON.stringify(events).includes("scoped"));
+      const recovery = "/api/projects/" + project.id + "/recovery";
+      const scope = { session: pending.sessionId, assistant: assistant.id };
+      const view = await api(recovery, "POST", scope);
+      assert.equal(view.replayAllowed, false);
+      const execution = view.executions.find(e => e.trace === pending.traceId);
+      assert.equal(execution.state, "completed");
+      assert.deepEqual(execution.tools.filter(t => t.operation === "mcp_call").map(t => [t.safety, t.status]),
+        [["non-replayable", "completed"]]);
+      assert(!JSON.stringify(view).includes("scoped"));
+      assert.deepEqual(await api(recovery, "POST", scope), view);
+      await api(recovery, "POST", { ...scope, replay: true }, 400);
+      if (config.transport === "http") assert.equal(calls, 1);
       const cancelled = direct(assistant, command);
       const lastApproval = await until(async () => (await api(approvalRoute)).pending[0], cancelled);
       if (config.transport === "http") {

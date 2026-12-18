@@ -46,6 +46,7 @@ export type Project = {
   created_at: string;
 };
 export type Assistant = {
+  recall_enabled?: boolean;
   execution?: ExecutionPreference | null;
   id: string;
   tenant_id: string;
@@ -91,6 +92,10 @@ export type Source = {
   position: number;
 };
 export type Message = {
+  error?: string;
+  recovery_state?: string;
+  uncertain?: boolean;
+  memory_usage?: { partial: boolean; recalled?: number; shared?: number; incomplete?: boolean };
   execution_path?: string;
   action_id?: string;
   action_name?: string;

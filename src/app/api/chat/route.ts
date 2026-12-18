@@ -1,3 +1,7 @@
+import {
+  abandonExecution,
+  assertExecution,
+} from "@/lib/local/execution-recovery";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
@@ -17,10 +21,19 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
     const { db, tenantId } = await localWorkspace(req);
-    const { conversation_id, question, language, action_id } = z
+    const {
+      conversation_id,
+      question,
+      language,
+      action_id,
+      recall: requestedRecall,
+      request_id,
+    } = z
       .object({
         language: z.enum(["en", "it"]).default("en"),
         conversation_id: uuid,
+        request_id: uuid.optional(),
+        recall: z.boolean().default(false),
         action_id: z.string().min(1).max(100).optional(),
         question: z.string().trim().min(1).max(1800),
       })
@@ -42,6 +55,7 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (aError) throw aError;
     if (!assistant) throw new HttpError(404, "Assistente non trovato.");
+    const recall = requestedRecall && assistant.recall_enabled !== false && !action_id && !localIntent(question);
     const action = action_id ? getAction(db, action_id) : undefined;
     if (
       !assistant.model_id &&
@@ -55,35 +69,75 @@ export async function POST(req: Request) {
           : "This request needs a local model or a more specific question. Type /help.",
       );
     const responseId = randomUUID();
-    const turn = db.startChatTurn(conversation_id, {
-      tenant_id: tenantId,
-      assistant_id: assistant.id,
+    const turn = db.startChatTurn(
       conversation_id,
-      role: "user",
-      content: question,
-      ...(action ? { action_id: action.id, action_name: action.name } : {}),
-    }, {
-      id: responseId,
-      tenant_id: tenantId,
-      assistant_id: assistant.id,
-      conversation_id,
-      role: "assistant",
-      status: "pending",
-      model_id: assistant.model_id,
-    });
+      {
+        tenant_id: tenantId,
+        assistant_id: assistant.id,
+        conversation_id,
+        role: "user",
+        content: question,
+        // Do not feed a recall-assisted answer back into subsequent history,
+        // especially after a revocation or a switch to a tool-capable model.
+        ...(recall ? { recall_requested: true } : {}),
+        ...(action ? { action_id: action.id, action_name: action.name } : {}),
+      },
+      {
+        id: responseId,
+        tenant_id: tenantId,
+        assistant_id: assistant.id,
+        conversation_id,
+        role: "assistant",
+        status: "pending",
+        model_id: assistant.model_id,
+      },
+      request_id,
+    );
+    if (turn.status === "duplicate")
+      throw new HttpError(409, "Duplicate execution.");
     if (turn.status === "limited") {
       const seconds = turn.retryAfter;
-      const error = language === "it"
-        ? `Limite di 12 messaggi al minuto raggiunto. Riprova tra ${seconds} secondi.`
-        : `The 12-message-per-minute limit was reached. Try again in ${seconds} seconds.`;
-      return Response.json({ error }, {
-        status: 429,
-        headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" },
-      });
+      const error =
+        language === "it"
+          ? `Limite di 12 messaggi al minuto raggiunto. Riprova tra ${seconds} secondi.`
+          : `The 12-message-per-minute limit was reached. Try again in ${seconds} seconds.`;
+      return Response.json(
+        { error },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(seconds),
+            "Cache-Control": "no-store",
+          },
+        },
+      );
     }
     if (turn.status === "busy")
-      throw new HttpError(409, "Una risposta è già in corso in questa conversazione.");
-    const { lease, prior } = turn;
+      throw new HttpError(
+        409,
+        "Una risposta è già in corso in questa conversazione.",
+      );
+    const { lease, traceId } = turn;
+    const scope = {
+      projectId: assistant.project_id,
+      sessionId: conversation_id,
+      traceId,
+      lease,
+    };
+    const scopeOwner = assistant.id;
+    function pending() {
+      assertExecution(db, scope, scopeOwner, true);
+      const current = db.get("messages", responseId);
+      if (
+        !current ||
+        current.status !== "pending" ||
+        current.chat_trace_id !== traceId ||
+        current.assistant_id !== scopeOwner ||
+        current.conversation_id !== conversation_id
+      )
+        throw new Error("Chat turn changed.");
+      return current;
+    }
     try {
       let disconnected = false;
       const agentAbort = new AbortController();
@@ -111,10 +165,43 @@ export async function POST(req: Request) {
                 question,
                 action,
                 language,
-                history: prior.map((message) => ({
-                  role: message.role as "user" | "assistant",
-                  content: message.content,
-                })),
+                chatTurn: { traceId, lease },
+                recall,
+                commitResult(result) {
+                  db.put(
+                    "messages",
+                    {
+                      ...pending(),
+                      content: result.text || result.error || "",
+                      status: result.status,
+                      memory_usage: result.memoryUsage,
+                      error: result.error,
+                      sources: result.sources,
+                      ...(result.artifacts.length
+                        ? { artifacts: result.artifacts }
+                        : {}),
+                      ...(result.structuredAnalysis
+                        ? { structured_analysis: result.structuredAnalysis }
+                        : {}),
+                      agent_mode: result.agentMode,
+                      execution_path: result.executionPath,
+                      model_id: [
+                        "native-action",
+                        "arithmetic",
+                        "structured",
+                        "document",
+                        "website",
+                        "help",
+                        "clarify",
+                      ].includes(result.executionPath)
+                        ? null
+                        : assistant.model_id,
+                      input_tokens: result.inputTokens,
+                      output_tokens: result.outputTokens,
+                    },
+                    true,
+                  );
+                },
                 conversationId: conversation_id,
                 signal: AbortSignal.any([agentAbort.signal, req.signal]),
                 emit(event: AssistantExecutionEvent) {
@@ -133,69 +220,39 @@ export async function POST(req: Request) {
                     event.type === "artifacts" ||
                     Date.now() - savedAt > 1500
                   ) {
-                    const current = db.get("messages", responseId);
-                    if (!current) throw new Error("Conversation removed");
-                    db.put(
-                      "messages",
-                      {
-                        ...current,
-                        content: text,
-                        sources,
-                        ...(event.type === "steps"
-                          ? { agent_steps: event.steps }
-                          : {}),
-                        ...(event.type === "research"
-                          ? {
-                              research_warnings: event.warnings,
-                              research_missing: event.missing,
-                            }
-                          : {}),
-                        ...(event.type === "artifacts"
-                          ? { artifacts: event.artifacts }
-                          : {}),
-                      },
-                      true,
-                    );
+                    db.transaction(() => {
+                      const current = pending();
+                      db.put(
+                        "messages",
+                        {
+                          ...current,
+                          content: text,
+                          sources,
+                          ...(event.type === "steps"
+                            ? { agent_steps: event.steps }
+                            : {}),
+                          ...(event.type === "research"
+                            ? {
+                                research_warnings: event.warnings,
+                                research_missing: event.missing,
+                              }
+                            : {}),
+                          ...(event.type === "artifacts"
+                            ? { artifacts: event.artifacts }
+                            : {}),
+                        },
+                        true,
+                      );
+                    });
                     savedAt = Date.now();
                   }
                 },
                 async saveArtifacts(artifacts) {
-                  const current = db.get("messages", responseId);
-                  if (!current) throw new Error("Conversation removed");
-                  db.put("messages", { ...current, artifacts }, true);
+                  db.transaction(() => {
+                    db.put("messages", { ...pending(), artifacts }, true);
+                  });
                 },
               });
-              const { error: saveError } = await db
-                .from("messages")
-                .update({
-                  content: result.text || result.error || "",
-                  status: result.status,
-                  error: result.error,
-                  sources: result.sources,
-                  ...(result.artifacts.length
-                    ? { artifacts: result.artifacts }
-                    : {}),
-                  ...(result.structuredAnalysis
-                    ? { structured_analysis: result.structuredAnalysis }
-                    : {}),
-                  agent_mode: result.agentMode,
-                  execution_path: result.executionPath,
-                  model_id: [
-                    "native-action",
-                    "arithmetic",
-                    "structured",
-                    "document",
-                    "website",
-                    "help",
-                    "clarify",
-                  ].includes(result.executionPath)
-                    ? null
-                    : assistant.model_id,
-                  input_tokens: result.inputTokens,
-                  output_tokens: result.outputTokens,
-                })
-                .eq("id", responseId);
-              if (saveError) throw saveError;
               if (result.status === "error")
                 send({ type: "error", error: result.error, id: responseId });
               else send({ type: "done", id: responseId });
@@ -203,18 +260,15 @@ export async function POST(req: Request) {
               const message =
                 error instanceof OllamaError
                   ? error.message
-                  : "La risposta è stata interrotta. Riprova tra poco; il testo già ricevuto è conservato quando possibile.";
-              await db
-                .from("messages")
-                .update({ content: text || message, status: "error" })
-                .eq("id", responseId);
+                  : "Execution interrupted. Inspect the conversation before repeating / Esecuzione interrotta. Controlla la conversazione prima di ripetere.";
+              abandonExecution(
+                db,
+                traceId,
+                lease,
+                agentAbort.signal.aborted || req.signal.aborted,
+              );
               send({ type: "error", error: message });
             } finally {
-              await db
-                .from("conversations")
-                .update({ lease_token: null, lease_until: null })
-                .eq("id", conversation_id)
-                .eq("lease_token", lease);
               if (!disconnected) controller.close();
             }
           })();
@@ -235,15 +289,7 @@ export async function POST(req: Request) {
         },
       });
     } catch (error) {
-      await db
-        .from("messages")
-        .update({ status: "error" })
-        .eq("id", responseId);
-      await db
-        .from("conversations")
-        .update({ lease_token: null, lease_until: null })
-        .eq("id", conversation_id)
-        .eq("lease_token", lease);
+      abandonExecution(db, traceId, lease, req.signal.aborted);
       throw error;
     }
   } catch (error) {

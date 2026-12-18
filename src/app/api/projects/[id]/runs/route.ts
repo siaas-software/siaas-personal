@@ -4,7 +4,16 @@ import { z } from "zod";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
 import type { Assistant, Project } from "@/lib/catalog";
 import { getAction } from "@/lib/local/actions";
-import { ExecutionEventStore } from "@/lib/local/execution-events";
+import { randomUUID } from "node:crypto";
+import {
+  abandonExecution,
+  assertExecution,
+  beginExecution,
+  duplicateRequest,
+  finishExecution,
+  reconcileExecutions,
+  reserveExecution,
+} from "@/lib/local/execution-recovery";
 import { executeAssistantTask } from "@/lib/local/assistant-execution";
 import {
   executeProjectPlan,
@@ -26,11 +35,19 @@ function projectOrThrow(db: Database, id: string, tenantId: string) {
 }
 
 function recoverRuns(db: Database, projectId: string) {
+  reconcileExecutions(db, { project: projectId });
+  // Only legacy runs lack a checkpoint.
   for (const run of db
     .rows("project_runs")
     .filter(
       (row) => row.project_id === projectId && row.status === "running",
     )) {
+    if (
+      db.sql
+        .prepare("SELECT 1 FROM execution_checkpoints WHERE trace=?")
+        .get(run.id)
+    )
+      continue;
     if (
       !run.lease_until ||
       !Number.isFinite(Date.parse(run.lease_until)) ||
@@ -56,7 +73,7 @@ export async function GET(req: Request, { params }: Context) {
     const { db, tenantId } = await localWorkspace(req);
     const projectId = uuid.parse((await params).id);
     projectOrThrow(db, projectId, tenantId);
-    recoverRuns(db, projectId);
+    db.transaction(() => recoverRuns(db, projectId));
     const runs = db
       .rows("project_runs")
       .filter(
@@ -82,11 +99,13 @@ export async function DELETE(req: Request, { params }: Context) {
       .object({ run_id: uuid })
       .strict()
       .parse(await jsonBody(req, 1000));
-    const run = db.get("project_runs", run_id);
-    if (!run || run.project_id !== projectId || run.tenant_id !== tenantId)
-      throw new HttpError(404, "Esecuzione non trovata.");
-    if (run.status === "running")
-      db.put("project_runs", { ...run, cancel_requested: true }, true);
+    db.transaction(() => {
+      const run = db.get("project_runs", run_id);
+      if (!run || run.project_id !== projectId || run.tenant_id !== tenantId)
+        throw new HttpError(404, "Esecuzione non trovata.");
+      if (run.status === "running")
+        db.put("project_runs", { ...run, cancel_requested: true }, true);
+    });
     return Response.json({ ok: true });
   } catch (error) {
     return fail(error);
@@ -98,8 +117,9 @@ export async function POST(req: Request, { params }: Context) {
     const { db, tenantId } = await localWorkspace(req);
     const projectId = uuid.parse((await params).id);
     const project = projectOrThrow(db, projectId, tenantId);
-    const { question, language, action_id } = z
+    const { question, language, action_id, request_id } = z
       .object({
+        request_id: uuid.optional(),
         question: z.string().trim().min(1).max(1800),
         language: z.enum(["it", "en"]).default("en"),
         action_id: z.string().min(1).max(100).optional(),
@@ -125,7 +145,13 @@ export async function POST(req: Request, { params }: Context) {
         (a) => a.project_id === projectId && a.tenant_id === tenantId,
       ) as Assistant[];
     validateProjectParticipants(project, tenantId, config, members);
+    const lease = randomUUID();
+    const membership = new Map(
+      members.map((m) => [m.id, db.get("assistants", m.id)?.project_revision]),
+    );
     const run = db.transaction(() => {
+      if (duplicateRequest(db, request_id))
+        throw new HttpError(409, "Duplicate execution.");
       recoverRuns(db, projectId);
       if (
         db
@@ -138,7 +164,7 @@ export async function POST(req: Request, { params }: Context) {
           409,
           "Project execution in progress / Esecuzione in corso.",
         );
-      return db.put("project_runs", {
+      const saved = db.put("project_runs", {
         tenant_id: tenantId,
         project_id: projectId,
         question,
@@ -148,7 +174,12 @@ export async function POST(req: Request, { params }: Context) {
         steps: [],
         result: null,
       });
+      const root = { projectId, sessionId: saved.id, traceId: saved.id, lease };
+      reserveExecution(db, root, lease, saved.lease_until, request_id);
+      beginExecution(db, root);
+      return saved;
     });
+    const root = { projectId, sessionId: run.id, traceId: run.id, lease };
     const work = async () => {
       const abort = new AbortController();
       const signal = AbortSignal.any([
@@ -161,6 +192,7 @@ export async function POST(req: Request, { params }: Context) {
         const active = db.get("project_runs", run.id);
         if (!active || active.status !== "running" || active.cancel_requested)
           throw new Error("Execution cancelled / Esecuzione annullata.");
+        assertExecution(db, root);
         const latest = projectOrThrow(db, projectId, tenantId);
         const latestConfig = parseProjectOrchestration(latest.orchestration);
         if (
@@ -178,7 +210,12 @@ export async function POST(req: Request, { params }: Context) {
           );
         for (const id of config.assistant_ids) {
           const a = db.get("assistants", id);
-          if (!a || a.project_id !== projectId || a.tenant_id !== tenantId)
+          if (
+            !a ||
+            a.project_revision !== membership.get(id) ||
+            a.project_id !== projectId ||
+            a.tenant_id !== tenantId
+          )
             throw new Error(
               "Assistant membership changed / Appartenenza modificata.",
             );
@@ -192,10 +229,7 @@ export async function POST(req: Request, { params }: Context) {
           abort.abort(error);
         }
       }, 100);
-      const trace = new ExecutionEventStore(db);
-      const root = { projectId, sessionId: run.id, traceId: run.id };
       try {
-        trace.append({ ...root, kind: "session.started" });
         const result = await executeProjectPlan({
           project,
           tenantId,
@@ -212,36 +246,75 @@ export async function POST(req: Request, { params }: Context) {
             const latest = check();
             currentAssistantId = assistantId;
             const assistant = db.get("assistants", assistantId) as Assistant;
-            const saved = db.get("project_runs", run.id)!;
-            const index = saved.steps.length;
-            db.put(
-              "project_runs",
-              {
-                ...saved,
-                steps: [
-                  ...saved.steps,
-                  {
-                    assistant_id: assistantId,
-                    status: "running",
-                    text: "",
-                    sources: [],
-                    artifacts: [],
-                  },
-                ],
-              },
-              true,
-            );
+            const index = db.transaction(() => {
+              check();
+              const saved = db.get("project_runs", run.id)!;
+              const index = saved.steps.length;
+              db.put(
+                "project_runs",
+                {
+                  ...saved,
+                  steps: [
+                    ...saved.steps,
+                    {
+                      assistant_id: assistantId,
+                      status: "running",
+                      text: "",
+                      sources: [],
+                      artifacts: [],
+                    },
+                  ],
+                },
+                true,
+              );
+              return index;
+            });
             const updateStep = (changes: Record<string, unknown>) => {
-              const row = db.get("project_runs", run.id);
-              if (!row || row.status !== "running")
-                throw new Error("Project run removed or expired.");
-              const steps = [...row.steps];
-              steps[index] = { ...steps[index], ...changes };
-              db.put("project_runs", { ...row, steps }, true);
+              const write = () => {
+                check();
+                const row = db.get("project_runs", run.id);
+                if (!row || row.status !== "running")
+                  throw new Error("Project run removed or expired.");
+                const steps = [...row.steps];
+                steps[index] = { ...steps[index], ...changes };
+                db.put("project_runs", { ...row, steps }, true);
+              };
+              if (db.sql.isTransaction) write();
+              else db.transaction(write);
             };
             let partial = "";
             let savedAt = 0;
+            let tooLong = false;
             const output = await executeAssistantTask({
+              projectLease: lease,
+              async saveArtifacts(artifacts) {
+                updateStep({
+                  artifacts: artifacts.filter((a) => a.content.length <= 32000),
+                });
+              },
+              commitResult(output) {
+                tooLong =
+                  output.text.length > 12000 ||
+                  output.artifacts.some((a) => a.content.length > 32000);
+                updateStep({
+                  text: output.text.slice(0, 12000),
+                  status: tooLong ? "error" : output.status,
+                  error: tooLong
+                    ? "Result exceeds project limits / Risultato oltre i limiti."
+                    : output.error,
+                  execution_path: output.executionPath,
+                  sources: output.sources,
+                  structured_analysis: output.structuredAnalysis,
+                  input_tokens: output.inputTokens,
+                  output_tokens: output.outputTokens,
+                  model_id: output.executionPath.startsWith("model")
+                    ? assistant.model_id
+                    : null,
+                  artifacts: output.artifacts.filter(
+                    (a) => a.content.length <= 32000,
+                  ),
+                });
+              },
               projectRunId: run.id,
               db,
               assistant,
@@ -280,74 +353,68 @@ export async function POST(req: Request, { params }: Context) {
               },
             });
             check();
-            const tooLong =
-              output.text.length > 12000 ||
-              output.artifacts.some((a) => a.content.length > 32000);
-            updateStep({
-              text: output.text.slice(0, 12000),
-              status: tooLong ? "error" : output.status,
-              error: tooLong
-                ? "Result exceeds project limits / Risultato oltre i limiti."
-                : output.error,
-              execution_path: output.executionPath,
-              sources: output.sources,
-              structured_analysis: output.structuredAnalysis,
-              input_tokens: output.inputTokens,
-              output_tokens: output.outputTokens,
-              model_id: output.executionPath.startsWith("model")
-                ? assistant.model_id
-                : null,
-              artifacts: output.artifacts.filter(
-                (a) => a.content.length <= 32000,
-              ),
-            });
             if (output.status === "error" || tooLong)
               throw new Error(output.error || "Result exceeds project limits.");
             return { status: "complete", text: output.text };
           },
         });
-        check();
-        const current = db.get("project_runs", run.id)!;
-        trace.append({ ...root, kind: "execution.completed" });
-        db.put(
-          "project_runs",
-          {
-            ...current,
-            status: "complete",
-            result: result.steps.at(-1)?.text,
-            lease_until: null,
-            completed_at: new Date().toISOString(),
-          },
-          true,
-        );
-      } catch (error) {
-        const current = db.get("project_runs", run.id);
-        if (current?.status === "running") {
-          trace.append({ ...root, kind: signal.aborted || current.cancel_requested ? "execution.cancelled" : "execution.failed" });
-          const message =
-            abort.signal.reason instanceof Error
-              ? abort.signal.reason.message
-              : error instanceof Error
-                ? error.message.slice(0, 500)
-                : "Execution interrupted.";
+        finishExecution(db, root, undefined, "completed", () => {
+          check();
+          const current = db.get("project_runs", run.id)!;
+
           db.put(
             "project_runs",
             {
               ...current,
-              status: "error",
-              error: message,
+              status: "complete",
+              result: result.steps.at(-1)?.text,
               lease_until: null,
-              steps: current.steps.map(
-                (step: { assistant_id: string; status: string }) =>
-                  step.assistant_id === currentAssistantId &&
-                  step.status === "running"
-                    ? { ...step, status: "error", error: message }
-                    : step,
-              ),
               completed_at: new Date().toISOString(),
             },
             true,
           );
+        });
+      } catch (error) {
+        const current = db.get("project_runs", run.id);
+        if (current?.status === "running") {
+          const cancelled = signal.aborted || !!current.cancel_requested;
+          try {
+            finishExecution(
+              db,
+              root,
+              undefined,
+              cancelled ? "cancelled" : "failed",
+              () => {
+                const current = db.get("project_runs", run.id)!;
+                const message =
+                  abort.signal.reason instanceof Error
+                    ? abort.signal.reason.message
+                    : error instanceof Error
+                      ? error.message.slice(0, 500)
+                      : "Execution interrupted.";
+                db.put(
+                  "project_runs",
+                  {
+                    ...current,
+                    status: "error",
+                    error: message,
+                    lease_until: null,
+                    steps: current.steps.map(
+                      (step: { assistant_id: string; status: string }) =>
+                        step.assistant_id === currentAssistantId &&
+                        step.status === "running"
+                          ? { ...step, status: "error", error: message }
+                          : step,
+                    ),
+                    completed_at: new Date().toISOString(),
+                  },
+                  true,
+                );
+              },
+            );
+          } catch {
+            abandonExecution(db, run.id, lease, cancelled);
+          }
         }
       } finally {
         clearInterval(timer);

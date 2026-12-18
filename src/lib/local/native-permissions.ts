@@ -1,3 +1,4 @@
+import { assertExecution, toolCheckpoint } from "./execution-recovery";
 import { randomUUID } from "node:crypto";
 import { ActionError } from "../actions";
 import { LOCAL_USER_ID } from "../runtime";
@@ -27,6 +28,7 @@ export type ToolTrace = {
   sessionId: string;
   traceId: string;
   parentTraceId?: string;
+  lease?: string;
 };
 
 export async function runNativeOperation<T>(
@@ -52,6 +54,7 @@ export async function runNativeOperation<T>(
   const capability = operations[operation];
   if ((operation === "mcp_call") !== Boolean(external)) throw new ActionError(403,"Invalid tool registration.");
   function policy() {
+    if (trace?.lease) assertExecution(db, trace, assistantId);
     const project = db.get("projects", scope.projectId);
     const assistant = db.get("assistants", assistantId);
     const member =
@@ -151,13 +154,18 @@ export async function runNativeOperation<T>(
       throw new ActionError(403, "Approval " + outcome + ".");
   }
   revalidate();
-  audit("tool.started");
+  const record = (kind: ExecutionEventKind, start?: string) =>
+    trace?.lease ? toolCheckpoint(db, trace, assistantId, operation, snapshot, () => {
+      if (!start) revalidate();
+      return audit(kind);
+    }, start) : audit(kind).id;
+  const started = record("tool.started");
   try {
     const result = await execute(revalidate, signal);
-    audit("tool.completed");
+    record("tool.completed", started);
     return result;
   } catch (error) {
-    audit(signal.aborted ? "tool.cancelled" : "tool.failed");
+    record(signal.aborted ? "tool.cancelled" : "tool.failed", started);
     throw error;
   }
 }

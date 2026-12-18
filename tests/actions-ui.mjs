@@ -7,7 +7,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
-const root = join(homedir(), ".siaas-personal-1.1.0-rc.7.2.1");
+const root = join(homedir(), ".siaas-personal-1.1.0-rc.8");
 const profile = join(root, "profile");
 assert.equal(process.platform, "linux");
 assert.equal(process.env.SIAAS_DISPOSABLE_UI, "1", "Requires an isolated test account");
@@ -84,7 +84,7 @@ const ollama = createServer(async (req, res) => {
 await new Promise((r) => ollama.listen(0, "127.0.0.1", r));
 try {
   app = await electron.launch({
-    executablePath: resolve("dist/linux-unpacked/siaas-rc721"),
+    executablePath: resolve("dist/linux-unpacked/siaas-rc8"),
     chromiumSandbox: true,
     args: [`--user-data-dir=${profile}`],
     env: {

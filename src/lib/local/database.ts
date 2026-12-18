@@ -1,3 +1,4 @@
+import { duplicateRequest, migrateExecutionCheckpoints, reconcileExecutions, reserveExecution } from "./execution-recovery";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
 import { researchSettingsSchema } from "../research";
@@ -62,9 +63,121 @@ export function dataDirectory() {
   if (!profile) throw Error("Missing verified profile.");
   return profile;
 }
+export function migrateSessionSnapshots(db: LocalDatabase) {
+  if (db.sql.prepare("PRAGMA user_version").get()?.user_version !== 12)
+    throw new Error("Unexpected session schema version.");
+  db.transaction(() => {
+    db.sql.exec(`
+    CREATE INDEX IF NOT EXISTS execution_events_owner_session
+      ON execution_events(project_id, assistant_id, session_id, sequence DESC);
+    CREATE TABLE IF NOT EXISTS session_snapshots (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      assistant_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+      session_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      algorithm TEXT NOT NULL,
+      model TEXT,
+      created_at TEXT NOT NULL,
+      state TEXT NOT NULL CHECK(state IN ('complete','incomplete','failed','stale')),
+      source_sequence_start INTEGER,
+      source_sequence_end INTEGER,
+      input_hash TEXT,
+      provenance TEXT,
+      summary TEXT,
+      checksum TEXT,
+      PRIMARY KEY(project_id, assistant_id, session_id),
+      CHECK(state <> 'complete' OR (
+        source_sequence_start IS NOT NULL AND source_sequence_start > 0 AND
+        source_sequence_end IS NOT NULL AND source_sequence_end >= source_sequence_start AND
+        input_hash IS NOT NULL AND length(input_hash) = 64 AND
+        checksum IS NOT NULL AND length(checksum) = 64 AND
+        provenance IS NOT NULL AND length(CAST(provenance AS BLOB)) <= 16384 AND
+        summary IS NOT NULL AND length(CAST(summary AS BLOB)) <= 2048
+      ))
+    ) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS snapshot_source_removed AFTER DELETE ON execution_events
+      BEGIN
+        UPDATE session_snapshots SET state='stale', provenance=NULL, summary=NULL
+        WHERE project_id=OLD.project_id AND assistant_id=OLD.assistant_id
+          AND session_id=OLD.session_id
+          AND OLD.sequence BETWEEN source_sequence_start AND source_sequence_end;
+      END;
+    CREATE TRIGGER IF NOT EXISTS snapshot_owner_changed AFTER UPDATE OF project_id ON assistants
+      WHEN OLD.project_id <> NEW.project_id
+      BEGIN
+        DELETE FROM session_snapshots WHERE project_id=OLD.project_id AND assistant_id=OLD.id;
+      END;
+    `);
+    // Refuse to advance past a partial or incompatible derived table.
+    db.sql.prepare(`SELECT project_id, assistant_id, session_id, version, algorithm, model,
+        created_at, state, source_sequence_start, source_sequence_end, input_hash,
+        provenance, summary, checksum FROM session_snapshots LIMIT 0`).all();
+    db.sql.exec("PRAGMA user_version=13");
+  });
+}
+
+// Grants contain references only. Consent covers one session as it exists now,
+// never future messages, replacement evidence or a move between projects.
+export function migrateRecallGrants(db: LocalDatabase) {
+  if (db.sql.prepare("PRAGMA user_version").get()?.user_version !== 13)
+    throw new Error("Unexpected recall schema version.");
+  db.transaction(() => {
+    db.sql.exec(`
+      CREATE TABLE IF NOT EXISTS recall_grants (
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        owner_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+        recipient_id TEXT NOT NULL REFERENCES assistants(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        owner_revision TEXT NOT NULL,
+        recipient_revision TEXT NOT NULL,
+        granted_at TEXT NOT NULL,
+        CHECK(owner_id <> recipient_id),
+        PRIMARY KEY(session_id, recipient_id)
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS recall_inbox
+        ON recall_grants(project_id, recipient_id, granted_at DESC, session_id);
+      CREATE INDEX IF NOT EXISTS recall_owner ON recall_grants(owner_id);
+      CREATE TRIGGER IF NOT EXISTS recall_member_move AFTER UPDATE OF project_id ON assistants
+        WHEN OLD.project_id <> NEW.project_id
+        BEGIN
+          DELETE FROM recall_grants WHERE owner_id=OLD.id OR recipient_id=OLD.id;
+        END;
+      CREATE TRIGGER IF NOT EXISTS recall_session_move AFTER UPDATE OF assistant_id ON conversations
+        WHEN OLD.assistant_id <> NEW.assistant_id
+        BEGIN DELETE FROM recall_grants WHERE session_id=OLD.id; END;
+      CREATE TRIGGER IF NOT EXISTS recall_message_change AFTER UPDATE ON messages
+        BEGIN DELETE FROM recall_grants WHERE session_id IN (OLD.conversation_id, NEW.conversation_id); END;
+    `);
+    for (const [table, column] of [["messages", "conversation_id"], ["execution_events", "session_id"]]) {
+      for (const [operation, row] of [["INSERT", "NEW"], ["DELETE", "OLD"]]) {
+        db.sql.exec(`CREATE TRIGGER IF NOT EXISTS recall_${table}_${operation} AFTER ${operation} ON ${table}
+          BEGIN DELETE FROM recall_grants WHERE session_id=${row}.${column}; END;`);
+      }
+    }
+    db.sql.prepare(`SELECT owner_revision, recipient_revision FROM recall_grants LIMIT 0`).all();
+    if (db.sql.prepare("SELECT 1 FROM recall_grants LIMIT 1").get())
+      throw new Error("Cannot inherit grants during recall migration.");
+    db.sql.exec("PRAGMA user_version=14");
+  });
+}
+
 export class LocalDatabase {
   readonly sql: DatabaseSync;
-  constructor(readonly directory = dataDirectory()) {
+  constructor(readonly directory = dataDirectory(), mode: "normal" | "inspect" = "normal") {
+    // The first HTTP request can itself be a recovery inspection. Never run
+    // startup reconciliation, migrations or directory creation on that path.
+    if (mode === "inspect") {
+      this.sql = new DatabaseSync(join(directory, "siaas.sqlite"), { readOnly: true });
+      try {
+        this.sql.exec("PRAGMA busy_timeout=5000");
+        if (this.sql.prepare("PRAGMA user_version").get()?.user_version !== 15)
+          throw new Error("Recovery inspection requires an initialized profile.");
+      } catch (error) {
+        this.sql.close();
+        throw error;
+      }
+      return;
+    }
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.sql = new DatabaseSync(join(directory, "siaas.sqlite"));
     this.sql.exec(
@@ -73,7 +186,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 12)
+    if (version.user_version > 15)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -209,6 +322,12 @@ export class LocalDatabase {
       DROP TRIGGER IF EXISTS media_workspace_media_image_generate_update;
       PRAGMA user_version=12;
     `));
+    // RC8 runs only inside its own verified installation or isolated fixtures.
+    // The index and derived records share the event log's transaction boundary.
+    if (version.user_version < 13) migrateSessionSnapshots(this);
+    if (version.user_version < 14) migrateRecallGrants(this);
+    if (version.user_version < 15) migrateExecutionCheckpoints(this);
+    reconcileExecutions(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
       directory,
@@ -222,8 +341,8 @@ export class LocalDatabase {
   close() {
     this.sql.close();
   }
-  transaction<T>(fn: () => T): T {
-    this.sql.exec("BEGIN IMMEDIATE");
+  transaction<T>(fn: () => T, readOnly = false): T {
+    this.sql.exec(readOnly ? "BEGIN" : "BEGIN IMMEDIATE");
     try {
       const result = fn();
       this.sql.exec("COMMIT");
@@ -349,8 +468,14 @@ export class LocalDatabase {
       };
       if (table === "knowledge_sources")
         rotate("link_revision", ["path", "assistant_id", "enabled", "status", "recursive"]);
-      if (table === "assistants")
+      if (table === "assistants") {
         rotate("project_revision", ["project_id"]);
+        // Legacy messages have no project revision. A move irreversibly
+        // breaks their original ownership chain, even if the assistant
+        // returns or a stale settings object is saved. Never rewrite text.
+        if (prior && (prior.project_id !== row.project_id || prior.legacy_transcript_detached))
+          row.legacy_transcript_detached = true;
+      }
       if (table === "documents") {
         rotate("input_revision", [
           "enabled", "source_id", "assistant_id", "relative_path",
@@ -404,9 +529,10 @@ export class LocalDatabase {
       return { data: null, error: e as Error };
     }
   }
-  startChatTurn(conversationId: string, user: Row, assistant: Row) {
+  startChatTurn(conversationId: string, user: Row, assistant: Row, requestId?: string) {
     return this.transaction(() => {
       const now = Date.now();
+      if (duplicateRequest(this, requestId)) return { status: "duplicate" as const };
       const windowMs = 60_000;
       const threshold = this.sql.prepare(`
         SELECT json_extract(body, '$.created_at') AS created
@@ -421,22 +547,31 @@ export class LocalDatabase {
       }
       const lease = this.call("claim_conversation", { target_conversation: conversationId });
       if (!lease) return { status: "busy" as const };
-      const prior = this.sql.prepare(`
-        SELECT json_extract(body, '$.role') AS role, json_extract(body, '$.content') AS content
-        FROM messages WHERE conversation_id = ? AND json_extract(body, '$.status') = 'complete'
-        ORDER BY json_extract(body, '$.created_at') DESC, rowid ASC LIMIT 12
-      `).all(conversationId).reverse() as { role: string; content: string }[];
-      this.put("messages", { ...user, created_at: new Date(now).toISOString() });
-      this.put("messages", { ...assistant, created_at: new Date(now + 1).toISOString() });
-      if (!prior.length) {
+      const existing = this.sql.prepare(
+        "SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1",
+      ).get(conversationId);
+      const owner = this.get("assistants", user.assistant_id);
+      if (!owner || owner.tenant_id !== LOCAL_USER_ID || user.assistant_id !== assistant.assistant_id ||
+          user.conversation_id !== conversationId || assistant.conversation_id !== conversationId)
+        throw new Error("Invalid chat turn owner.");
+      const binding = { chat_trace_id: randomUUID(), chat_project_revision: owner.project_revision };
+      this.put("messages", { ...user, ...binding, created_at: new Date(now).toISOString() });
+      const reply = this.put("messages", { ...assistant, ...binding, created_at: new Date(now + 1).toISOString() });
+      if (!existing) {
         const conversation = this.get("conversations", conversationId)!;
         this.put("conversations", { ...conversation, title: user.content.slice(0, 80) }, true);
       }
-      return { status: "accepted" as const, lease, prior };
+      reserveExecution(this, { projectId: owner.project_id, sessionId: conversationId, traceId: binding.chat_trace_id },
+        lease, this.get("conversations", conversationId)!.lease_until, requestId,
+        { assistant: owner.id, reply: reply.id });
+      return { status: "accepted" as const, lease, traceId: binding.chat_trace_id };
     });
   }
   private call(name: string, a: Row): any {
     if (name === "claim_conversation") {
+      reconcileExecutions(this, { session: a.target_conversation });
+      if (this.sql.prepare("SELECT 1 FROM execution_checkpoints WHERE session=? AND active=1")
+          .get(a.target_conversation)) return null;
       const c = this.get("conversations", a.target_conversation);
       if (!c || (c.lease_until && c.lease_until > new Date().toISOString()))
         return null;

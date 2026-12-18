@@ -1,5 +1,5 @@
 "use client";
-import { Select } from "@fluentui/react-components";
+import { Select, Switch } from "@fluentui/react-components";
 
 import { useState, useEffect } from "react";
 import { Button, Input, Textarea } from "@fluentui/react-components";
@@ -55,6 +55,16 @@ export default function AssistantForm({
                 <section className="panel settings-panel">
                   <h2>{t("Configure assistant", "Configura assistente")}</h2>
                   <fieldset disabled={busy}>
+                    <SettingsRow
+                      label={t("Conversation memory", "Memoria delle conversazioni")}
+                      hint={t(
+                        "Use eligible excerpts from earlier chats in plain model replies. Private unless you share a conversation. Tool calls never use recall.",
+                        "Usa estratti idonei delle chat precedenti nelle risposte del modello senza strumenti. Le chat restano private finché non le condividi.",
+                      )}
+                    >
+                      <Switch name="recall_enabled" defaultChecked={initial.recall_enabled === true}
+                        label={t("Recall past chats", "Ricorda le chat precedenti")} />
+                    </SettingsRow>
                     <ResearchSettingsFields
                       initial={initial.research}
                       onEdit={edit}

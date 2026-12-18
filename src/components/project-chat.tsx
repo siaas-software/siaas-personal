@@ -7,6 +7,7 @@ import type { ProjectOrchestrationConfig } from "@/lib/project-orchestration";
 import { ChatMarkdown } from "./chat-markdown";
 import { ApprovalRequests } from "./project-security";
 import { ChatToolbar } from "./execution-controls";
+import { Caution, RecoveryDetails, outcomeLabel } from "./session-details";
 import { ChatComposer } from "./chat-composer";
 
 type Run = {
@@ -14,6 +15,8 @@ type Run = {
   question: string;
   status: "running" | "complete" | "error";
   result: string | null;
+  uncertain?: boolean;
+  recovery_state?: string;
   error?: string;
   steps: {
     assistant_id: string;
@@ -69,6 +72,7 @@ export function ProjectChat({
     () => setItalian(document.documentElement.lang.startsWith("it")),
     [],
   );
+  const [review,setReview]=useState<string>();
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -144,6 +148,7 @@ export function ProjectChat({
       const run = await request<Run>(path, {
         method: "POST",
         body: JSON.stringify({
+          request_id: crypto.randomUUID(),
           question: question.trim(),
           action_id: selectedAction || undefined,
           language: it ? "it" : "en",
@@ -359,7 +364,7 @@ export function ProjectChat({
                     {run.question}
                   </p>
                   <p className="muted small">
-                    {run.status === "complete"
+                    {run.uncertain || run.recovery_state ? outcomeLabel(run.recovery_state??"",!!run.uncertain,it) : run.status === "complete"
                       ? it
                         ? "Completata"
                         : "Completed"
@@ -445,7 +450,13 @@ export function ProjectChat({
                       </div>
                     ))}
                   </details>
-                  {run.status === "complete" && run.result && (
+                  {run.uncertain && <Caution it={it}/>}
+                  {run.status==="error" && <details open={review===run.id} onToggle={e=>{
+                    if(e.currentTarget.open)setReview(run.id);else setReview(old=>old===run.id?undefined:old);
+                  }}><summary>{it?"Esiti delle esecuzioni":"Execution outcomes"}</summary>
+                    {review===run.id&&<RecoveryDetails project={project.id} session={run.id} it={it}/>}
+                  </details>}
+                  {!run.uncertain && run.status === "complete" && run.result && (
                     <div
                       className="message-text"
                       aria-label={it ? "Risultato finale" : "Final result"}

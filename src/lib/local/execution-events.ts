@@ -120,7 +120,7 @@ export class ExecutionEventStore {
     if (!EXECUTION_EVENT_KINDS.includes(input.kind))
       throw new Error("Unknown execution event kind.");
     const details = validatedDetails(input.details);
-    return this.db.transaction(() => {
+    const write = () => {
       this.project(input.projectId);
       if (input.assistantId) this.assistant(input.projectId, input.assistantId);
       const previous = this.db.sql.prepare(
@@ -165,7 +165,8 @@ export class ExecutionEventStore {
           record.sequence, record.kind, record.created_at, JSON.stringify(details)
         );
       return record;
-    });
+    };
+    return this.db.sql.isTransaction ? write() : this.db.transaction(write);
   }
 
   private read(sql: string, values: (string | number)[]): ExecutionEventRecord[] {
@@ -189,6 +190,46 @@ export class ExecutionEventStore {
     );
     const events = rows.slice(0, size);
     return { events, next: rows.length > size ? events[size - 1].id : null };
+  }
+
+  /** Only the current owner can read a session for derived assistant context. */
+  authorizeSession(projectId: string, assistantId: string, sessionId: string) {
+    this.project(projectId);
+    this.assistant(projectId, assistantId);
+    requiredId(sessionId, "sessionId");
+    if (!this.db.sql.prepare(`SELECT 1 FROM assistants a JOIN projects p ON p.id=a.project_id
+        WHERE a.id=? AND p.id=? AND a.tenant_id=? AND p.tenant_id=?`)
+        .get(assistantId, projectId, LOCAL_USER_ID, LOCAL_USER_ID))
+      throw new Error("Invalid session owner.");
+  }
+
+  /** Recheck stored metadata before reuse. No project aggregation or unbounded scans. */
+  sessionTail(projectId: string, assistantId: string, sessionId: string, limit: number) {
+    this.authorizeSession(projectId, assistantId, sessionId);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+      throw new Error("Invalid event window.");
+    const rows = this.read(`SELECT project_id, assistant_id, session_id, sequence,
+        CASE WHEN length(CAST(id AS BLOB))=36 THEN id END AS id,
+        CASE WHEN length(CAST(trace_id AS BLOB))=36 THEN trace_id END AS trace_id,
+        CASE WHEN parent_trace_id IS NULL OR length(CAST(parent_trace_id AS BLOB))=36
+          THEN parent_trace_id ELSE '' END AS parent_trace_id,
+        CASE WHEN length(CAST(kind AS BLOB))<=64 THEN kind END AS kind,
+        CASE WHEN length(CAST(created_at AS BLOB))=24 THEN created_at END AS created_at,
+        CASE WHEN length(CAST(details AS BLOB))<=2048 THEN details END AS details
+      FROM execution_events WHERE project_id=? AND assistant_id=? AND session_id=?
+      ORDER BY sequence DESC LIMIT ?`, [projectId, assistantId, sessionId, limit]);
+    for (const row of rows) {
+      requiredId(row.id, "id");
+      requiredId(row.trace_id, "traceId");
+      if (row.parent_trace_id !== null) requiredId(row.parent_trace_id, "parentTraceId");
+      if (!Number.isSafeInteger(row.sequence) || row.sequence < 1 ||
+          !EXECUTION_EVENT_KINDS.includes(row.kind) ||
+          new Date(row.created_at).toISOString() !== row.created_at ||
+          !row.details || typeof row.details !== "object" || Array.isArray(row.details))
+        throw new Error("Invalid stored event.");
+      validatedDetails(row.details);
+    }
+    return rows;
   }
 
   /** Project-wide audit view: one copy of each event from every project member. */
