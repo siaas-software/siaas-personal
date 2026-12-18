@@ -18,6 +18,8 @@ type Pair = {
   answer: string;
   path: string;
   plain: boolean;
+  agent: boolean;
+  recallOnly: boolean;
   recallEvent?: { id: string; sequence: number; at: string };
 };
 
@@ -27,7 +29,8 @@ const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value), "utf8"
 
 // The caller holds the event-store transaction. Resolve both relational and
 // JSON ownership before using any history. Never look beyond this conversation.
-export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, active?: ActiveChatTurn) {
+export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, active?: ActiveChatTurn,
+  purpose: "session" | "recall" = "session") {
   const { projectId, assistantId, sessionId } = owner;
   const conversation = db.sql.prepare(`SELECT c.body, json_extract(a.body,'$.project_revision') AS revision
     FROM conversations c JOIN assistants a ON a.id=c.assistant_id
@@ -68,10 +71,16 @@ export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, activ
   let omitted = rows.length > start + 2 * maxTurns;
   for (let i = start; i < Math.min(rows.length, start + 2 * maxTurns); i += 2) {
     const a = messages[i], u = messages[i + 1];
+    // A request is not evidence that an excerpt was used. Only WP02 may
+    // recover the user's words after server-confirmed zero usage. Keep
+    // these pairs out of raw chat history and WP01 snapshot links as before.
+    const recallOnly = purpose === "recall" && u?.recall_requested === true &&
+      a?.memory_usage?.recalled === 0 && a.memory_usage.shared === 0;
     if (!u || !a || u.role !== "user" || a.role !== "assistant" ||
         u.status !== "complete" || a.status !== "complete" ||
         u.chat_trace_id !== a.chat_trace_id || u.chat_trace_id === active?.traceId || pairs.has(u.chat_trace_id) ||
-        u.action_id || u.recall_requested || !Array.isArray(a.sources) || a.sources.length ||
+        u.action_id || (u.recall_requested && !recallOnly) ||
+        a.memory_usage?.recalled || a.memory_usage?.shared || !Array.isArray(a.sources) || a.sources.length ||
         a.artifacts?.length || a.agent_steps?.length || a.structured_analysis ||
         !["model", "arithmetic", "help", "clarify"].includes(a.execution_path) || /^\s*\/mcp\b/i.test(u.content)) {
       omitted = true;
@@ -86,6 +95,8 @@ export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, activ
       answer: a.content,
       path: a.execution_path,
       plain: a.execution_path === "model" && a.agent_mode === false,
+      agent: a.execution_path === "model" && a.agent_mode === true,
+      recallOnly,
     });
   }
   return { pairs, omitted };
@@ -96,13 +107,15 @@ export type HistoryWindow = ReturnType<typeof readSessionHistory>;
 // Plain production chat probes Knowledge even when it returns zero sources.
 // Accept only that complete read sequence (or no tool events), never a
 // delegation, approval, external call, partial operation or source payload.
-function plainTrace(rows: ExecutionEventRecord[]) {
+function plainTrace(rows: ExecutionEventRecord[], requireProbe: boolean) {
   const ordered = rows.slice().reverse();
   if (ordered[1]?.kind !== "router.decision" || ordered[1].details.execution_path !== "model" ||
-      rows.some(row => row.details.source_count)) return false;
+      rows.some(row => row.details.source_count || row.details.step_index !== undefined ||
+        (row.details.status !== undefined && row.details.status !== "complete"))) return false;
   const middle = ordered.slice(2, -1);
   if (middle.at(-1)?.kind === "model.completed") middle.pop();
-  return middle.length === 0 || (middle.length === 3 &&
+  else if (requireProbe) return false;
+  return (!requireProbe && middle.length === 0) || (middle.length === 3 &&
     middle[0].kind === "tool.permission_checked" && middle[0].details.permission === "allow" &&
     middle[1].kind === "tool.started" && middle[2].kind === "tool.completed" &&
     middle.every(row => row.details.tool_key === "documents.read"));
@@ -121,7 +134,9 @@ export function requireCompletedTurns(window: HistoryWindow, events: ExecutionEv
           (row.details.execution_path === undefined || row.details.execution_path === pair.path) &&
           (i === 0 || !row.kind.startsWith("execution.")) &&
           (i === rows.length - 1 || row.kind !== "session.started"))) {
-      if (pair.plain && plainTrace(rows))
+      // Tool capability alone does not mean the model invoked a tool. For
+      // these turns insist on exactly the automatic empty Knowledge probe.
+      if ((pair.plain || pair.agent) && plainTrace(rows, pair.agent || pair.recallOnly))
         pair.recallEvent = { id: terminal.id, sequence: terminal.sequence, at: terminal.created_at };
       continue;
     }
@@ -155,6 +170,7 @@ export function buildSessionHistory(window: HistoryWindow, snapshot: Evidence | 
   const excerpts: { at: string; text: string }[] = [];
   let partial = window.omitted || eventGap;
   for (const pair of window.pairs.values()) {
+    if (pair.recallOnly) { partial = true; continue; }
     if (pair.index < keep) {
       const current: Message[] = [
         { role: "user", content: pair.question.slice(0, limit) },

@@ -38,8 +38,9 @@ function derive(source: ExecutionEventRecord[], createdAt: string, window: Histo
   };
   const linked = new Set<string>();
   const provenance = source.map(row => {
+    const pair = window.pairs.get(row.trace_id);
     const turn = row.kind === "execution.completed" && !row.parent_trace_id &&
-      !linked.has(row.trace_id) ? window.pairs.get(row.trace_id)?.proof : undefined;
+      !linked.has(row.trace_id) && !pair?.recallOnly ? pair?.proof : undefined;
     if (turn) linked.add(row.trace_id);
     return {
       event: row.id, sequence: row.sequence, trace: row.trace_id, parent: row.parent_trace_id,
@@ -128,7 +129,7 @@ export class SessionSnapshots {
     if (!this.db.sql.isTransaction) throw new Error("Recall requires a transaction.");
     signal?.throwIfAborted();
     new ExecutionEventStore(this.db).authorizeSession(owner.projectId, owner.assistantId, owner.sessionId);
-    const window = readSessionHistory(this.db, owner);
+    const window = readSessionHistory(this.db, owner, undefined, "recall");
     const evidence = this.resolve(owner, maxContextBytes, false, signal, window);
     return { window, evidence };
   }

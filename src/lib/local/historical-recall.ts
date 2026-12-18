@@ -1,5 +1,6 @@
 import type { LocalDatabase } from "./database";
 import { LOCAL_USER_ID } from "../runtime";
+import { researchTerms } from "../research-policy";
 import { resolveToolPermission } from "../tool-permission-gateway";
 import { excerpt } from "./session-history";
 import { SessionSnapshots, type SessionOwner } from "./session-snapshots";
@@ -179,11 +180,26 @@ export function recallHistory(db: LocalDatabase, current: SessionOwner, query: s
   });
 }
 
+// Only a direct conversational question can substitute a tool-free reply
+// for the agent loop. Filter common terms before matching across chats.
+// The transport boundary, not this intent heuristic, enforces tool isolation.
+export function agentRecallQuery(question: string) {
+  const text = question.trim().normalize("NFKC");
+  if (text.length > 256 || !safeText(text) ||
+      /\b(?:crea|creare|create|generate|genera|report|rapport[oi]|files?|document[ois]?|datasets?|dati|cerca|cercare|search|read|leggi|web|siti|websites?|scarica|download|salva|save|scrivi|write|elimina|delete)\b/iu.test(text))
+    return null;
+  const asking = text.endsWith("?") ||
+    /^(?:(?:di |in |a )?(?:che|quale|quali|chi|cosa|dove|quando)|what|which|who|where|when)\b/iu.test(text);
+  return asking ? researchTerms(text).join(" ") : "";
+}
+
 // streamLocal can yield while preparing transport. Recheck the projection
 // immediately before every dispatch, including retries.
-export function prepareRecall(db: LocalDatabase, current: SessionOwner, query: string, signal: AbortSignal) {
+export function prepareRecall(db: LocalDatabase, current: SessionOwner, query: string, signal: AbortSignal,
+  requireOptIn = false) {
   const projection = () => {
-    if (db.get("assistants", current.assistantId)?.recall_enabled === false)
+    const enabled = db.get("assistants", current.assistantId)?.recall_enabled;
+    if (enabled === false || (requireOptIn && enabled !== true))
       throw new Error("Historical recall disabled.");
     return recallHistory(db, current, query, signal);
   };

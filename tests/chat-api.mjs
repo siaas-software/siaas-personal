@@ -57,6 +57,20 @@ const ollama = createServer(async (req, res) => {
       }),
     );
   if (req.url === "/api/chat") {
+    const current = body.messages.at(-1);
+    if (body.model === "gemma4:e4b-it-q4_K_M" && body.messages.some(m =>
+      m.role === "user" && /Zefiro|Levante/.test(m.content))) {
+      const search = current.role === "user" && current.content.startsWith("Cerca nei documenti");
+      const message = search
+        ? { role: "assistant", content: "", tool_calls: [
+          { function: { name: "search_documents", arguments: { query: "Zefiro" } } },
+        ] }
+        : { role: "assistant", content: "OK" };
+      res.setHeader("Content-Type", "application/x-ndjson");
+      res.write(JSON.stringify({ model: body.model, message, done: false }) + "\n");
+      return res.end(JSON.stringify({ model: body.model, message: { role: "assistant", content: "" },
+        done: true, prompt_eval_count: 20, eval_count: 1 }) + "\n");
+    }
     if (["qwen3:8b", "qwen3:7b", "gemma4:e4b-it-q4_K_M"].includes(body.model)) {
       assert.deepEqual(body.tools.map((t) => t.function.name).sort(), [
         "create_report",
@@ -573,6 +587,50 @@ try {
     }
     console.log("PASS trusted system history policy and tool-capable exclusion of older excerpts.");
     console.log("PASS scoped session compaction, untrusted excerpts, HTTP provenance, deterministic route and conversation isolation.");
+    const config = { project_id: project.id, name: "Recall fixture",
+      model_id: "ollama/gemma4:e4b-it-q4_K_M", recall_enabled: false };
+    const capable = await api("/api/assistants", config);
+    const newChat = () => api("/api/conversations", { assistant_id: capable.id });
+    const original = await newChat();
+    const fact = "Il porto Zefiro usa vele color ambra.";
+    await sendTurn(fact + " Rispondi soltanto OK.", original.id);
+    assert(inference.at(-1).tools.length);
+    const optIn = await fetch(origin + "/api/assistants/" + capable.id, {
+      method: "PATCH", headers, body: JSON.stringify({ ...config, recall_enabled: true }),
+    });
+    assert.equal(optIn.status, 200);
+    const target = await newChat();
+    const searchPast = async (session, query) => (await api(recallPath,
+      { assistant: capable.id, session, query })).matches.map(hit => hit.text);
+    assert.deepEqual(await searchPast(target.id, "Zefiro"), [fact]);
+    const start = inference.length;
+    await sendTurn("Di che colore sono le vele del porto Zefiro?", target.id, true);
+    assert.equal(inference.length, start + 1);
+    const reply = inference.at(-1);
+    assert.equal(reply.tools, undefined);
+    checkHistoryPolicy(reply.messages);
+    const hit = reply.messages.find(m => m.role === "assistant" && m.content.includes("historical_recall"));
+    assert.deepEqual(JSON.parse(hit.content).matches.map(m => m.text), [fact]);
+    assert.doesNotMatch(JSON.stringify(reply.messages), /Rispondi soltanto/);
+    const saved = (await api("/api/conversations/" + target.id)).messages.at(-1);
+    assert.equal(saved.agent_mode, false);
+    assert.equal(saved.memory_usage.recalled, 1);
+    const after = inference.length;
+    await sendTurn("Cerca nei documenti informazioni su Zefiro?", target.id, true);
+    assert.equal(inference.length, after + 2);
+    for (const call of inference.slice(after)) {
+      assert(call.tools.length);
+      assert.doesNotMatch(JSON.stringify(call.messages), /ambra|historical_recall|Di che colore/);
+    }
+    const fresh = await newChat();
+    assert.deepEqual(await searchPast(fresh.id, "Zefiro"), [fact]);
+    await sendTurn("Levante indica la direzione orientale.", fresh.id, true);
+    assert(inference.at(-1).tools.length);
+    assert.deepEqual(await searchPast(target.id, "Levante"), ["Levante indica la direzione orientale."]);
+    console.log("PASS cross-chat agent recall, tool-free transport, zero usage on opt-in and isolated tool follow-up.");
+    // The session cases use all twelve turns. Leave the normal rate limit
+    // intact for the browser submissions when both suites run together.
+    if (process.env.SIAAS_TEST_UI === "1") await pause(60_100);
   }
   if (process.env.SIAAS_TEST_UI === "1") {
     const { chromium } = await import("playwright");

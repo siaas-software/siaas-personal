@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { LocalDatabase, migrateRecallGrants } from "../src/lib/local/database";
 import { ExecutionEventStore } from "../src/lib/local/execution-events";
 import { beginExecution, abandonExecution } from "../src/lib/local/execution-recovery";
-import { manageConversation, SessionBusy, TranscriptLimit, prepareRecall, recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
+import { agentRecallQuery, manageConversation, SessionBusy, TranscriptLimit, prepareRecall, recallHistory, setRecallGrant, RecallScopeError } from "../src/lib/local/historical-recall";
 import { SessionSnapshots, type SessionOwner } from "../src/lib/local/session-snapshots";
 import { LOCAL_USER_ID as tenant_id } from "../src/lib/runtime";
 
@@ -159,6 +159,65 @@ test("sensitive turns, tool traces, source material and past recall cannot be pr
   assert.deepEqual(f.search().matches, []);
   f.turn(f.past, "Cedar in Torino.");
   assert.deepEqual(f.search().matches.map(h => h.text), ["Cedar in Torino."]);
+});
+
+test("a tool-capable model may supply only a user statement backed by the complete empty probe", t => {
+  const f = fixture(t);
+  const agent = { agent_mode: true };
+  const source = f.turn(f.past, "Il porto Zefiro usa vele color ambra. Rispondi soltanto OK.",
+    agent, {}, "documents.read");
+  f.turn(f.past, "Zefiro hidden.", { ...agent, agent_steps: [{ status: "completed" }] }, {}, "documents.read");
+  f.turn(f.past, "Zefiro document.", { ...agent, sources: [{}] }, {}, "documents.read");
+  f.turn(f.past, "Zefiro external.", agent, {}, "mcp.write");
+  f.turn(f.past, "Zefiro unfinished.", agent, {}, "partial");
+  f.turn(f.past, "Zefiro missing.", agent);
+  f.turn(f.past, "Zefiro incomplete.", agent, {}, "documents.read");
+  f.db.sql.exec("DELETE FROM execution_events WHERE sequence=(SELECT max(sequence) FROM execution_events WHERE kind='model.completed')");
+  f.reopen();
+  const hits = f.search("Zefiro").matches;
+  assert.deepEqual(hits.map(hit => hit.text), ["Il porto Zefiro usa vele color ambra."]);
+  assert.equal(hits[0].event, source.event.id);
+  assert.equal(hits[0].message, source.user.id);
+  assert.deepEqual(f.search("Zefiro", f.peer).matches, []);
+});
+
+test("agent recall narrows questions, skips operations and rechecks explicit opt-in before transport", t => {
+  assert.equal(agentRecallQuery("Di che colore sono le vele del porto Zefiro?"), "colore vele porto zefiro");
+  assert.equal(agentRecallQuery("What was the name of the port"), "name port");
+  assert.equal(agentRecallQuery("The port is Zefiro."), "");
+  for (const q of ["Crea un report su Zefiro?", "Can you read the Zefiro file?", "/mcp Zefiro", "Zefiro password?"])
+    assert.equal(agentRecallQuery(q), null);
+  const f = fixture(t);
+  f.turn(f.peer, "Cedar Harbor.", { agent_mode: true }, {}, "documents.read");
+  f.grant();
+  const prepare = () => prepareRecall(f.db, f.current, "Cedar", new AbortController().signal, true);
+  assert.throws(prepare, /disabled/);
+  f.db.put("assistants", { ...f.assistant, recall_enabled: true }, true);
+  const pending = prepare();
+  assert.equal(pending.usage.shared, 1);
+  const dispatch = pending.guard(() => assert.fail("transport"));
+  f.grant(false);
+  assert.throws(() => dispatch("http://localhost"), /changed before dispatch/);
+  f.db.put("assistants", { ...f.assistant, recall_enabled: false }, true);
+  assert.throws(() => dispatch("http://localhost"), /disabled/);
+});
+
+test("empty recall requires recorded zero counts and cannot change snapshot links or propagate answers", t => {
+  const f = fixture(t);
+  const requested = { recall_requested: true };
+  const empty = { memory_usage: { partial: false, recalled: 0, shared: 0, incomplete: false } };
+  for (const agent_mode of [true, false])
+    f.turn(f.past, "Cedar empty.", { ...empty, agent_mode }, requested, "documents.read");
+  for (const memory_usage of [undefined, {}, { recalled: 0 }, { recalled: 0, shared: 1 }, { recalled: 1, shared: 0 }])
+    f.turn(f.past, "Cedar excluded.", { memory_usage }, requested, "documents.read");
+  f.turn(f.past, "Cedar no probe.", empty, requested);
+  const snapshots = new SessionSnapshots(f.db);
+  const snapshot = snapshots.compact(f.past).snapshot!;
+  assert(snapshot.provenance.every((ref: { turn?: unknown }) => !ref.turn));
+  assert.deepEqual(f.search().matches.map(hit => [hit.source, hit.text]),
+    [["event", "Cedar empty."], ["event", "Cedar empty."]]);
+  assert.deepEqual(f.search("generated").matches, []);
+  assert.equal(f.db.transaction(() => snapshots.forRecall(f.past)).evidence.state, "complete");
 });
 
 test("a completed empty Knowledge probe requires current allow and cannot admit MCP or source text", t => {
