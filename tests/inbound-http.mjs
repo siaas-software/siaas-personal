@@ -176,7 +176,7 @@ const client = {
   expires: Date.now() + 3600000,
   rights,
 };
-const sign = (url, access) =>
+const sign = async (url, access, pair = keys) =>
   new SignJWT({
     htu: url,
     htm: "POST",
@@ -184,8 +184,12 @@ const sign = (url, access) =>
     iat: Math.floor(Date.now() / 1000),
     ath: access ? digest(access) : undefined,
   })
-    .setProtectedHeader({ typ: "dpop+jwt", alg: "ES256", jwk })
-    .sign(keys.privateKey);
+    .setProtectedHeader({
+      typ: "dpop+jwt",
+      alg: "ES256",
+      jwk: await exportJWK(pair.publicKey),
+    })
+    .sign(pair.privateKey);
 const oauth = async (route, params, expected = 200) => {
   const res = await fetch(base + route, {
     method: "POST",
@@ -374,6 +378,12 @@ try {
       .sort(),
   );
   const captured = last;
+  const wrongKey = await generateKeyPair("ES256");
+  const forged = await sign(resource, issued.access_token, wrongKey);
+  assert.equal(
+    (await post({ ...captured.headers, dpop: forged }, captured.body)).status,
+    401,
+  );
   const signed = { ...captured.headers, ...(await headers()) };
   assert.equal((await post(signed, captured.body)).status, 200);
   assert.equal((await post(signed, captured.body)).status, 401);
@@ -486,6 +496,29 @@ try {
   ]);
   assert.equal(both.filter((r) => r.error === "duplicate").length, 1);
   assert.equal(both.filter((r) => r.result?.project?.id).length, 1);
+  // Keep the body incomplete until the old access grant has been rotated.
+  const interruptedBody = last.body
+    .replace(create.requestId, randomUUID())
+    .replace("only once", "withdrawn");
+  assert.notEqual(interruptedBody, last.body);
+  const partial = request(resource, {
+    method: "POST",
+    headers: { ...last.headers, ...(await headers()) },
+  });
+  const response = once(partial, "response", {
+    signal: AbortSignal.timeout(8000),
+  });
+  partial.write(interruptedBody.slice(0, -1));
+  await wait(100);
+  await rotate();
+  partial.end(interruptedBody.slice(-1));
+  const [blocked] = await response;
+  blocked.resume();
+  assert.equal(blocked.statusCode, 401);
+  assert.ok(!app.db.rows("projects").some((r) => r.name === "withdrawn"));
+  console.log(
+    "PASS wrong proof key and rotation during incomplete create request, zero effects",
+  );
   const id = both.find((r) => r.result).result.project.id;
   assert.equal((await call("projects.read", { project: id })).error, "denied");
   assert.ok(
