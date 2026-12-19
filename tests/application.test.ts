@@ -117,15 +117,13 @@ test("UI session, enabled scoped MCP adapter and internal principal share creati
     throw Error("unexpected socket");
   });
   const data = { name: " New ", description: "sensitive-payload" };
-  for (const forged of [
+  const forgeries: Record<string, string>[] = [
     { "x-siaas-desktop-key": "invalid" },
     { origin: "https://bad.example" },
     { host: "untrusted.invalid" },
-  ])
-    assert.throws(
-      () => desktopApplication(db, request(forged as Record<string, string>)),
-      denied,
-    );
+  ];
+  for (const forged of forgeries)
+    assert.throws(() => desktopApplication(db, request(forged)), denied);
   await assert.rejects(invoke("projects.create", data, ctrl()), denied);
   rights.push({ operation: "projects.create", decision: "allow" });
   const desktop = await desktopApplication(db, request()).createProject(data);
