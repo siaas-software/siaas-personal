@@ -84,15 +84,28 @@ jobs:
 
           approvals=api('actions/runs/'+os.environ['GITHUB_RUN_ID']+'/approvals')
           assert any(a['state'].lower()=='approved' and a['user']['id']==13166191 and
-                     a['comment']==('IMMUTABILITY-ENABLED ' if personal else '')+intent and any(e['name']=='rc8-publication' for e in a['environments']) for a in approvals)
+                     a['comment']==('IMMUTABILITY-ENABLED ' if personal else '')+intent and any(e['name']=='rc8-publication' and e['id']==31392051967 and e['can_admins_bypass'] is False for e in a['environments']) for a in approvals)
           commit=api('commits/'+event['after'])
           assert [p['sha'] for p in commit['parents']]==[event['before']]
           path='.github/workflows/promote-personal.yml'
-          assert [(f['filename'],f['status']) for f in commit['files']]==[(path,'added')]
-          assert api('contents/'+path+'.disabled?ref='+event['before'])['sha']==commit['files'][0]['sha']
+          assert [(f['filename'],f['status']) for f in commit['files']]==[(path,'modified')]
+          staged=api('contents/'+path+'.disabled?ref='+event['before'])
+          assert staged['sha']==commit['files'][0]['sha']
           staging=api('commits/'+event['before'])
-          assert [p['sha'] for p in staging['parents']]==[source]
-          assert [(f['filename'],f['status']) for f in staging['files']]==[(path+'.disabled','added')]
+          failed_sha='bc462acc0cdce5ce1c9af30a0f3ca5ac797fd970'
+          assert [p['sha'] for p in staging['parents']]==[failed_sha]
+          assert [(f['filename'],f['status'],f['sha']) for f in staging['files']]==[(path+'.disabled','modified',staged['sha'])]
+          prior=api('commits/'+failed_sha)
+          assert [p['sha'] for p in prior['parents']]==['7b5e6085529afd17e9f50c27f72ae622d27afe85']
+          original=api('commits/'+prior['parents'][0]['sha'])
+          assert [p['sha'] for p in original['parents']]==[source]
+          for item,suffix in [(prior,''),(original,'.disabled')]:
+              assert [(f['filename'],f['status'],f['sha']) for f in item['files']]==[(path+suffix,'added','210904628c9d843c90e592a3bcf3eb56116a6a41')]
+          stopped=api('actions/runs/50475370460')
+          assert stopped['head_sha']==failed_sha and stopped['run_attempt']==1 and stopped['conclusion']=='failure'
+          assert stopped['path']==path and stopped['head_branch']=='publication/personal-once-20261219'
+          assert event['before']==staging['sha'] and commit['sha']==event['after']
+          assert api('git/ref/heads/publication/personal-once-20261219')['object']['sha']==commit['sha']
           q=api('actions/runs/'+run)
           assert q['head_sha']==workflow and q['run_attempt']==1 and q['conclusion']=='success'
           assert q['head_branch']=='qualification/rc8-final-1c72fd74' and q['path']=='.github/workflows/rc8-final.yml'
@@ -160,14 +173,16 @@ jobs:
                   ob=public('cli','git/tags/'+ob['sha'])['object']
               assert ob['type']=='commit' and ob['sha']=='7ad68a99c72a6cd2df629b5eb72b41ce18bc2a9e'
               promotion=public('cli','actions/runs?branch=publication%2Fcli-once-20261219&event=push&per_page=10')
-              assert promotion['total_count']==1
+              assert promotion['total_count']==1 and promotion['workflow_runs'][0]['id']==50475367739
               route='actions/runs/'+str(promotion['workflow_runs'][0]['id'])
               record=public('cli',route)
+              assert record['head_sha']=='7d8bc9e9e99994597332b10e7c77a03fda33f18a' and cli['id']==489029472
               assert record['path']=='.github/workflows/promote-cli.yml' and record['head_sha']==public('cli','git/ref/heads/publication/cli-once-20261219')['object']['sha']
               assert record['head_commit']['message'].strip()=='PROMOTE v0.2.5 APPROVE-LATEST 50410024391 17276412300 6c2ae69a4c753c6e2e8483939f2a84c65ce0e96ed256c48f1872198341974589 5c7146d83c627d8c7025a053fd424d73aca3da0fb6e438d48b8c59d0455f89fb ca498e99cc3f0866a8a29950e753b89c64f4fb9b'
               assert record['event']=='push' and record['head_branch']=='publication/cli-once-20261219'
               assert record['actor']['id']==13166191 and record['run_attempt']==1 and record['conclusion']=='success'
               assert record['created_at']<=cli['published_at']<=record['updated_at']
+              assert record['updated_at']<api('actions/runs/'+os.environ['GITHUB_RUN_ID'])['created_at']
               jobs=public('cli',route+'/jobs')
               assert jobs['total_count']==2 and {j['name']:j['conclusion'] for j in jobs['jobs']}=={'publish':'success','anonymous':'success'}
           paired()
