@@ -1,0 +1,579 @@
+// Requires desktop:build. Only synthetic, private installations.
+import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer, request } from "node:http";
+import { setTimeout as wait } from "node:timers/promises";
+import {
+  generateKeyPair,
+  exportJWK,
+  calculateJwkThumbprint,
+  SignJWT,
+} from "jose";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import { desktop } from "./fixtures/rc8-desktop.mjs";
+import { fixtureEnv } from "./rc71-profile.mjs";
+import { token, digest } from "../src/lib/local/inbound/proof.ts";
+import { revision } from "../src/lib/local/application-policy.ts";
+
+import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
+import { connectMcp } from "../src/lib/local/mcp/client.ts";
+import { z } from "zod";
+
+async function pressure() {
+  // Hold fully authenticated requests before completion, then disconnect.
+  const partial = async () => {
+    const req = request(resource, {
+      method: "POST",
+      headers: {
+        ...(await headers()),
+        "content-type": "application/json",
+        "mcp-method": "tools/list",
+        accept: "application/json, text/event-stream",
+      },
+    });
+    req.on("error", () => {});
+    req.write("{");
+    return req;
+  };
+  const holds = await Promise.all(Array.from({ length: 8 }, partial));
+  try {
+    await wait(150);
+    assert.equal(
+      (await fetch(base + "/.well-known/oauth-authorization-server")).status,
+      429,
+    );
+  } finally {
+    for (const r of holds) r.destroy();
+  }
+  await wait(200);
+  assert.equal(
+    (await fetch(base + "/.well-known/oauth-authorization-server")).status,
+    200,
+  );
+  const slow = await partial();
+  const started = Date.now();
+  await once(slow, "close", { signal: AbortSignal.timeout(14500) }).catch(
+    (e) => {
+      if (e.code !== "ECONNRESET") throw e;
+    },
+  );
+  assert.ok(Date.now() - started >= 9000);
+  assert.equal(
+    (await fetch(base + "/.well-known/oauth-authorization-server")).status,
+    200,
+  );
+  console.log(
+    "PASS concurrent admission ceiling, disconnect cleanup, slow request timeout and recovery",
+  );
+}
+
+async function simultaneous(execute) {
+  const fixture = createMcpHandler(
+    () => {
+      const service = new McpServer({ name: "echo-only", version: "1.0.0" });
+      service.registerTool(
+        "echo",
+        { inputSchema: z.strictObject({ text: z.string() }) },
+        ({ text }) => ({ content: [{ type: "text", text }] }),
+      );
+      return service;
+    },
+    { legacy: "stateless" },
+  );
+  let endpoint;
+  const echo = createServer(async (req, res) => {
+    if (
+      req.method !== "POST" ||
+      req.headers.host !== new URL(endpoint).host ||
+      req.url !== "/echo" ||
+      req.headers.authorization ||
+      req.headers.dpop
+    )
+      return res.writeHead(405).end();
+    const raw = [];
+    for await (const chunk of req) raw.push(chunk);
+    const response = await fixture.fetch(
+      new Request(endpoint, {
+        method: "POST",
+        headers: req.headers,
+        body: Buffer.concat(raw),
+      }),
+    );
+    res
+      .writeHead(response.status, Object.fromEntries(response.headers))
+      .end(Buffer.from(await response.arrayBuffer()));
+  });
+  echo.listen(0, "127.0.0.1");
+  await once(echo, "listening");
+  endpoint = "http://127.0.0.1:" + echo.address().port + "/echo";
+  const signal = AbortSignal.timeout(10000);
+  let connection,
+    checks = 0;
+  try {
+    connection = await connectMcp(
+      { transport: "http", endpoint, allowLoopback: true },
+      signal,
+    );
+    const [incoming, outgoing] = await Promise.all([
+      execute("24 * 2"),
+      connection.call("echo", { text: "parallel" }, signal, () => checks++),
+    ]);
+    assert.equal(incoming.result.text, "48");
+    assert.equal(outgoing, "parallel");
+    assert.equal(checks, 1);
+    console.log(
+      "PASS concurrent incoming assistant and existing outgoing HTTP client, no forwarded credential",
+    );
+  } finally {
+    await connection?.close();
+    echo.closeAllConnections();
+    await new Promise((r) => echo.close(r));
+    await fixture.close();
+  }
+}
+
+const app = await desktop();
+const project = app.project.id,
+  assistant = app.a.id;
+const doc = app.db.put("documents", {
+  kind: "text",
+  tenant_id: app.tenant_id,
+  assistant_id: assistant,
+  enabled: true,
+  title: "private",
+  raw_text: "never return",
+});
+const portServer = createServer().listen(0, "127.0.0.1");
+await once(portServer, "listening");
+const port = portServer.address().port;
+await new Promise((r) => portServer.close(r));
+const base = "http://127.0.0.1:" + port,
+  resource = base + "/mcp";
+const path = "/api/local/mcp-server";
+const ui = (action, data = {}, expected = 200) =>
+  app.get(path, { action, ...data }, expected);
+const keys = await generateKeyPair("ES256"),
+  jwk = await exportJWK(keys.publicKey);
+const thumb = await calculateJwkThumbprint(jwk);
+const redirect_uri =
+  "http://127.0.0.1:" + (port === 45551 ? 45552 : 45551) + "/callback";
+const rights = [
+  { operation: "projects.read", project },
+  { operation: "projects.create" },
+  { operation: "assistants.read", project, assistant, decision: "ask" },
+  { operation: "assistants.execute", project, assistant },
+  { operation: "knowledge.read", project, assistant, resource: doc.id },
+].map((x) => ({ decision: "allow", ...x }));
+const client = {
+  name: "Synthetic",
+  thumb,
+  redirect: redirect_uri,
+  expires: Date.now() + 3600000,
+  rights,
+};
+const sign = (url, access) =>
+  new SignJWT({
+    htu: url,
+    htm: "POST",
+    jti: randomUUID(),
+    iat: Math.floor(Date.now() / 1000),
+    ath: access ? digest(access) : undefined,
+  })
+    .setProtectedHeader({ typ: "dpop+jwt", alg: "ES256", jwk })
+    .sign(keys.privateKey);
+const oauth = async (route, params, expected = 200) => {
+  const res = await fetch(base + route, {
+    method: "POST",
+    headers: { DPoP: await sign(base + route) },
+    body: new URLSearchParams(params),
+  });
+  assert.equal(res.status, expected, route);
+  return route === "/revoke" ? null : res.json();
+};
+let issued, child, sdk, last;
+const headers = async () => ({
+  authorization: "DPoP " + issued.access_token,
+  dpop: await sign(resource, issued.access_token),
+});
+const post = async (extra = {}, body = "{}") =>
+  fetch(resource, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      ...(await headers()),
+      ...extra,
+    },
+    body,
+  });
+const connect = async () => {
+  const c = new Client(
+    { name: "reference", version: "1.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+  );
+  await c.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      fetch: async (url, init) => {
+        const h = new Headers(init.headers);
+        last = { headers: Object.fromEntries(h), body: init.body };
+        for (const [k, v] of Object.entries(await headers())) h.set(k, v);
+        return fetch(url, { ...init, headers: h, redirect: "error" });
+      },
+    }),
+  );
+  assert.equal(c.getNegotiatedProtocolVersion(), "2026-07-28");
+  assert.ok(c.getDiscoverResult());
+  return c;
+};
+const call = async (name, args) => {
+  const r = await sdk.callTool({ name, arguments: args });
+  return JSON.parse(r.content[0].text);
+};
+const spawn = () => {
+  const p = fork("scripts/headless.ts", [], {
+    execArgv: ["--import", "tsx"],
+    env: { ...process.env, ...fixtureEnv(app.dir) },
+    silent: true,
+  });
+  p.stdout.resume();
+  p.stderr.resume();
+  return p;
+};
+const message = async (p) => {
+  const [state] = await once(p, "message", {
+    signal: AbortSignal.timeout(15000),
+  });
+  assert.deepEqual(state, { version: 1, running: true, endpoint: resource });
+};
+const stop = async (p, crash = false) => {
+  const exited = once(p, "exit");
+  if (crash) p.kill("SIGKILL");
+  else p.send("stop");
+  const [code] = await exited;
+  if (!crash) assert.equal(code, 0);
+};
+try {
+  await app.start();
+  assert.equal((await ui("status")).settings.enabled, false);
+  await ui("start", {}, 403);
+  await assert.rejects(fetch(resource));
+  assert.equal(
+    (
+      await fetch(app.origin + path, {
+        method: "POST",
+        headers: { origin: app.origin },
+        body: '{"action":"start"}',
+      })
+    ).status,
+    403,
+  );
+  await ui("configure", {
+    settings: { enabled: true, host: "127.0.0.1", port },
+  });
+  assert.equal((await ui("start")).endpoint, resource);
+  assert.equal((await fetch(resource, { method: "POST" })).status, 401);
+  const metadata = await (
+    await fetch(base + "/.well-known/oauth-protected-resource/mcp")
+  ).json();
+  assert.equal(metadata.resource, resource);
+  assert.equal(
+    (
+      await (
+        await fetch(base + "/.well-known/oauth-authorization-server")
+      ).json()
+    ).issuer,
+    base,
+  );
+  assert.equal(
+    (
+      await fetch(resource, {
+        method: "POST",
+        headers: { origin: "https://other.invalid" },
+      })
+    ).status,
+    403,
+  );
+  const badHost = await new Promise((ok, fail) =>
+    request(
+      resource,
+      { method: "POST", headers: { host: "other.invalid" } },
+      (r) => {
+        r.resume();
+        ok(r.statusCode);
+      },
+    )
+      .on("error", fail)
+      .end(),
+  );
+  assert.equal(badHost, 403);
+  console.log(
+    "PASS disabled default, desktop key, discovery metadata, unauthorized, Host and Origin rejection",
+  );
+  const { id: client_id } = await ui("register", { client });
+  const code_verifier = token(),
+    state = token(),
+    scope = rights.map((x) => x.operation).join(" ");
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id,
+    redirect_uri,
+    resource,
+    scope,
+    state,
+    code_challenge_method: "S256",
+    code_challenge: digest(code_verifier),
+  });
+  const authUrl = base + "/authorize?" + query;
+  const start = fetch(authUrl, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10000),
+  });
+  let pending;
+  for (let i = 0; i < 60 && !pending; i++) {
+    pending = (await ui("status")).pending[0];
+    if (!pending) await wait(30);
+  }
+  assert.equal(pending?.client, client_id);
+  await ui("consent", { id: pending.id, allow: true });
+  const location = new URL((await start).headers.get("location"));
+  assert.equal(location.searchParams.get("iss"), base);
+  assert.equal(location.searchParams.get("state"), state);
+  issued = await oauth("/token", {
+    client_id,
+    grant_type: "authorization_code",
+    code: location.searchParams.get("code"),
+    code_verifier,
+    resource,
+    redirect_uri,
+  });
+  const rotate = async () =>
+    (issued = await oauth("/token", {
+      client_id,
+      grant_type: "refresh_token",
+      refresh_token: issued.refresh_token,
+      resource,
+    }));
+  assert.equal(issued.token_type, "DPoP");
+  assert.equal((await post({}, "a".repeat(16385))).status, 413);
+  assert.equal(
+    (await post({ "mcp-method": "tools/list" }, "[".repeat(200))).status,
+    400,
+  );
+  assert.equal((await post({ "mcp-session-id": "forged" })).status, 403);
+  sdk = await connect();
+  assert.deepEqual(
+    (await sdk.listTools()).tools.map((t) => t.name).sort(),
+    rights
+      .slice(0, 4)
+      .map((r) => r.operation)
+      .sort(),
+  );
+  const captured = last;
+  const signed = { ...captured.headers, ...(await headers()) };
+  assert.equal((await post(signed, captured.body)).status, 200);
+  assert.equal((await post(signed, captured.body)).status, 401);
+  for (const mismatch of [
+    { "mcp-method": "tools/call" },
+    { "mcp-protocol-version": "2025-11-25" },
+  ])
+    assert.equal(
+      (await post({ ...captured.headers, ...mismatch }, captured.body)).status,
+      400,
+    );
+  assert.equal((await post(captured.headers, "{")).status, 400);
+  console.log(
+    "PASS authorization code + PKCE, DPoP replay refusal, 2026-07-28 discovery, malformed, oversized and header mismatch rejection",
+  );
+  const uri = "siaas://document/" + doc.id;
+  assert.deepEqual(
+    (await sdk.listResources()).resources.map((r) => r.uri),
+    [uri],
+  );
+  const data = await sdk.readResource({ uri });
+  assert.equal(JSON.parse(data.contents[0].text).result.id, doc.id);
+  assert.ok(!JSON.stringify(data).includes("never return"));
+  const read = await call("projects.read", { project });
+  assert.equal(read.result.id, project);
+  assert.equal(
+    (await call("projects.read", { project: app.outside.project_id })).error,
+    "denied",
+  );
+  assert.equal(
+    (await call("assistants.read", { project, assistant })).error,
+    "approval_required",
+  );
+  const execute = (question, a = assistant) =>
+    call("assistants.execute", {
+      project,
+      assistant: a,
+      question,
+      language: "en",
+      requestId: randomUUID(),
+      expectedRevision: revision(app.db, project),
+    });
+  assert.equal((await execute("21 * 2", app.b.id)).error, "denied");
+  assert.equal(
+    (await execute("send a recursive MCP request")).error,
+    "unsupported",
+  );
+  assert.equal((await execute("21 * 2")).result.text, "42");
+  await simultaneous(execute);
+  await pressure();
+  assert.equal(
+    (
+      await post(
+        {
+          ...captured.headers,
+          "mcp-method": "tools/call",
+          "mcp-name": "settings.write",
+        },
+        captured.body,
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await post(
+        { ...captured.headers, accept: "application/json" },
+        captured.body,
+      )
+    ).status,
+    406,
+  );
+  assert.equal(
+    (
+      await post(
+        { ...captured.headers, "content-type": "text/plain" },
+        captured.body,
+      )
+    ).status,
+    415,
+  );
+  assert.equal(
+    (
+      await post(
+        { ...captured.headers, authorization: "Bearer " + issued.access_token },
+        captured.body,
+      )
+    ).status,
+    401,
+  );
+  const original = app.db.get("projects", project);
+  app.db.put(
+    "projects",
+    {
+      ...original,
+      permissions: {
+        rules: [{ capability: "documents.read", decision: "deny" }],
+      },
+    },
+    true,
+  );
+  await assert.rejects(sdk.readResource({ uri }));
+  app.db.put("projects", original, true);
+  assert.equal((await call("projects.read", { project })).result.id, project);
+  assert.equal(app.prompts.length, 0);
+  const create = { name: "only once", requestId: randomUUID() };
+  const both = await Promise.all([
+    call("projects.create", create),
+    call("projects.create", create),
+  ]);
+  assert.equal(both.filter((r) => r.error === "duplicate").length, 1);
+  assert.equal(both.filter((r) => r.result?.project?.id).length, 1);
+  const id = both.find((r) => r.result).result.project.id;
+  assert.equal((await call("projects.read", { project: id })).error, "denied");
+  assert.ok(
+    (
+      await sdk.callTool({
+        name: "projects.create",
+        arguments: { ...create, subject: client_id },
+      })
+    ).isError,
+  );
+  console.log(
+    "PASS scoped metadata, isolation, Ask, deterministic execution, no nesting, concurrent duplicate and self-grant denial",
+  );
+  const eventCount = () =>
+    app.db.sql.prepare("SELECT count(*) n FROM application_events").get().n;
+  const before = eventCount();
+  const interrupted = request(resource, {
+    method: "POST",
+    headers: { ...(await headers()), ...last.headers },
+  });
+  interrupted.on("error", () => {});
+  interrupted.write("{");
+  await wait(100);
+  await sdk.close();
+  await ui("restart");
+  interrupted.destroy();
+  assert.equal(eventCount(), before);
+  assert.equal((await post()).status, 401);
+  await rotate();
+  await ui("stop");
+  await app.stop();
+  child = spawn();
+  await message(child);
+  assert.equal((await fetch(authUrl, { redirect: "manual" })).status, 400);
+  const duplicate = spawn();
+  assert.equal((await once(duplicate, "exit"))[0], 1);
+  await rotate();
+  sdk = await connect();
+  assert.equal((await call("projects.read", { project })).result.id, project);
+  assert.equal(
+    (await call("assistants.read", { project, assistant })).error,
+    "approval_required",
+  );
+  await sdk.close();
+  const ready = message(child);
+  child.send("restart");
+  await ready;
+  await rotate();
+  await stop(child, true);
+  child = spawn();
+  await message(child);
+  assert.equal((await post()).status, 401);
+  await rotate();
+  sdk = await connect();
+  assert.equal((await call("projects.create", create)).error, "duplicate");
+  assert.equal(
+    app.db.rows("projects").filter((r) => r.name === create.name).length,
+    1,
+  );
+  assert.equal(
+    app.db.sql.prepare("PRAGMA integrity_check").get().integrity_check,
+    "ok",
+  );
+  assert.ok(
+    !JSON.stringify(
+      app.db.sql.prepare("SELECT * FROM application_events").all(),
+    ).includes(issued.access_token),
+  );
+  await sdk.close();
+  await oauth("/revoke", { client_id, token: issued.refresh_token });
+  assert.equal((await post()).status, 401);
+  await oauth(
+    "/token",
+    {
+      client_id,
+      grant_type: "refresh_token",
+      refresh_token: issued.refresh_token,
+      resource,
+    },
+    400,
+  );
+  await stop(child);
+  console.log(
+    "PASS desktop restart, single headless owner, UI-closed refresh, SIGKILL recovery, idempotency, SQLite integrity, revocation, graceful shutdown",
+  );
+} finally {
+  await sdk?.close().catch(() => {});
+  if (child && child.exitCode === null && !child.signalCode)
+    await stop(child, true);
+  await app.close();
+}

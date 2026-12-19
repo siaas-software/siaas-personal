@@ -1,3 +1,4 @@
+import { claimProfile } from "./profile-owner";
 import { migrateApplicationAudit } from "./application-policy";
 import { duplicateRequest, migrateExecutionCheckpoints, reconcileExecutions, reserveExecution } from "./execution-recovery";
 import { installApprovalRevisionTriggers } from "./approval-revision";
@@ -1073,9 +1074,19 @@ class LocalQuery<T = Row[]> implements PromiseLike<Result<T>> {
 }
 const globalLocal = globalThis as typeof globalThis & {
   siaasLocal?: LocalDatabase;
+  releaseProfile?: () => void;
 };
 export function localDatabase() {
-  return (globalLocal.siaasLocal ??= new LocalDatabase());
+  if (globalLocal.siaasLocal) return globalLocal.siaasLocal;
+  const directory = dataDirectory();
+  const release = claimProfile(directory);
+  try {
+    globalLocal.releaseProfile = release;
+    return (globalLocal.siaasLocal = new LocalDatabase(directory));
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 // Implements the small query/storage surface consumed by our existing routes.
 // The query and storage surface operates entirely on local SQLite and files.

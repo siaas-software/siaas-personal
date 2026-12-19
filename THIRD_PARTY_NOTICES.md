@@ -95,3 +95,12 @@ The following original notices are included under `docs/licensing/notices/`.
 | --- | --- | --- |
 | @fluentui/react-icons 2.0.348 | fluent-system-icons-2.0.348-LICENSE | [Microsoft Fluent System Icons](https://github.com/microsoft/fluentui-system-icons/blob/953b27cf2619d09f10a700ab48f11f423140e1aa/LICENSE) |
 | embla-carousel, embla-carousel-autoplay and embla-carousel-fade 8.6.0 | embla-carousel-8.6.0-LICENSE | [Embla Carousel](https://github.com/davidjerleke/embla-carousel/blob/0fe65834136f1aa35e4c1a4a477e5ccb4bb5ee54/LICENSE) |
+
+## RC9 inbound MCP engineering branch
+
+The inbound adapter uses @modelcontextprotocol/server and
+@modelcontextprotocol/core 2.6.0 and @opentelemetry/api 1.9.1 under
+Apache-2.0. The proof verifier uses jose 6.2.18 under MIT. The separate
+@modelcontextprotocol/client 2.6.0 reference client is an Apache-2.0
+development dependency. Preserve the upstream license files with the
+standalone runtime. The outgoing client retains its existing SDK.

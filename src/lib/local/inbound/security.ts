@@ -1,0 +1,490 @@
+import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { privateStore } from "../profile-owner";
+import { requireDesktop } from "../application";
+import { appId, type ApplicationGrant } from "../application-policy";
+import type { LocalDatabase } from "../database";
+import { digest, fingerprint, token, proof } from "./proof";
+
+export const scopes = [
+  "projects.read",
+  "projects.create",
+  "assistants.read",
+  "assistants.execute",
+  "knowledge.read",
+] as const;
+const op = z.enum(scopes);
+const right = z
+  .strictObject({
+    operation: op,
+    decision: z.enum(["allow", "ask", "deny"]),
+    project: appId.optional(),
+    assistant: appId.optional(),
+    resource: appId.optional(),
+  })
+  .refine((r) => {
+    const depth = [
+      "projects.create",
+      "projects.read",
+      "assistants.read",
+      "knowledge.read",
+    ].indexOf(r.operation);
+    const n = depth < 0 ? 2 : depth;
+    return [r.project, r.assistant, r.resource].every(
+      (v, i) => Boolean(v) === i < n,
+    );
+  });
+const redirect = z
+  .string()
+  .max(512)
+  .regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}\/[A-Za-z0-9_/-]+$/)
+  .refine((s) => {
+    try {
+      const u = new URL(s);
+      return u.href === s && Number(u.port) >= 1024;
+    } catch {
+      return false;
+    }
+  });
+const registration = z.strictObject({
+  name: z.string().trim().min(1).max(64),
+  redirect,
+  thumb: fingerprint,
+  rights: z.array(right).min(1).max(64),
+  expires: z.number().int().positive(),
+});
+type Client = z.infer<typeof registration>;
+const settings = z.strictObject({
+  enabled: z.boolean(),
+  host: z.literal("127.0.0.1"),
+  port: z.number().int().min(1024).max(65535),
+});
+const admin = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("configure"), settings }),
+  z.strictObject({ action: z.literal("register"), client: registration }),
+  z.strictObject({ action: z.literal("revoke"), id: appId }),
+  z.strictObject({
+    action: z.literal("consent"),
+    id: appId,
+    allow: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal("status") }),
+]);
+const grantRequest = z.strictObject({
+  response_type: z.literal("code"),
+  client_id: appId,
+  redirect_uri: redirect,
+  code_challenge_method: z.literal("S256"),
+  code_challenge: fingerprint,
+  resource: z.string(),
+  scope: z.string().max(256),
+  state: z.string().regex(/^[A-Za-z0-9._~-]{16,256}$/),
+  dpop_jkt: fingerprint.optional(),
+});
+const base = { client_id: appId, resource: z.string() };
+const exchange = z.discriminatedUnion("grant_type", [
+  z.strictObject({
+    ...base,
+    grant_type: z.literal("authorization_code"),
+    code: fingerprint,
+    code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+    redirect_uri: redirect,
+  }),
+  z.strictObject({
+    ...base,
+    grant_type: z.literal("refresh_token"),
+    refresh_token: fingerprint,
+    scope: z.string().optional(),
+  }),
+]);
+const revocation = z.strictObject({
+  client_id: appId,
+  token: fingerprint,
+  token_type_hint: z.enum(["access_token", "refresh_token"]).optional(),
+});
+function permitted(scope: string, c: Client) {
+  const list = scope.split(" ").map((s) => op.parse(s));
+  if (
+    new Set(list).size !== list.length ||
+    list.some(
+      (s) => !c.rights.some((r) => r.operation === s && r.decision !== "deny"),
+    )
+  )
+    throw Error();
+  return list;
+}
+type Ticket = {
+  client: string;
+  scope: string;
+  challenge: string;
+  expires: number;
+};
+type Consent = { client: string; scope: string; finish: (ok: boolean) => void };
+type Session = { client: string; scope: string; expires: number };
+export class Security {
+  private readonly sql;
+  private pending = new Map<string, Consent>();
+  private codes = new Map<string, Ticket>();
+  private access = new Map<string, Session>();
+  constructor(
+    directory: string,
+    private interactive: boolean,
+  ) {
+    const file = statSync(join(directory, "siaas.sqlite"), { bigint: true });
+    const binding = digest(
+      [
+        directory,
+        file.dev,
+        file.ino,
+        process.env.SIAAS_INSTALLATION_ID ?? "",
+      ].join("|"),
+    );
+    const sql = (this.sql = privateStore(
+      directory,
+      "authorization",
+      interactive,
+    ));
+    try {
+      if (interactive) {
+        sql.exec(`CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1),binding TEXT,value TEXT) STRICT;
+       CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY,policy TEXT,last_used INTEGER,refresh TEXT UNIQUE,scope TEXT,until INTEGER) STRICT;
+       CREATE TABLE IF NOT EXISTS admission(id INTEGER PRIMARY KEY CHECK(id=1),calls INTEGER NOT NULL) STRICT;
+       INSERT OR IGNORE INTO admission VALUES(1,0);
+       CREATE TABLE IF NOT EXISTS proofs(id TEXT PRIMARY KEY,until INTEGER) STRICT;
+       CREATE INDEX IF NOT EXISTS proof_expiry ON proofs(until);
+       CREATE TABLE IF NOT EXISTS spent(id TEXT PRIMARY KEY,client TEXT,until INTEGER) STRICT;`);
+        sql
+          .prepare("INSERT OR IGNORE INTO config VALUES(1,?,?)")
+          .run(
+            binding,
+            JSON.stringify({ enabled: false, host: "127.0.0.1", port: 8976 }),
+          );
+      }
+      if (
+        sql.prepare("SELECT binding FROM config WHERE id=1").get()?.binding !==
+        binding
+      )
+        throw Error();
+      this.config();
+    } catch {
+      sql.close();
+      throw Error("Unavailable MCP policy");
+    }
+  }
+  config() {
+    return settings.parse(
+      JSON.parse(
+        String(
+          this.sql.prepare("SELECT value FROM config WHERE id=1").get()?.value,
+        ),
+      ),
+    );
+  }
+  get issuer() {
+    return "http://127.0.0.1:" + this.config().port;
+  }
+  get resource() {
+    return this.issuer + "/mcp";
+  }
+  private client(id: string) {
+    if (!this.config().enabled) throw Error();
+    const c = registration.parse(
+      JSON.parse(
+        String(
+          this.sql.prepare("SELECT policy FROM clients WHERE id=?").get(id)
+            ?.policy,
+        ),
+      ),
+    );
+    if (c.expires <= Date.now()) throw Error();
+    return c;
+  }
+  private clear(id?: string) {
+    for (const [k, v] of this.pending)
+      if (!id || v.client === id) {
+        this.pending.delete(k);
+        v.finish(false);
+      }
+    for (const m of [this.codes, this.access])
+      for (const [k, v] of m) if (!id || v.client === id) m.delete(k);
+  }
+  // Composition root only. No administration methods are registered as MCP capabilities.
+  administer(req: Request, input: unknown) {
+    requireDesktop(req);
+    if (req.method !== "POST") throw Error();
+    const cmd = admin.parse(input);
+    if (!this.interactive && cmd.action !== "revoke") throw Error();
+    switch (cmd.action) {
+      case "configure": {
+        const old = this.config();
+        if (old.port !== cmd.settings.port || !cmd.settings.enabled) {
+          this.clear();
+          this.sql.exec(
+            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL; DELETE FROM spent;",
+          );
+        }
+        this.sql
+          .prepare("UPDATE config SET value=? WHERE id=1")
+          .run(JSON.stringify(cmd.settings));
+        break;
+      }
+      case "register": {
+        const c = cmd.client;
+        this.sql.prepare("DELETE FROM spent WHERE until<=?").run(Date.now());
+        if (
+          !this.config().enabled ||
+          c.expires <= Date.now() ||
+          c.expires > Date.now() + 30 * 86400000 ||
+          c.redirect.startsWith(this.issuer + "/") ||
+          Number(this.sql.prepare("SELECT count(*) n FROM clients").get()?.n) >=
+            32
+        )
+          throw Error();
+        const id = randomUUID();
+        this.sql
+          .prepare("INSERT INTO clients(id,policy) VALUES(?,?)")
+          .run(id, JSON.stringify(c));
+        return { id };
+      }
+      case "revoke":
+        this.sql.prepare("DELETE FROM clients WHERE id=?").run(cmd.id);
+        this.sql.prepare("DELETE FROM spent WHERE client=?").run(cmd.id);
+        this.clear(cmd.id);
+        return { revoked: true };
+      case "consent": {
+        const item = this.pending.get(cmd.id);
+        if (!item) throw Error();
+        this.pending.delete(cmd.id);
+        item.finish(cmd.allow);
+        break;
+      }
+    }
+    return {
+      settings: this.config(),
+      calls: this.sql.prepare("SELECT calls FROM admission WHERE id=1").get()
+        ?.calls,
+      clients: this.sql
+        .prepare("SELECT id,policy,last_used FROM clients")
+        .all()
+        .map((row) => ({
+          id: row.id,
+          lastUsed: row.last_used,
+          ...registration.parse(JSON.parse(String(row.policy))),
+        })),
+      pending: Array.from(this.pending, ([id, { client, scope }]) => ({
+        id,
+        client,
+        scope,
+      })),
+    };
+  }
+  async authorize(input: unknown, signal: AbortSignal) {
+    const q = grantRequest.parse(input),
+      c = this.client(q.client_id);
+    if (
+      !this.interactive ||
+      q.resource !== this.resource ||
+      q.redirect_uri !== c.redirect ||
+      (q.dpop_jkt && q.dpop_jkt !== c.thumb) ||
+      this.pending.size >= 4
+    )
+      throw Error();
+    permitted(q.scope, c);
+    const id = randomUUID();
+    const allow = await new Promise<boolean>((resolve) => {
+      const abort = () => finish(false);
+      const finish = (ok: boolean) => {
+        signal.removeEventListener("abort", abort);
+        this.pending.delete(id);
+        resolve(ok);
+      };
+      this.pending.set(id, { client: q.client_id, scope: q.scope, finish });
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
+    });
+    signal.throwIfAborted();
+    const url = new URL(c.redirect);
+    url.searchParams.set("state", q.state);
+    url.searchParams.set("iss", this.issuer);
+    if (!allow) url.searchParams.set("error", "access_denied");
+    else {
+      this.client(q.client_id);
+      const code = token();
+      this.clear(q.client_id);
+      this.codes.set(digest(code), {
+        client: q.client_id,
+        expires: Date.now() + 60000,
+        scope: q.scope,
+        challenge: q.code_challenge,
+      });
+      url.searchParams.set("code", code);
+    }
+    return url.href;
+  }
+  private consume(p: Awaited<ReturnType<typeof proof>>, client: string) {
+    const c = this.client(client);
+    if (p.thumb !== c.thumb || p.until <= Date.now()) throw Error();
+    this.sql.prepare("DELETE FROM proofs WHERE until<=?").run(Date.now());
+    this.sql.prepare("INSERT INTO proofs VALUES(?,?)").run(p.id, p.until);
+    return c;
+  }
+  async issue(input: unknown, jwt: string, signal: AbortSignal) {
+    const q = exchange.parse(input);
+    if (q.resource !== this.resource) throw Error();
+    const p = await proof(jwt, this.issuer + "/token");
+    signal.throwIfAborted();
+    const id = q.client_id,
+      c = this.consume(p, id);
+    const now = Date.now();
+    let scope: string,
+      until = Math.min(c.expires, now + 7 * 86400000);
+    if (q.grant_type === "authorization_code") {
+      const key = digest(q.code),
+        ticket = this.codes.get(key);
+      if (
+        !ticket ||
+        ticket.client !== id ||
+        q.redirect_uri !== c.redirect ||
+        ticket.expires <= now ||
+        ticket.challenge !== digest(q.code_verifier)
+      )
+        throw Error();
+      this.codes.delete(key);
+      scope = ticket.scope;
+    } else {
+      const key = digest(q.refresh_token);
+      const row = this.sql
+        .prepare("SELECT scope,until FROM clients WHERE id=? AND refresh=?")
+        .get(id, key);
+      if (!row) {
+        if (
+          this.sql
+            .prepare("SELECT 1 FROM spent WHERE client=? AND id=? AND until>?")
+            .get(id, key, now)
+        )
+          this.invalidate(id);
+        throw Error();
+      }
+      if (
+        Number(row.until) <= now ||
+        (q.scope !== undefined && q.scope !== row.scope)
+      )
+        throw Error();
+      scope = String(row.scope);
+      until = Number(row.until);
+    }
+    permitted(scope, c);
+    const refresh = token(),
+      access = token();
+    this.sql.exec("BEGIN IMMEDIATE");
+    try {
+      this.sql.prepare("DELETE FROM spent WHERE until<=?").run(now);
+      if (q.grant_type === "refresh_token") {
+        if (
+          Number(
+            this.sql
+              .prepare("SELECT count(*) n FROM spent WHERE client=?")
+              .get(id)?.n,
+          ) >= 4096
+        )
+          throw Error();
+        this.sql
+          .prepare("INSERT INTO spent VALUES(?,?,?)")
+          .run(digest(q.refresh_token), id, until);
+      } else this.sql.prepare("DELETE FROM spent WHERE client=?").run(id);
+      this.sql
+        .prepare("UPDATE clients SET scope=?,refresh=?,until=? WHERE id=?")
+        .run(scope, digest(refresh), until, id);
+      this.sql.exec("COMMIT");
+    } catch (e) {
+      this.sql.exec("ROLLBACK");
+      throw e;
+    }
+    this.clear(id);
+    const expires = Math.min(until, now + 300000);
+    this.access.set(digest(access), { client: id, scope, expires });
+    return {
+      access_token: access,
+      token_type: "DPoP",
+      expires_in: Math.floor((expires - now) / 1000),
+      refresh_token: refresh,
+      scope,
+    };
+  }
+  private invalidate(id: string) {
+    this.clear(id);
+    this.sql
+      .prepare(
+        "UPDATE clients SET refresh=NULL,scope=NULL,until=NULL WHERE id=?",
+      )
+      .run(id);
+  }
+  async revoke(input: unknown, jwt: string) {
+    const q = revocation.parse(input),
+      id = q.client_id;
+    this.consume(await proof(jwt, this.issuer + "/revoke"), id);
+    const key = digest(q.token);
+    if (
+      this.access.get(key)?.client === id ||
+      this.sql
+        .prepare("SELECT 1 FROM clients WHERE id=? AND refresh=?")
+        .get(id, key)
+    )
+      this.invalidate(id);
+  }
+  async authenticate(db: LocalDatabase, header: string, jwt: string) {
+    const access = /^DPoP ([\w-]{43})$/i.exec(header)?.[1];
+    if (!access) throw Error();
+    const key = digest(access),
+      session = this.access.get(key);
+    if (!session || session.expires <= Date.now()) throw Error();
+    const p = await proof(jwt, this.resource, access);
+    const id = session.client;
+    this.consume(p, id);
+    const current = (): ApplicationGrant | undefined => {
+      if (session !== this.access.get(key) || session.expires <= Date.now())
+        return;
+      let c: Client;
+      try {
+        c = this.client(id);
+      } catch {
+        return;
+      }
+      return {
+        profile: db,
+        kind: "mcp",
+        subject: id,
+        enabled: true,
+        generation: 1,
+        expires: Math.min(c.expires, session.expires),
+        rights: c.rights,
+        scopes: permitted(session.scope, c),
+      };
+    };
+    if (!current()) throw Error();
+    this.sql
+      .prepare("UPDATE clients SET last_used=? WHERE id=?")
+      .run(Date.now(), id);
+    return { current };
+  }
+  // Never evict idempotency receipts to make space. Count even rejected
+  // effect attempts, independently of access token and process lifetime.
+  admit() {
+    return (
+      this.sql
+        .prepare(
+          "UPDATE admission SET calls=calls+1 WHERE id=1 AND calls<100000",
+        )
+        .run().changes === 1
+    );
+  }
+  reset() {
+    this.clear();
+  }
+  close() {
+    this.clear();
+    this.sql.close();
+  }
+}

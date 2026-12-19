@@ -386,16 +386,7 @@ async function apply(
     }
     case "knowledge.read": {
       const { project: p, assistant: a, resource: r } = command.data;
-      owned(db, p, a);
-      const doc = db.get("documents", r);
-      if (
-        !doc ||
-        doc.tenant_id !== tenant_id ||
-        doc.assistant_id !== a ||
-        doc.enabled === false
-      )
-        deny();
-      return { id: r, kind: String(doc.kind), status: String(doc.status) };
+      return documentMetadata(db, p, a, r);
     }
     case "knowledge.url": {
       const { project: p, assistant: a, url } = command.data;
@@ -443,6 +434,23 @@ async function apply(
     }
   }
 }
+export function documentMetadata(
+  db: LocalDatabase,
+  p: string,
+  a: string,
+  r: string,
+) {
+  owned(db, p, a);
+  const doc = db.get("documents", r);
+  if (
+    !doc ||
+    doc.tenant_id !== tenant_id ||
+    doc.assistant_id !== a ||
+    doc.enabled === false
+  )
+    deny();
+  return { id: r, kind: String(doc.kind), status: String(doc.status) };
+}
 function target(data: Command["data"]) {
   const { project, assistant, resource } = data as Target;
   return { project, assistant, resource };
@@ -473,11 +481,10 @@ export function bindApplication(db: LocalDatabase, authority: Authority) {
     );
   };
 }
-export function desktopApplication(db: LocalDatabase, request: Request) {
+export function requireDesktop(request: Request) {
   const key = process.env.SIAAS_DESKTOP_KEY,
     origin = process.env.SIAAS_DESKTOP_ORIGIN;
   if (
-    !db ||
     !request ||
     !isDesktop() ||
     !key ||
@@ -489,6 +496,10 @@ export function desktopApplication(db: LocalDatabase, request: Request) {
     request.headers.get("origin") !== origin
   )
     deny();
+}
+export function desktopApplication(db: LocalDatabase, request: Request) {
+  if (!db) deny();
+  requireDesktop(request);
   const invoke = <K extends Operation>(type: K, input: Inputs[K]) => {
     const command = parse(type, input, true);
     return desktopEffect(

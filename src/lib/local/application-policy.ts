@@ -170,7 +170,7 @@ export function owned(db: LocalDatabase, project: string, assistant?: string) {
   }
   return p;
 }
-function evaluate(
+export function evaluate(
   db: LocalDatabase,
   g: ApplicationGrant | undefined,
   op: Operation,
