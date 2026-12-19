@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { bindApplication, documentMetadata } from "../application";
+import {
+  bindApplication,
+  documentMetadata,
+  automatedInputs,
+  catalogs,
+  listApplication,
+} from "../application";
 import {
   appId,
   ApplicationError,
@@ -12,23 +18,21 @@ import type { LocalDatabase } from "../database";
 import type { scopes } from "./security";
 
 type Scope = (typeof scopes)[number];
-const read = { project: appId };
-const member = { ...read, assistant: appId };
-const schemas = {
-  "projects.read": z.strictObject(read),
-  "projects.create": z.strictObject({
-    name: z.string().trim().min(1).max(100),
-    requestId: appId,
-  }),
-  "assistants.read": z.strictObject(member),
-  "assistants.execute": z.strictObject({
-    ...member,
-    language: z.enum(["en", "it"]),
-    question: z.string().trim().min(1).max(1800),
-    requestId: appId,
-    expectedRevision: z.number().int().nonnegative(),
-  }),
-};
+const readForList = new Map(
+  catalogs.map((read) => [read.replace(".read", ".list"), read]),
+);
+export function operationScope(name: string | null) {
+  return name && (readForList.get(name) ?? name);
+}
+function inputSchema(operation: Scope) {
+  const schema = automatedInputs[operation];
+  if (operation.endsWith(".read")) return schema;
+  return schema.extend(
+    operation === "projects.create"
+      ? { requestId: appId }
+      : { requestId: appId, expectedRevision: z.number().int().nonnegative() },
+  );
+}
 const content = (value: unknown) => [
   { type: "text" as const, text: JSON.stringify(value) },
 ];
@@ -95,13 +99,37 @@ export async function dispatch(
           continue;
         }
       }
-      for (const operation of Object.keys(
-        schemas,
-      ) as (keyof typeof schemas)[]) {
-        if (!available.has(operation)) continue;
+      for (const [name, read] of readForList) {
+        if (!available.has(read)) continue;
+        server.registerTool(
+          name,
+          {
+            inputSchema: z.strictObject({
+              offset: z.number().int().min(0).max(1024).optional(),
+            }),
+          },
+          async ({ offset }) => {
+            try {
+              return {
+                content: content(
+                  await listApplication(db, authority, read, offset, signal),
+                ),
+              };
+            } catch (e) {
+              return {
+                isError: true,
+                content: content({
+                  error: e instanceof ApplicationError ? e.code : "denied",
+                }),
+              };
+            }
+          },
+        );
+      }
+      for (const operation of available) {
         server.registerTool(
           operation,
-          { inputSchema: schemas[operation] },
+          { inputSchema: inputSchema(operation) },
           async (args: unknown) => {
             try {
               const { requestId, expectedRevision, ...input } = args as Record<

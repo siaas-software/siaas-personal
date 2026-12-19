@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { executeNativeAction } from "./native-actions";
+import { assignMcp, listServers } from "./mcp/registry";
 import { z } from "zod";
 import { ActionError } from "../actions";
 import type { Assistant, Project } from "../catalog";
@@ -16,6 +19,7 @@ import {
   deny,
   desktopEffect,
   invocation,
+  evaluate,
   owned,
   revision,
   type Authority,
@@ -83,6 +87,21 @@ const commands = {
     language: z.enum(["it", "en"]),
   }),
   "actions.read": z.strictObject({ ...scoped, resource: actionId }),
+  "actions.assign": z.strictObject({
+    ...scoped,
+    resource: z.string().regex(/^builtin:[a-z0-9_-]{1,90}$/),
+    enabled: z.boolean(),
+  }),
+  "actions.execute": z.strictObject({
+    ...member,
+    resource: z.literal("builtin:list-sources"),
+  }),
+  "mcp.assign": z.strictObject({
+    ...member,
+    resource: z.string().regex(/^mcp\.[a-f0-9]{64}$/),
+    digest: z.string().regex(/^[a-f0-9]{64}$/),
+    enabled: z.boolean(),
+  }),
   "actions.select": z.strictObject({
     ...scoped,
     ids: z.array(actionId).max(100),
@@ -142,6 +161,29 @@ const inertBundle = z.strictObject({
       .max(50),
   }),
 });
+// Public operation inputs deliberately omit desktop-only administration fields.
+export const automatedInputs = {
+  "projects.create": z.strictObject(projectFields),
+  "projects.update": z.strictObject({ ...scoped, ...projectFields }),
+  "projects.read": commands["projects.read"],
+  "projects.import": z.strictObject({ ...scoped, bundle: inertBundle }),
+  "assistants.read": commands["assistants.read"],
+  "assistants.create": z.strictObject({ ...scoped, fields: assistantFields }),
+  "assistants.update": z.strictObject({ ...member, fields: assistantFields }),
+  "assistants.execute": commands["assistants.execute"],
+  "actions.read": commands["actions.read"],
+  "actions.assign": commands["actions.assign"],
+  "actions.execute": commands["actions.execute"],
+  "skills.read": commands["skills.read"],
+  "skills.assign": commands["skills.assign"],
+  "mcp.assign": commands["mcp.assign"],
+  "knowledge.url": commands["knowledge.url"],
+  "knowledge.link": commands["knowledge.link"],
+  "knowledge.use": commands["knowledge.use"].extend({
+    kind: z.literal("document"),
+  }),
+  "knowledge.read": commands["knowledge.read"],
+} satisfies Record<Exclude<Operation, "actions.select">, z.ZodObject>;
 function parse(type: Operation, value: unknown, human: boolean): Command {
   if (!Object.hasOwn(commands, type)) deny();
   if (!human) {
@@ -353,19 +395,84 @@ async function apply(
       const { id, name, kind } = getAction(db, r);
       return { id, name, kind };
     }
+    case "actions.execute": {
+      if (human) deny();
+      const { project, assistant, resource } = command.data;
+      const selected = owned(db, project, assistant).action_ids;
+      if (!Array.isArray(selected) || !selected.includes(resource)) deny();
+      const action = getAction(db, resource);
+      const visible = (id: string) => {
+        guard();
+        try {
+          return !evaluate(db, source.current(), "knowledge.read", {
+            project,
+            assistant,
+            resource: id,
+          }).ask;
+        } catch {
+          return false;
+        }
+      };
+      guard();
+      const result = await executeNativeAction(
+        db,
+        assistant,
+        action,
+        signal,
+        { projectId: project, sessionId: randomUUID(), traceId: correlation },
+        visible,
+      );
+      guard();
+      return {
+        documents: z.array(id).max(50).parse(JSON.parse(result.content)),
+      };
+    }
+    case "mcp.assign": {
+      const { project, assistant, resource, digest, enabled } = command.data;
+      owned(db, project, assistant);
+      const matches = listServers(db, project).flatMap((server) =>
+        server.tools
+          .filter((t) => t.capability === resource && t.digest === digest)
+          .map((tool) => ({ tool, server })),
+      );
+      if (matches.length !== 1) deny();
+      const [{ tool, server }] = matches;
+      assignMcp(
+        db,
+        project,
+        assistant,
+        server.id,
+        tool.name,
+        digest,
+        enabled,
+        guard,
+      );
+      return { ok: true };
+    }
+    case "actions.assign":
     case "actions.select": {
-      if (!human) deny();
-      const { project: p, ids } = command.data;
+      if (!human && command.type === "actions.select") deny();
+      const { project: p } = command.data;
       return atomic(() => {
         const row = owned(db, p);
+        let ids: string[];
+        if (command.type === "actions.assign") {
+          const { resource, enabled } = command.data;
+          if (getAction(db, resource).kind !== "builtin") deny();
+          const selection = new Set<string>(row.action_ids ?? []);
+          if (enabled) selection.add(resource);
+          else selection.delete(resource);
+          ids = [...selection];
+        } else ids = command.data.ids;
         const available = new Set(listActions(db).map((a) => a.id));
         if (
+          ids.length > 100 ||
           new Set(ids).size !== ids.length ||
           ids.some((i) => !available.has(i))
         )
           throw new ActionError(400, "Invalid project Actions.");
         db.put("projects", { ...row, action_ids: ids }, true);
-        return { selected: ids };
+        return human ? { selected: ids } : { ok: true };
       });
     }
     case "skills.read": {
@@ -390,6 +497,7 @@ async function apply(
     }
     case "knowledge.url": {
       const { project: p, assistant: a, url } = command.data;
+      if (!human && /[?#]/.test(url)) deny();
       // Automated registration is inert. Network access stays with the UI.
       const doc = atomic(() => {
         owned(db, p, a);
@@ -480,6 +588,72 @@ export function bindApplication(db: LocalDatabase, authority: Authority) {
       (ctx) => apply(db, authority, command, ctx),
     );
   };
+}
+export const catalogs = [
+  "projects.read",
+  "assistants.read",
+  "actions.read",
+  "skills.read",
+  "knowledge.read",
+] as const;
+// Page over explicit read targets, never enumerate the underlying workspace.
+// Each visible result uses the same policy, projection and receipt as direct read.
+export async function listApplication(
+  db: LocalDatabase,
+  authority: Authority,
+  operation: (typeof catalogs)[number],
+  offset = 0,
+  signal?: AbortSignal,
+) {
+  if (
+    !catalogs.includes(operation) ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset > 1024
+  )
+    deny();
+  const grant = authority.current();
+  if (!grant || grant.rights.length > 1024) deny();
+  const invoke = bindApplication(db, authority);
+  const targets = new Map<string, Target>();
+  for (const r of grant.rights) {
+    if (r.operation !== operation || !r.project) continue;
+    const t = {
+      project: r.project,
+      ...(r.assistant ? { assistant: r.assistant } : {}),
+      ...(r.resource ? { resource: r.resource } : {}),
+    };
+    try {
+      if (!evaluate(db, grant, operation, t).ask)
+        targets.set(JSON.stringify(t), t);
+    } catch {
+      continue;
+    }
+  }
+  if (!targets.size) deny();
+  const items = [];
+  for (const t of [...targets.values()].slice(offset, offset + 12)) {
+    signal?.throwIfAborted();
+    try {
+      const answer = await invoke(operation, t as Inputs[typeof operation], {
+        requestId: randomUUID(),
+        signal,
+      });
+      items.push({ ...answer, target: t });
+    } catch (e) {
+      if (!(e instanceof ApplicationError) || e.code !== "denied") throw e;
+    }
+  }
+  const active = authority.current();
+  if (
+    active?.subject !== grant.subject ||
+    active.kind !== grant.kind ||
+    active.generation !== grant.generation
+  )
+    deny();
+  for (const item of items)
+    if (evaluate(db, active, operation, item.target).ask) deny();
+  return { items, next: targets.size > offset + 12 ? offset + 12 : null };
 }
 export function requireDesktop(request: Request) {
   const key = process.env.SIAAS_DESKTOP_KEY,

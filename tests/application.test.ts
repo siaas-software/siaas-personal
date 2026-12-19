@@ -706,3 +706,130 @@ test("v15 inspection is read only, migration fails atomically on collision and p
   );
   assert.deepEqual(db.sql.prepare("PRAGMA foreign_key_check").all(), []);
 });
+
+test("grant-driven pages isolate projects, enforce revocation and work with listener off", async (t) => {
+  const { db, rights, authority, grant } = setup(t);
+  const { listApplication } = await import("../src/lib/local/application");
+  const ids = Array.from({ length: 15 }, (_, i) =>
+    String(db.put("projects", { name: "p" + i, tenant_id }).id),
+  );
+  ids.forEach((project, i) =>
+    rights.push({
+      operation: "projects.read",
+      project,
+      decision: i === 3 ? "deny" : i === 4 ? "ask" : "allow",
+    }),
+  );
+  const page = await listApplication(db, authority, "projects.read");
+  assert.equal(page.items.length, 12);
+  assert.equal(page.next, 12);
+  const tail = await listApplication(db, authority, "projects.read", page.next);
+  assert.equal(tail.next, null);
+  assert.deepEqual(
+    [...page.items, ...tail.items].map((x) => x.target.project),
+    ids.filter((_, i) => i !== 3 && i !== 4),
+  );
+  await assert.rejects(
+    listApplication(db, authority, "projects.read", -1),
+    denied,
+  );
+  const ac = new AbortController();
+  ac.abort();
+  await assert.rejects(
+    listApplication(db, authority, "projects.read", 0, ac.signal),
+  );
+  authority.current = () => ({ ...grant, expires: Date.now() - 1 });
+  await assert.rejects(listApplication(db, authority, "projects.read"), denied);
+});
+
+test("native selection preserves other Actions, requires assistant execution, filters individual documents and shares the trace", async (t) => {
+  const { db, project, assistant, member, rights, invoke, ctrl } = setup(t);
+  const resource = "builtin:list-sources";
+  const other = listActions(db).find((x) => x.execution === "instruction")!.id;
+  await desktopApplication(db, request()).selectActions({
+    project,
+    ids: [other],
+  });
+  rights.push(
+    { operation: "actions.assign", project, resource, decision: "allow" },
+    { operation: "actions.execute", ...member, resource, decision: "allow" },
+  );
+  const toggle = (enabled: boolean) =>
+    invoke("actions.assign", { project, resource, enabled }, ctrl());
+  const run = () => invoke("actions.execute", { ...member, resource }, ctrl());
+  await toggle(true);
+  assert.deepEqual(db.get("projects", project)?.action_ids, [other, resource]);
+  await assert.rejects(run(), denied);
+  rights.push({
+    operation: "assistants.execute",
+    ...member,
+    decision: "allow",
+  });
+  const add = () =>
+    String(
+      db.put("documents", {
+        kind: "text",
+        tenant_id,
+        assistant_id: assistant,
+        title: "hidden label",
+        enabled: true,
+        status: "ready",
+      }).id,
+    );
+  const visible = add(),
+    secret = add();
+  rights.push(
+    {
+      operation: "knowledge.read",
+      ...member,
+      resource: visible,
+      decision: "allow",
+    },
+    {
+      operation: "knowledge.read",
+      ...member,
+      resource: secret,
+      decision: "ask",
+    },
+  );
+  const result = await run();
+  assert.deepEqual(result.result, { documents: [visible] });
+  assert.ok(
+    db.sql
+      .prepare("SELECT 1 FROM execution_events WHERE trace_id=?")
+      .get(result.correlation),
+  );
+  assert.doesNotMatch(JSON.stringify(result), /hidden label/);
+  await toggle(false);
+  assert.deepEqual(db.get("projects", project)?.action_ids, [other]);
+  await assert.rejects(run(), denied);
+});
+
+test("opaque destination selections reject directory replacement, unsupported inputs and links", async (t) => {
+  const { root, db, rights, member, authority, invoke, ctrl } = setup(t);
+  const { captureSelection } =
+    await import("../src/lib/local/application-resources");
+  const dir = join(root, "approved");
+  mkdirSync(dir);
+  const path = join(dir, "entry.txt");
+  writeFileSync(path, "original");
+  const selection = captureSelection(db, path, dir, "file");
+  const target = { ...member, resource: randomUUID() };
+  rights.push({ ...target, operation: "knowledge.link", decision: "allow" });
+  authority.resource = () => selection;
+  await assert.rejects(
+    invoke("knowledge.link", { ...target, path } as never, ctrl()),
+    { code: "invalid_input" },
+  );
+  renameSync(dir, dir + "-old");
+  mkdirSync(dir);
+  renameSync(join(dir + "-old", "entry.txt"), path);
+  await assert.rejects(invoke("knowledge.link", target, ctrl()), denied);
+  const alias = join(root, "link");
+  symlinkSync(dir, alias);
+  assert.throws(() =>
+    captureSelection(db, join(alias, "entry.txt"), alias, "file"),
+  );
+  assert.throws(() => captureSelection(db, db.directory, root, "folder"));
+  assert.equal(db.rows("documents").length, 0);
+});

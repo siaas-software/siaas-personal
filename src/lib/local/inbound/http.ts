@@ -4,7 +4,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { LocalDatabase } from "../database";
-import { dispatch } from "./capabilities";
+import { dispatch, operationScope } from "./capabilities";
 import { Security, scopes } from "./security";
 
 const metadata = "/.well-known/oauth-protected-resource/mcp";
@@ -186,7 +186,9 @@ async function handle(
   if (
     (method === "tools/call" &&
       headers.has("mcp-name") &&
-      !active.scopes.some((s) => s === headers.get("mcp-name"))) ||
+      !active.scopes.some(
+        (s) => s === operationScope(headers.get("mcp-name")),
+      )) ||
     (method === "resources/read" && !active.scopes.includes("knowledge.read"))
   ) {
     res.setHeader(

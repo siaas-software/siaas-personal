@@ -46,7 +46,7 @@ function controller(db: LocalDatabase, policy: Security) {
       return serial(async () => {
         if (closed) throw Error();
         if ((input as { action: string }).action === "configure") await halt();
-        return { ...status(), ...policy.administer(req, input) };
+        return { ...status(), ...policy.administer(req, input, db) };
       });
     },
     close: () =>

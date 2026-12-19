@@ -12,6 +12,7 @@ export async function executeNativeAction(
   action: ActionSkill,
   signal: AbortSignal,
   trace?: ToolTrace,
+  visibleToCaller?: (id: string) => boolean,
 ): Promise<{ content: string; sources: []; result: null }> {
   signal.throwIfAborted();
   const assistant = db.get("assistants", assistantId);
@@ -39,15 +40,24 @@ export async function executeNativeAction(
             d.tenant_id === assistant.tenant_id &&
             d.assistant_id === assistantId &&
             d.enabled !== false &&
-            d.status === "ready",
+            d.status === "ready" &&
+            (!visibleToCaller || visibleToCaller(d.id)),
         )
-        .sort(
-          (a, b) =>
-            String(a.title ?? "").localeCompare(String(b.title ?? "")) ||
-            String(a.id).localeCompare(String(b.id)),
+        .sort((a, b) =>
+          visibleToCaller
+            ? String(a.id).localeCompare(String(b.id))
+            : String(a.title ?? "").localeCompare(String(b.title ?? "")) ||
+              String(a.id).localeCompare(String(b.id)),
         );
       signal.throwIfAborted();
       const visible = documents.slice(0, 50);
+      // Automated callers receive only already-authorized IDs. Never expose a title.
+      if (visibleToCaller)
+        return {
+          content: JSON.stringify(visible.map((d) => d.id)),
+          sources: [] as [],
+          result: null,
+        };
       const entries = visible.map((document) => {
         const name = String(document.title ?? "Documento senza titolo")
           .slice(0, 180)

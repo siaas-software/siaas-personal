@@ -4,36 +4,94 @@ import { join } from "node:path";
 import { z } from "zod";
 import { privateStore } from "../profile-owner";
 import { requireDesktop } from "../application";
-import { appId, type ApplicationGrant } from "../application-policy";
+import { captureSelection } from "../application-resources";
+import {
+  appId,
+  owned,
+  type Picked,
+  type ApplicationGrant,
+} from "../application-policy";
 import type { LocalDatabase } from "../database";
 import { digest, fingerprint, token, proof } from "./proof";
 
 export const scopes = [
   "projects.read",
   "projects.create",
+  "projects.update",
+  "projects.import",
   "assistants.read",
+  "assistants.create",
+  "assistants.update",
   "assistants.execute",
+  "actions.read",
+  "actions.assign",
+  "actions.execute",
+  "skills.read",
+  "skills.assign",
+  "mcp.assign",
   "knowledge.read",
+  "knowledge.url",
+  "knowledge.link",
+  "knowledge.use",
 ] as const;
 const op = z.enum(scopes);
+const targets = {
+  "projects.create": "",
+  "projects.read": "p",
+  "projects.update": "p",
+  "projects.import": "p",
+  "assistants.create": "p",
+  "assistants.read": "pa",
+  "assistants.update": "pa",
+  "assistants.execute": "pa",
+  "actions.read": "pr",
+  "actions.assign": "pr",
+  "actions.execute": "par",
+  "skills.read": "pr",
+  "skills.assign": "par",
+  "mcp.assign": "par",
+  "knowledge.read": "par",
+  "knowledge.link": "par",
+  "knowledge.use": "par",
+  "knowledge.url": "pa",
+} satisfies Record<(typeof scopes)[number], string>;
 const right = z
   .strictObject({
     operation: op,
     decision: z.enum(["allow", "ask", "deny"]),
     project: appId.optional(),
     assistant: appId.optional(),
-    resource: appId.optional(),
+    resource: z.string().min(1).max(128).optional(),
+    digest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
   })
   .refine((r) => {
-    const depth = [
-      "projects.create",
-      "projects.read",
-      "assistants.read",
-      "knowledge.read",
-    ].indexOf(r.operation);
-    const n = depth < 0 ? 2 : depth;
-    return [r.project, r.assistant, r.resource].every(
-      (v, i) => Boolean(v) === i < n,
+    const shape = targets[r.operation];
+    if (
+      Boolean(r.project) !== shape.includes("p") ||
+      Boolean(r.assistant) !== shape.includes("a") ||
+      Boolean(r.resource) !== shape.includes("r")
+    )
+      return false;
+    if (
+      Boolean(r.digest) !==
+      ["skills.assign", "mcp.assign"].includes(r.operation)
+    )
+      return false;
+    if (!r.resource) return true;
+    if (r.operation === "mcp.assign")
+      return /^mcp\.[0-9a-f]{64}$/.test(r.resource);
+    if (r.operation === "actions.execute")
+      return r.resource === "builtin:list-sources";
+    if (
+      r.operation.startsWith("actions.") &&
+      /^builtin:[a-z0-9_-]{1,90}$/.test(r.resource)
+    )
+      return true;
+    return (
+      r.operation !== "actions.assign" && appId.safeParse(r.resource).success
     );
   });
 const redirect = z
@@ -71,6 +129,15 @@ const admin = z.discriminatedUnion("action", [
     allow: z.boolean(),
   }),
   z.strictObject({ action: z.literal("status") }),
+  z.strictObject({
+    action: z.literal("pick"),
+    project: appId,
+    assistant: appId,
+    root: z.string().min(1).max(4096),
+    path: z.string().min(1).max(4096),
+    kind: z.enum(["file", "folder"]),
+  }),
+  z.strictObject({ action: z.literal("forget"), id: appId }),
 ]);
 const grantRequest = z.strictObject({
   response_type: z.literal("code"),
@@ -79,7 +146,7 @@ const grantRequest = z.strictObject({
   code_challenge_method: z.literal("S256"),
   code_challenge: fingerprint,
   resource: z.string(),
-  scope: z.string().max(256),
+  scope: z.string().max(512),
   state: z.string().regex(/^[A-Za-z0-9._~-]{16,256}$/),
   dpop_jkt: fingerprint.optional(),
 });
@@ -150,6 +217,7 @@ export class Security {
       if (interactive) {
         sql.exec(`CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1),binding TEXT,value TEXT) STRICT;
        CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY,policy TEXT,last_used INTEGER,refresh TEXT UNIQUE,scope TEXT,until INTEGER) STRICT;
+       CREATE TABLE IF NOT EXISTS selections(id TEXT PRIMARY KEY,project TEXT,assistant TEXT,selection TEXT) STRICT;
        CREATE TABLE IF NOT EXISTS admission(id INTEGER PRIMARY KEY CHECK(id=1),calls INTEGER NOT NULL) STRICT;
        INSERT OR IGNORE INTO admission VALUES(1,0);
        CREATE TABLE IF NOT EXISTS proofs(id TEXT PRIMARY KEY,until INTEGER) STRICT;
@@ -211,12 +279,38 @@ export class Security {
       for (const [k, v] of m) if (!id || v.client === id) m.delete(k);
   }
   // Composition root only. No administration methods are registered as MCP capabilities.
-  administer(req: Request, input: unknown) {
+  administer(req: Request, input: unknown, db?: LocalDatabase) {
     requireDesktop(req);
     if (req.method !== "POST") throw Error();
     const cmd = admin.parse(input);
     if (!this.interactive && cmd.action !== "revoke") throw Error();
     switch (cmd.action) {
+      case "pick": {
+        if (
+          !db ||
+          !this.config().enabled ||
+          Number(
+            this.sql.prepare("SELECT count(*) n FROM selections").get()?.n,
+          ) >= 128
+        )
+          throw Error();
+        owned(db, cmd.project, cmd.assistant);
+        const pick = captureSelection(db, cmd.path, cmd.root, cmd.kind);
+        const id = randomUUID();
+        this.sql.prepare("INSERT INTO selections VALUES(?,?,?,?)").run(
+          id,
+          cmd.project,
+          cmd.assistant,
+          JSON.stringify(pick, (_, v) =>
+            typeof v === "bigint" ? String(v) : v,
+          ),
+        );
+        return { id };
+      }
+      case "forget": {
+        this.sql.prepare("DELETE FROM selections WHERE id=?").run(cmd.id);
+        return { removed: true };
+      }
       case "configure": {
         const old = this.config();
         if (old.port !== cmd.settings.port || !cmd.settings.enabled) {
@@ -232,6 +326,12 @@ export class Security {
       }
       case "register": {
         const c = cmd.client;
+        for (const r of c.rights)
+          if (
+            r.operation === "knowledge.link" &&
+            !this.selection(r.resource!, r.project!, r.assistant!)
+          )
+            throw Error();
         this.sql.prepare("DELETE FROM spent WHERE until<=?").run(Date.now());
         if (
           !this.config().enabled ||
@@ -467,7 +567,33 @@ export class Security {
     this.sql
       .prepare("UPDATE clients SET last_used=? WHERE id=?")
       .run(Date.now(), id);
-    return { current };
+    return {
+      current,
+      resource: (key: string, project?: string, assistant?: string) => {
+        if (!project || !assistant || !current()) return;
+        return this.selection(key, project, assistant);
+      },
+    };
+  }
+  private selection(
+    id: string,
+    project: string,
+    assistant: string,
+  ): Picked | undefined {
+    const row = this.sql
+      .prepare(
+        "SELECT selection FROM selections WHERE id=? AND project=? AND assistant=?",
+      )
+      .get(id, project, assistant);
+    if (!row) return;
+    const value = JSON.parse(String(row.selection));
+    return {
+      ...value,
+      ino: BigInt(value.ino),
+      dev: BigInt(value.dev),
+      rootIno: BigInt(value.rootIno),
+      rootDev: BigInt(value.rootDev),
+    };
   }
   // Never evict idempotency receipts to make space. Count even rejected
   // effect attempts, independently of access token and process lifetime.

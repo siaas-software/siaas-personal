@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
+  closeSync, constants, fstatSync, openSync, readSync,
   lstatSync,
   readFileSync,
   readdirSync,
@@ -31,6 +32,25 @@ const inside = (root: string, path: string) => {
     (!rel.startsWith(".." + sep) && rel !== ".." && !isAbsolute(rel))
   );
 };
+
+// Automated association must not follow a swapped link or allocate an
+// unbounded file after the initial directory scan.
+function checkedHash(path:string, expected: ReturnType<typeof lstatSync>){
+  const fd=openSync(path,constants.O_RDONLY|(constants.O_NOFOLLOW??0)|(constants.O_NONBLOCK??0));
+  try{
+    const stat=fstatSync(fd);
+    if(!expected||!stat.isFile()||stat.dev!==expected.dev||stat.ino!==expected.ino||stat.size!==expected.size||stat.nlink!==1||
+      (process.platform!=="win32"&&stat.uid!==process.getuid?.()))throw new KnowledgeError("Invalid selection.");
+    const bytes=Buffer.alloc(stat.size);
+    for(let i=0;i<bytes.length;){
+      const n=readSync(fd,bytes,i,bytes.length-i,null);
+      if(!n)throw new KnowledgeError("Invalid selection.");
+      i+=n;
+    }
+    if(readSync(fd,Buffer.alloc(1),0,1,null))throw new KnowledgeError("Changed selection.");
+    return fingerprint(bytes);
+  }finally{closeSync(fd);}
+}
 
 export function scanFolder(
   db: LocalDatabase,
@@ -115,7 +135,7 @@ export function scanFolder(
         relative_path: relative(root, full),
         kind,
         byte_size: stat.size,
-        hash: fingerprint(readFileSync(full)),
+        hash: revalidate ? checkedHash(full, stat) : fingerprint(readFileSync(full)),
       });
     }
   };

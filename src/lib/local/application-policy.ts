@@ -20,6 +20,9 @@ export const operations = [
   "assistants.execute",
   "actions.read",
   "actions.select",
+  "actions.assign",
+  "actions.execute",
+  "mcp.assign",
   "skills.read",
   "skills.assign",
   "knowledge.read",
@@ -33,7 +36,11 @@ export type Target = {
   assistant?: string;
   resource?: string;
 };
-export type Right = Target & { operation: Operation; decision: ToolDecision };
+export type Right = Target & {
+  operation: Operation;
+  decision: ToolDecision;
+  digest?: string;
+};
 export type ApplicationGrant = {
   profile: LocalDatabase;
   subject: string;
@@ -50,6 +57,8 @@ export type Picked = Readonly<{
   root: string;
   dev: bigint;
   ino: bigint;
+  rootDev?: bigint;
+  rootIno?: bigint;
   digest?: string;
 }>;
 export type Proposal = Readonly<
@@ -69,7 +78,11 @@ export type Authority = {
     proposal: Proposal,
     signal: AbortSignal,
   ) => Promise<string | undefined>;
-  resource?: (id: string) => Picked | undefined;
+  resource?: (
+    id: string,
+    project?: string,
+    assistant?: string,
+  ) => Picked | undefined;
 };
 export type Control = {
   requestId: string;
@@ -175,7 +188,13 @@ export function evaluate(
   g: ApplicationGrant | undefined,
   op: Operation,
   t: Target,
-) {
+): {
+  kind: ApplicationGrant["kind"];
+  subject: string;
+  expires: number;
+  generation: number;
+  ask: boolean;
+} {
   if (
     !g ||
     g.profile !== db ||
@@ -190,6 +209,12 @@ export function evaluate(
   )
     deny();
   let ask = false;
+  if (op === "actions.execute") {
+    ask = evaluate(db, g, "assistants.execute", {
+      project: t.project,
+      assistant: t.assistant,
+    }).ask;
+  }
   const required: Operation[] =
     op === "projects.import" ? [op, "assistants.create"] : [op];
   for (const operation of required) {
@@ -225,12 +250,21 @@ export function evaluate(
       owned(db, t.project, t.assistant).permissions,
     );
     const checks: string[] = [...required];
-    if (["knowledge.read", "knowledge.link", "knowledge.use"].includes(op))
+    if (op === "mcp.assign") checks.push("mcp.write", t.resource!);
+    if (
+      [
+        "knowledge.read",
+        "knowledge.link",
+        "knowledge.use",
+        "actions.execute",
+      ].includes(op)
+    )
       checks.push("documents.read");
     for (const capability of checks) {
       // An explicit application grant is required even if a project rule allows it.
       if (
         capability !== "documents.read" &&
+        capability !== "mcp.write" &&
         !projectPermissions.rules.some((r) => r.capability === capability)
       )
         continue;
@@ -351,12 +385,29 @@ export async function invocation<T>(
     )
       actor = hash([g.kind, g.subject]);
     const policy = evaluate(db, g, op, t);
+    if (op === "mcp.assign" || op === "skills.assign") {
+      const digest = (input as { digest: string }).digest;
+      for (const right of g!.rights) {
+        if (
+          right.operation === op &&
+          right.project === t.project &&
+          right.assistant === t.assistant &&
+          right.resource === t.resource &&
+          (op === "mcp.assign" ||
+            g!.kind === "mcp" ||
+            right.digest !== undefined) &&
+          right.digest !== digest
+        )
+          deny();
+      }
+    }
     const rev = revision(db, t.project);
     if (t.project && !op.endsWith(".read") && expectedRevision !== rev)
       throw new ApplicationError("stale", 409);
     let pick: Picked | undefined;
     if (op === "knowledge.link") {
-      const item = t.resource && authority.resource?.(t.resource);
+      const item =
+        t.resource && authority.resource?.(t.resource, t.project, t.assistant);
       if (!item) deny();
       pick = Object.freeze({ ...item });
     }
@@ -368,6 +419,8 @@ export async function invocation<T>(
         pick.root,
         String(pick.dev),
         String(pick.ino),
+        String(pick.rootDev),
+        String(pick.rootIno),
         pick.digest,
       ]);
     return { policy, pick, identity: hash([policy, rev, binding]) };

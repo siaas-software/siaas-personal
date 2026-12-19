@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   basename,
+  dirname,
   extname,
   relative,
   isAbsolute,
@@ -29,6 +30,18 @@ function verify(db: LocalDatabase, p: Picked) {
   const { path, root } = p;
   const profile = realpathSync(db.directory);
   if (
+    !isAbsolute(path) ||
+    !isAbsolute(root) ||
+    /[\x00-\x1f]/.test(path) ||
+    (process.platform === "win32" &&
+      (!/^[A-Za-z]:[\\/]/.test(path) || path.slice(2).includes(":")))
+  )
+    deny();
+  for (let part = path; ; part = dirname(part)) {
+    if (lstatSync(part).isSymbolicLink()) deny();
+    if (dirname(part) === part) break;
+  }
+  if (
     !isAbsolute(root) ||
     !isAbsolute(path) ||
     resolve(path) !== path ||
@@ -44,6 +57,10 @@ function verify(db: LocalDatabase, p: Picked) {
   if (
     !lstatSync(root).isDirectory() ||
     !stat.ino ||
+    (process.platform !== "win32" && stat.uid !== BigInt(process.getuid!())) ||
+    (p.rootIno !== undefined &&
+      (p.rootIno !== lstatSync(root, { bigint: true }).ino ||
+        p.rootDev !== lstatSync(root, { bigint: true }).dev)) ||
     stat.dev !== p.dev ||
     stat.ino !== p.ino ||
     (p.kind === "folder"
@@ -77,12 +94,40 @@ export function attachPicked(
     if (!source || source.status !== "connected") deny();
     return { id: String(source.id) };
   }
+  if (!p.digest) deny();
+  const { title, kind, bytes } = localFile(p);
+  const id = randomUUID();
+  const result = saveImportedFile(db, id, bytes, () => {
+    recheck();
+    if (
+      Number(
+        db.sql
+          .prepare("SELECT count(*) n FROM documents WHERE assistant_id=?")
+          .get(assistant)?.n,
+      ) >= 100
+    )
+      deny();
+    const draft = db.put("documents", {
+      id,
+      assistant_id: assistant,
+      tenant_id: LOCAL_USER_ID,
+      title,
+      kind,
+      byte_size: bytes.length,
+      storage_path: db.managedPath(assistant, id, title, kind),
+    });
+    return db.documentRevision(draft);
+  });
+  if (result.duplicate) deny();
+  return { id };
+}
+
+function localFile(p: Picked) {
   const title = basename(p.path),
     kind = extname(title).slice(1).toLowerCase();
   if (
     p.kind !== "file" ||
     !FILE_EXTENSIONS.includes(kind) ||
-    !p.digest ||
     title.length > 180
   )
     deny();
@@ -111,35 +156,51 @@ export function attachPicked(
       offset += n;
     }
     if (
-      fingerprint(bytes) !== p.digest ||
+      (p.digest !== undefined && fingerprint(bytes) !== p.digest) ||
       readSync(fd, Buffer.alloc(1), 0, 1, null)
     )
       deny();
   } finally {
     closeSync(fd);
   }
-  const id = randomUUID();
-  const result = saveImportedFile(db, id, bytes, () => {
-    recheck();
-    if (
-      Number(
-        db.sql
-          .prepare("SELECT count(*) n FROM documents WHERE assistant_id=?")
-          .get(assistant)?.n,
-      ) >= 100
-    )
-      deny();
-    const draft = db.put("documents", {
-      id,
-      assistant_id: assistant,
-      tenant_id: LOCAL_USER_ID,
-      title,
-      kind,
-      byte_size: bytes.length,
-      storage_path: db.managedPath(assistant, id, title, kind),
-    });
-    return db.documentRevision(draft);
-  });
-  if (result.duplicate) deny();
-  return { id };
+
+  return { title, kind, bytes };
+}
+
+// Only an authenticated Settings request supplies paths. Opaque IDs are issued
+// by the host and never resolved from an MCP-supplied filename.
+export function captureSelection(
+  db: LocalDatabase,
+  path: string,
+  root: string,
+  kind: Picked["kind"],
+): Picked {
+  if (
+    !isAbsolute(root) ||
+    !isAbsolute(path) ||
+    !inside(root, path) ||
+    resolve(path) !== path ||
+    resolve(root) !== root ||
+    (process.platform === "win32" &&
+      [root, path].some(
+        (x) => !/^[A-Za-z]:[\\/]/.test(x) || x.slice(2).includes(":"),
+      ))
+  )
+    deny();
+  const stat = lstatSync(path, { bigint: true }),
+    base = lstatSync(root, { bigint: true });
+  const pick = {
+    path,
+    root,
+    kind,
+    dev: stat.dev,
+    ino: stat.ino,
+    rootDev: base.dev,
+    rootIno: base.ino,
+  };
+  verify(db, pick);
+  if (kind === "folder") return pick;
+  const digest = fingerprint(localFile(pick).bytes);
+  verify(db, pick);
+  return { ...pick, digest };
 }

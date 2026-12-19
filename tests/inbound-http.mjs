@@ -1,4 +1,12 @@
 // Requires desktop:build. Only synthetic, private installations.
+import { mkdirSync, writeFileSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import JSZip from "jszip";
+import { inspectSkillArchive } from "../src/lib/local/skill-archive.ts";
+import {
+  installSkill,
+  enabledSkills,
+} from "../src/lib/local/project-skills.ts";
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -15,6 +23,7 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { bindApplication } from "../src/lib/local/application.ts";
 import { desktop } from "./fixtures/rc8-desktop.mjs";
 import { fixtureEnv } from "./rc71-profile.mjs";
 import { token, digest } from "../src/lib/local/inbound/proof.ts";
@@ -72,6 +81,110 @@ async function pressure() {
   );
 }
 
+async function authorize(client) {
+  const { id: client_id } = await ui("register", { client });
+  const code_verifier = token(),
+    state = token(),
+    scope = [...new Set(client.rights.map((x) => x.operation))].join(" ");
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id,
+    redirect_uri,
+    resource,
+    scope,
+    state,
+    code_challenge_method: "S256",
+    code_challenge: digest(code_verifier),
+  });
+  const authUrl = base + "/authorize?" + query;
+  const start = fetch(authUrl, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10000),
+  });
+  let pending;
+  for (let i = 0; i < 60 && !pending; i++) {
+    pending = (await ui("status")).pending[0];
+    if (!pending) await wait(30);
+  }
+  assert.equal(pending?.client, client_id);
+  await ui("consent", { id: pending.id, allow: true });
+  const location = new URL((await start).headers.get("location"));
+  assert.equal(location.searchParams.get("iss"), base);
+  assert.equal(location.searchParams.get("state"), state);
+  issued = await oauth("/token", {
+    client_id,
+    grant_type: "authorization_code",
+    code: location.searchParams.get("code"),
+    code_verifier,
+    resource,
+    redirect_uri,
+  });
+  return { client_id, authUrl };
+}
+async function checkAssignment(endpoint) {
+  const route = "/api/projects/" + project + "/mcp";
+  const { id } = await app.get(
+    route,
+    {
+      op: "save",
+      name: "Synthetic",
+      config: { transport: "http", endpoint, allowLoopback: true },
+    },
+    201,
+  );
+  const original = issued,
+    primary = sdk;
+  try {
+    await app.get(route, { op: "connect", id });
+    const servers = (await app.get(route)).servers;
+    const tool = servers.find((s) => s.id === id).tools[0];
+    const target = {
+      project,
+      assistant,
+      resource: tool.capability,
+      digest: tool.digest,
+    };
+    const { client_id } = await authorize({
+      ...client,
+      rights: [{ operation: "mcp.assign", decision: "allow", ...target }],
+    });
+    sdk = await connect();
+    assert.deepEqual(
+      (await sdk.listTools()).tools.map((t) => t.name),
+      ["mcp.assign"],
+    );
+    const link = (args) =>
+      call("mcp.assign", {
+        ...target,
+        requestId: randomUUID(),
+        expectedRevision: revision(app.db, project),
+        enabled: true,
+        ...args,
+      });
+    assert.equal((await link({ assistant: app.b.id })).error, "denied");
+    assert.equal((await link({ digest: "0".repeat(64) })).error, "denied");
+    assert.ok((await link({})).result.ok);
+    assert.equal(
+      (await app.get(route + "?assistant=" + assistant)).assignments[
+        tool.capability
+      ],
+      tool.digest,
+    );
+    await app.get(route, { op: "disconnect", id });
+    assert.equal((await link({})).error, "denied");
+    await ui("revoke", { id: client_id });
+    assert.equal((await post()).status, 401);
+    console.log(
+      "PASS isolated second client, pinned outgoing tool assignment without invocation, wrong digest, foreign assistant, offline and revocation denial",
+    );
+  } finally {
+    if (primary !== sdk) await sdk.close();
+    issued = original;
+    sdk = primary;
+    await app.get(route, { op: "remove", id });
+  }
+}
+
 async function simultaneous(execute) {
   const fixture = createMcpHandler(
     () => {
@@ -126,6 +239,7 @@ async function simultaneous(execute) {
     assert.equal(incoming.result.text, "48");
     assert.equal(outgoing, "parallel");
     assert.equal(checks, 1);
+    await checkAssignment(endpoint);
     console.log(
       "PASS concurrent incoming assistant and existing outgoing HTTP client, no forwarded credential",
     );
@@ -318,43 +432,87 @@ try {
   console.log(
     "PASS disabled default, desktop key, discovery metadata, unauthorized, Host and Origin rejection",
   );
-  const { id: client_id } = await ui("register", { client });
-  const code_verifier = token(),
-    state = token(),
-    scope = rights.map((x) => x.operation).join(" ");
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id,
-    redirect_uri,
-    resource,
-    scope,
-    state,
-    code_challenge_method: "S256",
-    code_challenge: digest(code_verifier),
+  const { db, tenant_id } = app;
+  const member = { project, assistant };
+  const action = "builtin:list-sources";
+  const allowedDoc = { ...member, resource: doc.id };
+  db.put("documents", { ...doc, status: "ready" }, true);
+  const hidden = db.put("documents", {
+    tenant_id,
+    assistant_id: assistant,
+    kind: "text",
+    status: "ready",
+    title: "hidden-title",
+    enabled: true,
   });
-  const authUrl = base + "/authorize?" + query;
-  const start = fetch(authUrl, {
-    redirect: "manual",
-    signal: AbortSignal.timeout(10000),
+  const empty = db.put("projects", { tenant_id, name: "import target" }).id;
+  const dir = join(app.dir, "approved");
+  mkdirSync(dir);
+  const local = join(dir, "sensitive-local.txt");
+  writeFileSync(local, "unshared-payload");
+  const folder = join(dir, "folder");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "note.txt"), "folder-payload");
+  const outside = join(app.dir, "forbidden.txt");
+  writeFileSync(outside, "wrong-root");
+  const pick = (path, kind = "file", expect = 200) =>
+    ui("pick", { ...member, path, root: dir, kind }, expect);
+  await pick(outside, "file", 403);
+  const alias = join(dir, "alias.txt");
+  symlinkSync(outside, alias);
+  await pick(alias, "file", 403);
+  const fileId = (await pick(local)).id;
+  const folderId = (await pick(folder, "folder")).id;
+  const cancelled = (await pick(local)).id;
+  const zip = new JSZip();
+  zip.file(
+    "review/SKILL.md",
+    "---\nname: review\ndescription: Review evidence\n---\nHidden guidance.",
+  );
+  const skill = await inspectSkillArchive(
+    await zip.generateAsync({ type: "nodebuffer", platform: "UNIX" }),
+  );
+  const skillId = installSkill(db, project, skill, "keep");
+  const grant = (operation, target) =>
+    rights.push({ operation, ...target, decision: "allow" });
+  grant("projects.update", { project });
+  grant("projects.import", { project: empty });
+  grant("assistants.create", { project: empty });
+  grant("assistants.create", { project });
+  grant("assistants.update", member);
+  grant("assistants.read", { project, assistant: app.b.id });
+  for (const operation of ["actions.assign", "actions.read"])
+    grant(operation, { project, resource: action });
+  grant("actions.execute", { ...member, resource: action });
+  grant("skills.read", { project, resource: skillId });
+  grant("skills.assign", {
+    ...member,
+    resource: skillId,
+    digest: skill.digest,
   });
-  let pending;
-  for (let i = 0; i < 60 && !pending; i++) {
-    pending = (await ui("status")).pending[0];
-    if (!pending) await wait(30);
-  }
-  assert.equal(pending?.client, client_id);
-  await ui("consent", { id: pending.id, allow: true });
-  const location = new URL((await start).headers.get("location"));
-  assert.equal(location.searchParams.get("iss"), base);
-  assert.equal(location.searchParams.get("state"), state);
-  issued = await oauth("/token", {
-    client_id,
-    grant_type: "authorization_code",
-    code: location.searchParams.get("code"),
-    code_verifier,
-    resource,
-    redirect_uri,
-  });
+  grant("knowledge.url", member);
+  grant("knowledge.use", allowedDoc);
+  for (const resource of [fileId, folderId, cancelled])
+    grant("knowledge.link", { ...member, resource });
+  await ui(
+    "register",
+    {
+      client: {
+        ...client,
+        rights: [
+          {
+            operation: "knowledge.link",
+            project,
+            assistant: app.b.id,
+            resource: fileId,
+            decision: "allow",
+          },
+        ],
+      },
+    },
+    403,
+  );
+  const { client_id, authUrl } = await authorize(client);
   const rotate = async () =>
     (issued = await oauth("/token", {
       client_id,
@@ -372,10 +530,16 @@ try {
   sdk = await connect();
   assert.deepEqual(
     (await sdk.listTools()).tools.map((t) => t.name).sort(),
-    rights
-      .slice(0, 4)
-      .map((r) => r.operation)
-      .sort(),
+    [
+      ...new Set([
+        ...rights.map((r) => r.operation),
+        "projects.list",
+        "assistants.list",
+        "actions.list",
+        "skills.list",
+        "knowledge.list",
+      ]),
+    ].sort(),
   );
   const captured = last;
   const wrongKey = await generateKeyPair("ES256");
@@ -489,6 +653,252 @@ try {
   app.db.put("projects", original, true);
   assert.equal((await call("projects.read", { project })).result.id, project);
   assert.equal(app.prompts.length, 0);
+  const mutate = (op, args) =>
+    call(op, {
+      requestId: randomUUID(),
+      expectedRevision: revision(db, args.project),
+      ...args,
+    });
+  const list = async (op) =>
+    (await call(op + ".list", {})).items.map((item) => item.result.id);
+  assert.deepEqual(await list("projects"), [project]);
+  assert.deepEqual(await list("assistants"), [app.b.id]);
+  assert.deepEqual(await list("knowledge"), [doc.id]);
+  assert.deepEqual(await list("skills"), [skillId]);
+  const stale = read.revision;
+  const updated = await mutate("projects.update", {
+    project,
+    name: "Scoped project",
+  });
+  assert.equal(updated.result.name, "Scoped project");
+  assert.equal(
+    (
+      await mutate("projects.update", {
+        project,
+        name: "stale",
+        expectedRevision: stale,
+      })
+    ).error,
+    "stale",
+  );
+  assert.equal(
+    (
+      await mutate("projects.update", {
+        project: app.outside.project_id,
+        name: "forbidden",
+      })
+    ).error,
+    "denied",
+  );
+  const created = await mutate("assistants.create", {
+    project,
+    fields: { name: "New member" },
+  });
+  assert.equal(created.result.project_id, project);
+  assert.equal(db.get("assistants", created.result.id).model_id, null);
+  assert.equal(
+    (
+      await mutate("assistants.update", {
+        ...member,
+        fields: { name: "Edited" },
+      })
+    ).result.name,
+    "Edited",
+  );
+  assert.equal(db.get("assistants", assistant).model_id, "ollama/plain:1b");
+  assert.equal(
+    (
+      await mutate("projects.import", {
+        project: empty,
+        bundle: {
+          format: "siaas-project-v1",
+          project: { name: "Inert", assistants: [{ name: "One" }] },
+        },
+      })
+    ).result.assistants,
+    1,
+  );
+  assert.ok(
+    (
+      await sdk.callTool({
+        name: "assistants.update",
+        arguments: {
+          ...member,
+          fields: { name: "No", model_id: "x" },
+          requestId: randomUUID(),
+          expectedRevision: revision(db, project),
+        },
+      })
+    ).isError,
+  );
+  const selected = { project, resource: action };
+  assert.ok(
+    (await mutate("actions.assign", { ...selected, enabled: true })).result.ok,
+  );
+  assert.deepEqual(await list("actions"), [action]);
+  const performed = await mutate("actions.execute", {
+    ...member,
+    resource: action,
+  });
+  assert.deepEqual(performed.result.documents, [doc.id]);
+  assert.ok(!JSON.stringify(performed).includes(hidden.id));
+  const assign = { ...member, resource: skillId, enabled: true };
+  assert.equal(
+    (await mutate("skills.assign", { ...assign, digest: "0".repeat(64) }))
+      .error,
+    "denied",
+  );
+  assert.ok(
+    (await mutate("skills.assign", { ...assign, digest: skill.digest })).result
+      .ok,
+  );
+  assert.equal(enabledSkills(db, project, assistant)[0].id, skillId);
+  assert.ok(
+    !JSON.stringify(
+      await call("skills.read", { project, resource: skillId }),
+    ).includes("Hidden guidance"),
+  );
+  console.log(
+    "PASS authorized lists, updates, stale revision, inert import, assistant creation, native Action projection and pinned Skill",
+  );
+  for (const url of [
+    "https://example.org/?token=hidden",
+    "http://127.0.0.1/",
+    "https://user:pass@example.org/",
+  ])
+    assert.ok((await mutate("knowledge.url", { ...member, url })).error);
+  const page = await mutate("knowledge.url", {
+    ...member,
+    url: "https://example.org/reference",
+  });
+  assert.equal(db.get("documents", page.result.id).enabled, false);
+  assert.ok(
+    (
+      await mutate("knowledge.use", {
+        ...allowedDoc,
+        kind: "document",
+        enabled: false,
+      })
+    ).result.ok,
+  );
+  assert.deepEqual(
+    (await mutate("actions.execute", { ...member, resource: action })).result
+      .documents,
+    [],
+  );
+  assert.ok(
+    (
+      await mutate("knowledge.use", {
+        ...allowedDoc,
+        kind: "document",
+        enabled: true,
+      })
+    ).result.ok,
+  );
+  const link = (resource) => mutate("knowledge.link", { ...member, resource });
+  assert.equal((await link(randomUUID())).error, "denied");
+  await ui("forget", { id: cancelled });
+  assert.equal((await link(cancelled)).error, "denied");
+  writeFileSync(local, "changed");
+  assert.equal((await link(fileId)).error, "denied");
+  writeFileSync(local, "unshared-payload");
+  const copy = await link(fileId);
+  assert.deepEqual(Object.keys(copy.result), ["id"]);
+  assert.equal(db.get("documents", copy.result.id).assistant_id, assistant);
+  const linked = await link(folderId);
+  assert.equal(db.get("knowledge_sources", linked.result.id).path, folder);
+  assert.deepEqual(Object.keys(linked.result), ["id"]);
+  assert.ok(
+    (
+      await sdk.callTool({
+        name: "knowledge.link",
+        arguments: {
+          ...member,
+          resource: fileId,
+          path: outside,
+          expectedRevision: revision(db, project),
+          requestId: randomUUID(),
+        },
+      })
+    ).isError,
+  );
+  assert.doesNotMatch(
+    JSON.stringify([
+      linked,
+      copy,
+      page,
+      performed,
+      db.sql.prepare("SELECT * FROM application_events").all(),
+    ]),
+    /sensitive-local|folder-payload|forbidden.txt|example.org|hidden-title|unshared-payload/,
+  );
+  console.log(
+    "PASS approved root, symlink rejection, opaque file and folder references, no network by URL association, revocation, redaction and no path injection",
+  );
+  const parity = {
+    name: "Parity",
+    color: "#123456",
+    description: "Three adapters",
+  };
+  const desktopRow = await app.get("/api/projects", parity, 201);
+  const grantInternal = {
+    kind: "internal",
+    profile: db,
+    subject: randomUUID(),
+    generation: 1,
+    expires: Date.now() + 10000,
+    rights: [{ operation: "projects.create", decision: "allow" }],
+  };
+  const internal = bindApplication(db, { current: () => grantInternal });
+  const localRow = await internal("projects.create", parity, {
+    requestId: randomUUID(),
+  });
+  const remoteRow = await call("projects.create", {
+    ...parity,
+    requestId: randomUUID(),
+  });
+  const ids = [
+    desktopRow.id,
+    localRow.result.project.id,
+    remoteRow.result.project.id,
+  ];
+  assert.equal(new Set(ids).size, 3);
+  for (const id of ids) {
+    const row = db.get("projects", id);
+    for (const [k, v] of Object.entries({
+      ...parity,
+      tenant_id: app.tenant_id,
+    }))
+      assert.equal(row[k], v);
+    assert.equal(
+      (await call("projects.read", { project: id })).error,
+      "denied",
+    );
+  }
+  for (const operation of [
+    "projects.delete",
+    "skills.execute",
+    "mcp.invoke",
+    "settings.update",
+    "knowledge.upload",
+  ]) {
+    await ui(
+      "register",
+      {
+        client: {
+          ...client,
+          rights: [{ operation, project, decision: "allow" }],
+        },
+      },
+      403,
+    );
+    await assert.rejects(
+      internal(operation, { project }, { requestId: randomUUID() }),
+    );
+  }
+  console.log(
+    "PASS desktop HTTP, in-process and inbound creation parity, no implicit read, unsupported operations unavailable",
+  );
   const create = { name: "only once", requestId: randomUUID() };
   const both = await Promise.all([
     call("projects.create", create),
