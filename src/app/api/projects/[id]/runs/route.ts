@@ -1,3 +1,4 @@
+import { desktopApplication } from "@/lib/local/application";
 import { rejectRetiredCommand } from "@/lib/local/chat-router";
 import { after } from "next/server";
 import { z } from "zod";
@@ -14,7 +15,6 @@ import {
   reconcileExecutions,
   reserveExecution,
 } from "@/lib/local/execution-recovery";
-import { executeAssistantTask } from "@/lib/local/assistant-execution";
 import {
   executeProjectPlan,
   parseProjectOrchestration,
@@ -285,7 +285,7 @@ export async function POST(req: Request, { params }: Context) {
             let partial = "";
             let savedAt = 0;
             let tooLong = false;
-            const output = await executeAssistantTask({
+            const output = await desktopApplication(db, req).execute({
               projectLease: lease,
               async saveArtifacts(artifacts) {
                 updateStep({
@@ -316,7 +316,6 @@ export async function POST(req: Request, { params }: Context) {
                 });
               },
               projectRunId: run.id,
-              db,
               assistant,
               question: task,
               action,

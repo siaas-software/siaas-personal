@@ -50,7 +50,8 @@ export type AssistantExecutionResult = {
  * No conversations are created here. Each caller owns its own persistence.
  * Source resolution and every tool call remain scoped to assistant.id.
  */
-type AssistantTaskOptions = {
+export type AssistantTaskOptions = {
+  applicationTraceId?: string;
   projectRunId?: string;
   projectLease?: string;
   commitResult?: (result: AssistantExecutionResult) => void;
@@ -80,7 +81,7 @@ export async function executeAssistantTask(options: AssistantTaskOptions): Promi
     projectId: options.assistant.project_id,
     assistantId: options.assistant.id,
     sessionId: options.projectRunId ?? options.conversationId ?? randomUUID(),
-    traceId: options.chatTurn?.traceId ?? randomUUID(),
+    traceId: options.chatTurn?.traceId ?? options.applicationTraceId ?? randomUUID(),
     parentTraceId: options.projectRunId,
     lease: options.chatTurn?.lease ?? options.projectLease,
   };

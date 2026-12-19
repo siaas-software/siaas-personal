@@ -258,7 +258,7 @@ test("schema 13 to 14 migration rolls back partial DDL and preserves messages an
   const f = fixture(t);
   f.turn(f.past, "Cedar.");
   const before = f.search();
-  f.db.sql.exec(`DROP TABLE recall_grants; PRAGMA user_version=13;
+  f.db.sql.exec(`DROP TABLE recall_grants; DROP TABLE application_events; PRAGMA user_version=13;
     CREATE TABLE recall_grants(project_id TEXT, recipient_id TEXT, granted_at TEXT, session_id TEXT, owner_id TEXT);`);
   assert.throws(() => migrateRecallGrants(f.db), /owner_revision/);
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 13);
@@ -267,7 +267,7 @@ test("schema 13 to 14 migration rolls back partial DDL and preserves messages an
   migrateRecallGrants(f.db);
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 14);
   f.reopen();
-  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 16);
   assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
   assert.deepEqual(f.search(), before);
@@ -395,9 +395,9 @@ test("a legacy transcript can be backed up without making it eligible for recall
     .all())
     f.db.sql.exec('DROP TRIGGER "' + name + '"');
   f.db.sql.exec(`DROP TABLE session_snapshots; DROP TABLE recall_grants; DROP TABLE execution_checkpoints;
-    DROP INDEX execution_events_owner_session; PRAGMA user_version=12`);
+    DROP INDEX execution_events_owner_session; DROP TABLE application_events; PRAGMA user_version=12`);
   f.reopen();
-  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 16);
   assert.deepEqual(
     backup().map((m) => m.content),
     ["Cedar Harbor.", "Agreed."],

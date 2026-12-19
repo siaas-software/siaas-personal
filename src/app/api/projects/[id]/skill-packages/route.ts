@@ -1,3 +1,4 @@
+import { desktopApplication } from "@/lib/local/application";
 import JSZip from "jszip";
 import { z } from "zod";
 import { fail, HttpError, jsonBody, localWorkspace, uuid } from "@/lib/http";
@@ -6,7 +7,6 @@ import {
   maxSkillArchive,
 } from "@/lib/local/skill-archive";
 import {
-  assignSkill,
   enabledSkills,
   installedSkill,
   installSkill,
@@ -25,7 +25,7 @@ export async function GET(req: Request, { params }: Params) {
     if (!id)
       return Response.json({
         skills: projectSkills(db, project),
-        requested: db.get("projects",project)?.requested_tools?.skills ?? [],
+        requested: db.get("projects", project)?.requested_tools?.skills ?? [],
         enabled: assistant
           ? enabledSkills(db, project, uuid.parse(assistant)).map((s) => s.id)
           : [],
@@ -77,15 +77,15 @@ export async function POST(req: Request, { params }: Params) {
       ])
       .parse(await jsonBody(req, Math.ceil((maxSkillArchive * 4) / 3) + 1024));
     if (input.op === "assign") {
-      assignSkill(
-        db,
-        project,
-        input.assistant,
-        input.id,
-        input.digest,
-        input.enabled,
+      return Response.json(
+        await desktopApplication(db, req).assignSkill({
+          project,
+          assistant: input.assistant,
+          resource: input.id,
+          digest: input.digest,
+          enabled: input.enabled,
+        }),
       );
-      return Response.json({ ok: true });
     }
     if (input.op === "restore") {
       restoreSkill(db, project, input.id, input.digest);

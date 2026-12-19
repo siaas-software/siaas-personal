@@ -36,6 +36,7 @@ export function scanFolder(
   db: LocalDatabase,
   path: string,
   recursive: boolean,
+  revalidate?: () => void,
 ) {
   if (!isAbsolute(path))
     throw new KnowledgeError("Inserisci il percorso completo della cartella.");
@@ -95,6 +96,7 @@ export function scanFolder(
       if (
         !stat.isFile() ||
         stat.isSymbolicLink() ||
+        (revalidate && stat.nlink !== 1) ||
         !inside(root, realpathSync(full))
       ) {
         skipped++;
@@ -108,6 +110,7 @@ export function scanFolder(
         throw new KnowledgeError(
           "La cartella supera 100 documenti supportati. Scegli una sottocartella.",
         );
+      revalidate?.();
       files.push({
         relative_path: relative(root, full),
         kind,
@@ -156,21 +159,28 @@ function invalidate(db: LocalDatabase, doc: Row, error: string | null = null) {
   );
 }
 export function refreshSource(db: LocalDatabase, id: string) {
+  return refreshFolder(db,id);
+}
+
+function refreshFolder(db: LocalDatabase, id: string, prepared?: ReturnType<typeof scanFolder>) {
   const source = db.get("knowledge_sources", id);
   if (!source) throw new KnowledgeError("Fonte non trovata.");
   const existing = db.rows("documents").filter((d) => d.source_id === id);
-  const commitScan = (apply: () => void) => db.transaction(() => {
+  const commitScan = (apply: () => void) => {
+    if (prepared && db.sql.isTransaction) return apply();
+    db.transaction(() => {
     const latest = db.rows("documents").filter((d) => d.source_id === id);
     if (JSON.stringify(db.get("knowledge_sources", id)) !== JSON.stringify(source) ||
         JSON.stringify(latest) !== JSON.stringify(existing))
       throw new KnowledgeError("Folder changed during refresh. Retry.");
     apply();
-  });
+    });
+  };
   if (existing.some((d) => d.assistant_id !== source.assistant_id))
     throw new KnowledgeError("Resource outside this assistant.");
   let scan: ReturnType<typeof scanFolder>;
   try {
-    scan = scanFolder(db, source.path, source.recursive);
+    scan = prepared ?? scanFolder(db, source.path, source.recursive);
   } catch (e) {
     const error = (e as Error).message;
     commitScan(() => {
@@ -273,7 +283,7 @@ export function refreshSource(db: LocalDatabase, id: string) {
       true,
     );
   });
-  db.syncKnowledgeFiles(source.assistant_id);
+  if (!prepared) db.syncKnowledgeFiles(source.assistant_id);
   return { source: db.get("knowledge_sources", id), queued, removed };
 }
 export function connectFolder(
@@ -282,12 +292,13 @@ export function connectFolder(
   path: string,
   recursive: boolean,
   sourceId?: string,
+  revalidate?: () => void,
 ) {
   db.assistantDirectory(assistantId);
   const previous = sourceId ? db.get("knowledge_sources", sourceId) : null;
   if (sourceId && (!previous || previous.assistant_id !== assistantId))
     throw new KnowledgeError("Fonte non trovata.");
-  const scan = scanFolder(db, path, recursive);
+  const scan = scanFolder(db, path, recursive, revalidate);
   // Overlapping sources would import the same file more than once into one assistant.
   for (const other of listSources(db, assistantId)) {
     if (other.id === sourceId) continue;
@@ -311,10 +322,11 @@ export function connectFolder(
     throw new KnowledgeError(
       "Limite di 100 documenti per assistente raggiunto.",
     );
-  const source = db.transaction(() => {
+  const result = db.transaction(() => {
+    revalidate?.();
     if (sourceId && JSON.stringify(db.get("knowledge_sources", sourceId)) !== JSON.stringify(previous))
       throw new KnowledgeError("Folder changed during connection. Retry.");
-    return db.put(
+    const source = db.put(
     "knowledge_sources",
     {
       ...previous,
@@ -329,8 +341,14 @@ export function connectFolder(
     },
     !!previous,
   );
+    // Keep an approved scan and its association in the same guarded change.
+    return revalidate ? { linked: refreshFolder(db,source.id,scan) } : { id: source.id };
   });
-  return refreshSource(db, source.id);
+  if (result.linked) {
+    db.syncKnowledgeFiles(assistantId);
+    return result.linked;
+  }
+  return refreshSource(db, result.id);
 }
 export function readLinkedDocument(db: LocalDatabase, doc: Row) {
   const stored = db.get("documents", doc.id);
@@ -512,10 +530,12 @@ export function saveImportedFile(
   db: LocalDatabase,
   id: string,
   bytes: Uint8Array,
-  expectedRevision?: string,
+  expectedRevision?: string | (() => string),
 ) {
   const result = db.transaction(() => {
-    const doc = uploadDraft(db, id, expectedRevision);
+    // A host-approved local copy can create and finalize its draft atomically.
+    const expected = typeof expectedRevision === "function" ? expectedRevision() : expectedRevision;
+    const doc = uploadDraft(db, id, expected);
     if (!doc)
       throw new KnowledgeError("File already imported or draft changed.");
     if (!bytes.length || bytes.length !== doc.byte_size)
@@ -554,9 +574,11 @@ export function setKnowledgeUse(
   assistantId: string,
   targets: { kind: "folder" | "document"; id: string }[],
   enabled: boolean,
+  revalidate?: () => void,
 ) {
   db.assistantDirectory(assistantId);
   db.transaction(() => {
+    revalidate?.();
     for (const { kind, id } of targets) {
       const table = kind === "folder" ? "knowledge_sources" : "documents";
       const source = db.get(table, id);

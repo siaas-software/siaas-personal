@@ -1,8 +1,7 @@
-import { verifyLocalChatModel } from "@/lib/ollama";
+import { desktopApplication } from "@/lib/local/application";
 import { removeAssistantFiles } from "@/lib/delete-resource";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
-import { isDesktop } from "@/lib/runtime";
-import { assistantSchema, desktopAssistantSchema } from "@/lib/validation";
+import { desktopAssistantSchema } from "@/lib/validation";
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -10,30 +9,17 @@ export async function PATCH(
   try {
     const { db } = await localWorkspace(req);
     const id = uuid.parse((await params).id);
-    const input = (
-      isDesktop() ? desktopAssistantSchema : assistantSchema
-    ).parse(await jsonBody(req));
 
-    if (isDesktop() && input.model_id) {
-      const { data: previous, error: readError } = await db
-        .from("assistants")
-        .select("model_id")
-        .eq("id", id)
-        .maybeSingle();
-      if (readError) throw readError;
-      if (!previous) throw new HttpError(404, "Assistente non trovato.");
-      if (input.model_id !== previous.model_id)
-        await verifyLocalChatModel(input.model_id);
-    }
-    const { data, error } = await db
-      .from("assistants")
-      .update(input)
-      .eq("id", id)
-      .select()
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) throw new HttpError(404, "Assistente non trovato.");
-    return Response.json(data);
+    const fields = desktopAssistantSchema.parse(await jsonBody(req));
+    const project = db.get("assistants", id)?.project_id;
+    if (!project) throw new HttpError(404, "Assistente non trovato.");
+    return Response.json(
+      await desktopApplication(db, req).updateAssistant({
+        project,
+        assistant: id,
+        fields,
+      }),
+    );
   } catch (error) {
     return fail(error);
   }

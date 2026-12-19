@@ -123,8 +123,10 @@ export function assignSkill(
   id: string,
   digest: string,
   enabled: boolean,
+  revalidate?: () => void,
 ) {
   db.transaction(() => {
+    revalidate?.();
     owned(db, project, assistant);
     const { data } = installedSkill(db, project, id);
     if (data.digest !== digest)

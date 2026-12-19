@@ -168,7 +168,7 @@ test("interrupted snapshot write leaves the previous evidence and original event
   assert.equal(f.view.compact(f.owner).state, "complete");
 });
 
-test("schema 12 fixture rolls back DDL and data on a failed migration, then migrates through 13 and reopens at 15", t => {
+test("schema 12 fixture rolls back DDL and data on a failed migration, then migrates through 13 and reopens at 16", t => {
   const f = fixture();
   t.after(() => f.clean());
   f.append(25);
@@ -178,7 +178,7 @@ test("schema 12 fixture rolls back DDL and data on a failed migration, then migr
     DROP TRIGGER snapshot_owner_changed;
     DROP TABLE session_snapshots;
     DROP INDEX execution_events_owner_session;
-    PRAGMA user_version=12;
+    DROP TABLE application_events; PRAGMA user_version=12;
     CREATE TABLE session_snapshots(placeholder INTEGER);
   `);
   assert.throws(() => migrateSessionSnapshots(f.db), /session_snapshots|column/i);
@@ -189,7 +189,7 @@ test("schema 12 fixture rolls back DDL and data on a failed migration, then migr
   migrateSessionSnapshots(f.db);
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 13);
   f.reopen();
-  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 16);
   assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   assert.deepEqual(f.db.sql.prepare("PRAGMA foreign_key_check").all(), []);
   assert.deepEqual(f.identities(), original);
