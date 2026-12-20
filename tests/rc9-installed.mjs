@@ -274,6 +274,7 @@ try {
   );
   const { certificate } = await admin("certificate", { previous: null });
   setDefaultCACertificates([certificate.pem]);
+  await admin("configure", { settings: { ...settings, enabled: false } });
   await admin("configure", { settings });
   const release = claimProfile(profile);
   bad();

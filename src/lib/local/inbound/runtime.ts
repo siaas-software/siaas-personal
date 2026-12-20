@@ -46,8 +46,15 @@ function controller(db: LocalDatabase, policy: Security) {
       if (lifecycle.success) return change(lifecycle.data.action);
       return serial(async () => {
         if (closed) throw Error();
-        if ((input as { action: string }).action === "configure") await halt();
-        return { ...status(), revisions, ...policy.administer(req, input, db) };
+        // Validate and commit synchronously inside the serialized owner.
+        // Rejected requests must never interrupt a running endpoint.
+        const result = policy.administer(req, input, db);
+        if (
+          (input as { action: string }).action === "configure" &&
+          !policy.config().enabled
+        )
+          await halt();
+        return { ...status(), revisions, ...result };
       });
     },
     close: () =>

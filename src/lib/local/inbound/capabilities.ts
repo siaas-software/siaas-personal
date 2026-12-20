@@ -3,7 +3,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   bindApplication,
-  documentMetadata,
+  checkCatalogTarget,
   automatedInputs,
   catalogs,
   listApplication,
@@ -42,6 +42,7 @@ export async function dispatch(
   authority: Authority,
   request: Request,
   legacy: boolean,
+  requestedTool?: string,
 ) {
   const invoke = bindApplication(db, authority);
   const signal = request.signal;
@@ -55,6 +56,7 @@ export async function dispatch(
       if (!grant || grant.kind !== "mcp") throw Error();
       const available = new Set<Scope>();
       const resources = new Set<string>();
+      const lists = new Set<Scope>();
       for (const r of grant.rights) {
         const { operation, project, assistant, resource } = r;
         try {
@@ -63,15 +65,22 @@ export async function dispatch(
             assistant,
             resource,
           });
+          // A scoped list can still return an empty page after all its
+          // resources disappear. Never advertise stale or Ask-only tools.
+          if (policy.ask) {
+            if (requestedTool === operation) available.add(operation as Scope);
+            continue;
+          }
+          if (requestedTool && readForList.get(requestedTool) === operation)
+            lists.add(operation as Scope);
+          checkCatalogTarget(db, operation, r);
           if (
             operation === "knowledge.read" &&
             project &&
             assistant &&
             resource &&
-            !policy.ask &&
             !resources.has(resource)
           ) {
-            documentMetadata(db, project, assistant, resource);
             resources.add(resource);
             const uri = "siaas://document/" + resource;
             server.registerResource(
@@ -97,12 +106,15 @@ export async function dispatch(
             );
           }
           available.add(operation as Scope);
+          lists.add(operation as Scope);
         } catch {
           continue;
         }
       }
+      let registered = available.size;
       for (const [name, read] of readForList) {
-        if (!available.has(read)) continue;
+        if (!lists.has(read)) continue;
+        registered++;
         server.registerTool(
           name,
           {
@@ -172,6 +184,17 @@ export async function dispatch(
             }
           },
         );
+      }
+      // The SDK normally installs these handlers on first registration.
+      if (!registered) {
+        server.server.registerCapabilities({ tools: {} });
+        server.server.setRequestHandler("tools/list", () => ({ tools: [] }));
+      }
+      if (!resources.size) {
+        server.server.registerCapabilities({ resources: {} });
+        server.server.setRequestHandler("resources/list", () => ({
+          resources: [],
+        }));
       }
       return server;
     },

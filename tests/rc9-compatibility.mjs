@@ -242,6 +242,9 @@ const post = (pair, headers = legacy, msg = rpc("tools/list")) =>
 const status = async (expected, ...args) =>
   assert.equal((await post(...args)).status, expected);
 try {
+  const alternate = port === 8976 ? 8977 : 8976;
+  const disabled = { ...settings, enabled: false };
+  await admin("configure", { settings: disabled });
   await assert.rejects(admin("configure", { settings }));
   const first = (await admin("certificate", { previous: null })).certificate;
   await assert.rejects(admin("certificate", { previous: null }));
@@ -256,7 +259,14 @@ try {
     await assert.rejects(admin("configure", { settings }));
     chmodSync(file, 0o600);
   }
+  await assert.rejects(
+    admin("configure", { settings: { ...settings, port: alternate } }),
+  );
+  assert.deepEqual((await admin("status")).settings, disabled);
   await admin("configure", { settings });
+  await assert.rejects(
+    admin("configure", { settings: { ...disabled, port: alternate } }),
+  );
   await admin("start");
   await assert.rejects(
     admin("certificate", { previous: certificate.fingerprint }),
@@ -290,6 +300,23 @@ try {
   });
   assert.match((await post()).headers.get("www-authenticate"), /Bearer/);
   const pair = await grant(id, true);
+  for (const changed of [
+    { ...settings, port: alternate },
+    { ...disabled, port: alternate },
+    { ...settings, port: 0 },
+    { ...settings, host: "0.0.0.0" },
+  ]) {
+    await assert.rejects(admin("configure", { settings: changed }));
+    const snapshot = await admin("status");
+    assert.equal(snapshot.running, true);
+    assert.equal(snapshot.endpoint, resource);
+    assert.deepEqual(snapshot.settings, settings);
+    assert(snapshot.clients.some((c) => c.id === id));
+    await status(200, pair);
+  }
+  console.log(
+    "PASS rejected transitions preserve running endpoint, registration and live access",
+  );
   await status(401, pair, { ...legacy, DPoP: "unexpected" });
   await status(401, pair, {
     ...legacy,
@@ -397,6 +424,38 @@ try {
   await revoke(dpop);
   console.log(
     "PASS restart, persisted rotation, replay invalidates family, individual revocation",
+  );
+  const retained = await enroll("Callback");
+  assert.equal(
+    (await admin("configure", { settings: disabled })).running,
+    false,
+  );
+  await assert.rejects(
+    admin("configure", { settings: { ...disabled, port: 5678 } }),
+  );
+  const collision = createServer().listen(0, host);
+  await once(collision, "listening");
+  try {
+    const blocked = { ...settings, port: collision.address().port };
+    const off = { ...blocked, enabled: false };
+    await admin("configure", { settings: off });
+    await admin("configure", { settings: blocked });
+    await assert.rejects(admin("start"));
+    const refused = await admin("status");
+    assert.equal(refused.running, false);
+    assert.deepEqual(refused.settings, blocked);
+    await admin("configure", { settings: off });
+    console.log("PASS occupied port fails without reassignment");
+  } finally {
+    collision.close();
+  }
+  await admin("configure", { settings: { ...disabled, port: alternate } });
+  await admin("configure", { settings: disabled });
+  await admin("configure", { settings });
+  assert.equal((await admin("start")).endpoint, resource);
+  await revoke(retained);
+  console.log(
+    "PASS disabled-only change, callback exclusion, explicit enable and start",
   );
   if (process.argv[2]) {
     const { workflows } = await import("./fixtures/rc9-native.mjs");

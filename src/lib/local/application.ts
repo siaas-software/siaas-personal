@@ -390,17 +390,13 @@ async function apply(
     }
     case "actions.read": {
       const { project: p, resource: r } = command.data;
-      const selected = owned(db, p).action_ids;
-      if (!Array.isArray(selected) || !selected.includes(r)) deny();
-      const { id, name, kind } = getAction(db, r);
+      const { id, name, kind } = selectedAction(db, p, r);
       return { id, name, kind };
     }
     case "actions.execute": {
       if (human) deny();
       const { project, assistant, resource } = command.data;
-      const selected = owned(db, project, assistant).action_ids;
-      if (!Array.isArray(selected) || !selected.includes(resource)) deny();
-      const action = getAction(db, resource);
+      const action = selectedAction(db, project, resource, assistant);
       const visible = (id: string) => {
         guard();
         try {
@@ -542,6 +538,45 @@ async function apply(
     }
   }
 }
+function selectedAction(
+  db: LocalDatabase,
+  project: string,
+  resource: string,
+  assistant?: string,
+) {
+  const selected = owned(db, project, assistant).action_ids;
+  if (!Array.isArray(selected) || !selected.includes(resource)) deny();
+  return getAction(db, resource);
+}
+
+// Called only after evaluate. Check the same live domain objects as direct
+// reads, without dispatching tools or issuing receipts for off-page rows.
+export function checkCatalogTarget(
+  db: LocalDatabase,
+  operation: Operation,
+  t: Target & { digest?: string },
+) {
+  switch (operation) {
+    case "actions.read":
+    case "actions.execute":
+      selectedAction(db, t.project!, t.resource!, t.assistant);
+      break;
+    case "skills.read":
+    case "skills.assign": {
+      const { data } = installedSkill(db, t.project!, t.resource!);
+      if (
+        !data.slug ||
+        !data.digest ||
+        (t.digest !== undefined && t.digest !== data.digest)
+      )
+        deny();
+      break;
+    }
+    case "knowledge.read":
+      documentMetadata(db, t.project!, t.assistant!, t.resource!);
+      break;
+  }
+}
 export function documentMetadata(
   db: LocalDatabase,
   p: string,
@@ -636,8 +671,17 @@ export async function listApplication(
     }
   }
   if (!targets.size) deny();
+  const eligible = [...targets.values()].filter((t) => {
+    signal?.throwIfAborted();
+    try {
+      checkCatalogTarget(db, operation, t);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   const items = [];
-  for (const t of [...targets.values()].slice(offset, offset + 12)) {
+  for (const t of eligible.slice(offset, offset + 12)) {
     signal?.throwIfAborted();
     try {
       const answer = await invoke(operation, t as Inputs[typeof operation], {
@@ -656,9 +700,11 @@ export async function listApplication(
     active.generation !== grant.generation
   )
     deny();
-  for (const item of items)
+  for (const item of items) {
     if (evaluate(db, active, operation, item.target).ask) deny();
-  return { items, next: targets.size > offset + 12 ? offset + 12 : null };
+    checkCatalogTarget(db, operation, item.target);
+  }
+  return { items, next: eligible.length > offset + 12 ? offset + 12 : null };
 }
 export function requireDesktop(request: Request) {
   const key = process.env.SIAAS_DESKTOP_KEY,

@@ -164,13 +164,15 @@ test("headless requires exact offline text, transitive licenses and a complete m
   const {emitHeadlessNotices, verifyHeadlessNotices, supplements,packageRoots}=await import("../scripts/lib/headless-notices.mjs");
   const root=mkdtempSync(join(tmpdir(),"notice-test-"));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
-  const inputs={"node_modules/@cfworker/json-schema/index.js":{},"node_modules/js-tiktoken/index.js":{},"node_modules/zod/index.js":{},"node_modules/cross-spawn/node_modules/which/index.js":{}};
+  const {build} = await import("esbuild");
+  const reference=await build({entryPoints:["scripts/installed-headless.ts"],bundle:true,format:"cjs",platform:"node",target:"node24",legalComments:"eof",write:false,metafile:true});
+  const inputs=reference.metafile.inputs;
   const paths=packageRoots(inputs);
   assert(paths.includes("node_modules/cross-spawn/node_modules/which"));
   const file=join(root,"headless.cjs");
-  writeFileSync(file,"test");
+  writeFileSync(file,reference.outputFiles[0].contents);
   const index=emitHeadlessNotices(root,inputs);
-  const check=()=>verifyHeadlessNotices(root,paths);
+  const check=()=>verifyHeadlessNotices(root);
   const offline="THIRD_PARTY_NOTICES.md";
   cpSync(offline,join(root,offline));
   for (const {file} of Object.values(supplements)) {
@@ -188,13 +190,21 @@ test("headless requires exact offline text, transitive licenses and a complete m
   }
   check();
   writeFileSync(join(root,"headless-notices.json"),JSON.stringify({...index,packages:index.packages.slice(1)}));
-  assert.throws(check);
+  assert.throws(check,/Incomplete headless package set/);
+  const manifest=join(root,"headless-notices.json");
+  writeFileSync(manifest, JSON.stringify(index).slice(0,-16));
+  assert.throws(check,SyntaxError);
+  rmSync(manifest);
+  assert.throws(check,/ENOENT/);
   emitHeadlessNotices(root,inputs);
   rmSync(join(root,"licenses/headless/zod/LICENSE"));
   assert.throws(check);
   emitHeadlessNotices(root,inputs);
   writeFileSync(file,"drift");
   assert.throws(check);
+  // Even a freshly recomputed manifest over the substituted bundle must fail.
+  emitHeadlessNotices(root,inputs);
+  assert.throws(check,/Unexpected headless bundle/);
 });
 
 test("stage rebuilds the runtime allowlist and rejects late private files",async t=>{

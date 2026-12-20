@@ -904,3 +904,177 @@ test("filtered membership and twelve-target receipt growth survive profile reope
     reader.close();
   }
 });
+
+test("catalog eligibility precedes paging, with live scoped reads and empty SDK discovery", async (t) => {
+  const { db, member, project, assistant, rights, authority, grant, events } =
+    setup(t);
+  const { listApplication } = await import("../src/lib/local/application");
+  const { dispatch } = await import("../src/lib/local/inbound/capabilities");
+  const policy = {
+    rules: [{ capability: "documents.read", decision: "allow" }],
+  };
+  db.put(
+    "projects",
+    { ...db.get("projects", project), permissions: policy },
+    true,
+  );
+  const auth: Authority = {
+    current: () => ({
+      ...grant,
+      kind: "mcp",
+      enabled: true,
+      scopes: ["knowledge.read", "actions.read", "skills.read"],
+    }),
+  };
+  async function request(legacy: boolean, method: string, name?: string) {
+    const version = legacy ? "2025-11-25" : "2026-07-28";
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": version,
+    });
+    const params: Record<string, unknown> = name ? { name, arguments: {} } : {};
+    if (!legacy) {
+      headers.set("MCP-Method", method);
+      if (name) headers.set("MCP-Name", name);
+      params._meta = {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientInfo": { name: "fixture", version: "1" },
+        "io.modelcontextprotocol/clientCapabilities": {},
+      };
+    }
+    const reply = await dispatch(
+      db,
+      auth,
+      new Request("https://127.0.0.1:8976/mcp", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ jsonrpc: "2.0", method, id: 1, params }),
+      }),
+      legacy,
+      name,
+    );
+    assert.equal(reply.status, 200);
+    const rpc = JSON.parse(
+      reply.body.toString().split("data: ").at(-1)!.trim(),
+    );
+    assert.equal(rpc.error, undefined);
+    return rpc.result;
+  }
+  async function empty() {
+    for (const legacy of [true, false]) {
+      assert.deepEqual((await request(legacy, "tools/list")).tools, []);
+      assert.deepEqual((await request(legacy, "resources/list")).resources, []);
+    }
+  }
+  const docs = Array.from({ length: 13 }, () =>
+    String(
+      db.put("documents", {
+        kind: "text",
+        tenant_id,
+        assistant_id: assistant,
+        title: "Fixture",
+        enabled: true,
+        status: "ready",
+      }).id,
+    ),
+  );
+  for (const resource of docs)
+    rights.push({
+      operation: "knowledge.read",
+      decision: "allow",
+      ...member,
+      resource,
+    });
+  const page = (i = 0) =>
+    listApplication(db, authority, "knowledge.read", i, undefined, project);
+  assert.equal((await page()).next, 12);
+  for (const id of docs.slice(0, 12))
+    db.put("documents", { ...db.get("documents", id), enabled: false }, true);
+  const start = events().length;
+  const first = await page();
+  assert.deepEqual(
+    first.items.map((i) => i.target.resource),
+    docs.slice(12),
+  );
+  assert.equal(first.next, null);
+  assert.equal(events().length - start, 2);
+  assert.deepEqual(await page(12), { items: [], next: null });
+  assert.equal((await request(false, "resources/list")).resources.length, 1);
+  rights[12].decision = "ask";
+  await empty();
+  rights[12].decision = "deny";
+  await empty();
+  rights[12].decision = "allow";
+  db.sql.prepare("DELETE FROM documents WHERE id=?").run(docs[12]);
+  await empty();
+  for (const legacy of [true, false]) {
+    const answer = await request(legacy, "tools/call", "knowledge.list");
+    assert.deepEqual(JSON.parse(answer.content[0].text), {
+      items: [],
+      next: null,
+    });
+  }
+  const folder = String(
+    db.put("knowledge_sources", {
+      tenant_id,
+      assistant_id: assistant,
+      path: "fixture",
+      status: "connected",
+      enabled: false,
+    }).id,
+  );
+  db.put(
+    "documents",
+    { ...db.get("documents", docs[0]), enabled: true, source_id: folder },
+    true,
+  );
+  assert.deepEqual(await page(), { items: [], next: null });
+  const skill = randomUUID(),
+    action = "builtin:list-sources";
+  rights.push(
+    { operation: "skills.read", project, resource: skill, decision: "allow" },
+    { operation: "actions.read", project, resource: action, decision: "allow" },
+  );
+  db.sql
+    .prepare(
+      "INSERT INTO project_skills(id,project_id,name,package) VALUES(?,?,?,?)",
+    )
+    .run(
+      skill,
+      project,
+      "fixture",
+      JSON.stringify({ slug: "fixture", digest: "a".repeat(64) }),
+    );
+  db.put(
+    "projects",
+    { ...db.get("projects", project), action_ids: [action] },
+    true,
+  );
+  assert.equal(
+    (await listApplication(db, authority, "actions.read")).items.length,
+    1,
+  );
+  assert.equal(
+    (await listApplication(db, authority, "skills.read")).items.length,
+    1,
+  );
+  db.sql.prepare("DELETE FROM project_skills WHERE id=?").run(skill);
+  db.put("projects", { ...db.get("projects", project), action_ids: [] }, true);
+  for (const op of ["actions.read", "skills.read"] as const)
+    assert.deepEqual(await listApplication(db, authority, op), {
+      items: [],
+      next: null,
+    });
+  await empty();
+  db.put(
+    "assistants",
+    {
+      ...db.get("assistants", assistant),
+      project_id: db.put("projects", { name: "Other", tenant_id }).id,
+    },
+    true,
+  );
+  await assert.rejects(page(), denied);
+  await empty();
+});

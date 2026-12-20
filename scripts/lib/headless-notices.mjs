@@ -1,3 +1,4 @@
+import { buildSync } from "esbuild";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -109,10 +110,31 @@ export function emitHeadlessNotices(root, inputs) {
   writeFileSync(join(root, index), JSON.stringify(manifest, null, 2) + "\n");
   return manifest;
 }
-export function verifyHeadlessNotices(root, expectedPaths) {
+export function verifyHeadlessNotices(root) {
   const actual = JSON.parse(readFileSync(join(root, index)));
   checkSupplements(root, JSON.parse(readFileSync("package-lock.json")));
-  const paths = expectedPaths ?? actual.packages.map((p) => p.path);
+  // Neither the submitted path list nor its bundle digest is authoritative.
+  const reference = buildSync({
+    entryPoints: ["scripts/installed-headless.ts"],
+    bundle: true,
+    platform: "node",
+    target: "node24",
+    format: "cjs",
+    legalComments: "eof",
+    metafile: true,
+    write: false,
+  });
+  const paths = packageRoots(reference.metafile.inputs);
+  assert.equal(
+    actual.sha256,
+    sha(reference.outputFiles[0].contents),
+    "Unexpected headless bundle",
+  );
+  assert.deepEqual(
+    actual.packages.map((p) => p.path),
+    paths,
+    "Incomplete headless package set",
+  );
   assert.deepEqual(actual, inventory(root, paths, false));
   return actual;
 }

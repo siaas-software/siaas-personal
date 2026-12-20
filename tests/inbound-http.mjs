@@ -396,6 +396,9 @@ try {
   const { certificate } = await ui("certificate", { previous: null });
   setDefaultCACertificates([certificate.pem]);
   await ui("configure", {
+    settings: { enabled: false, host: "127.0.0.1", port },
+  });
+  await ui("configure", {
     settings: { enabled: true, host: "127.0.0.1", port },
   });
   assert.equal((await ui("start")).endpoint, resource);
@@ -537,10 +540,11 @@ try {
     (await sdk.listTools()).tools.map((t) => t.name).sort(),
     [
       ...new Set([
-        ...rights.map((r) => r.operation),
+        ...rights
+          .map((r) => r.operation)
+          .filter((op) => op !== "actions.read" && op !== "actions.execute"),
         "projects.list",
         "assistants.list",
-        "actions.list",
         "skills.list",
         "knowledge.list",
       ]),
@@ -785,6 +789,9 @@ try {
     (await mutate("actions.assign", { ...selected, enabled: true })).result.ok,
   );
   assert.deepEqual(await list("actions"), [action]);
+  const afterSelection = (await sdk.listTools()).tools.map((t) => t.name);
+  for (const tool of ["actions.list", "actions.read", "actions.execute"])
+    assert(afterSelection.includes(tool));
   const performed = await mutate("actions.execute", {
     ...member,
     resource: action,

@@ -56,10 +56,22 @@ for (const icon of ['icon.png', 'icon.ico', 'icon.icns', 'icon-provenance.json']
 }
 const review = new Set(["glob","exceljs","archiver","archiver-utils","zip-stream","@electron/asar","@electron/universal","app-builder-lib","dmg-builder","electron-builder","electron-builder-squirrel-windows","electron-winstaller","temp","rimraf","node-gyp"]);
 const server = join(root,"server");
+// Compare against this build's standalone entry, independently of staging.
+const bound = await readFile(".next/standalone/server-bound.js");
+const entry = await readFile(join(server, "server.js"));
+const guardPrefix = Buffer.from('import rc71Guard from "./rc71-packaged.cjs";\nrc71Guard.start(import.meta.url);\n');
+assert(entry.equals(Buffer.concat([guardPrefix, bound])), "Packaged server entry mismatch");
+assert((await readFile(join(server,"rc71-packaged.cjs"))).equals(
+  await readFile("scripts/lib/rc71-packaged.cjs")), "Packaged guard mismatch");
+console.log(JSON.stringify({
+  boundSha256: createHash("sha256").update(bound).digest("hex"),
+  serverSha256: createHash("sha256").update(entry).digest("hex"),
+}));
 verifyServerFiles(server,true);
 const rebuilt = await build({entryPoints:["scripts/installed-headless.ts"],bundle:true,format:"cjs",platform:"node",target:"node24",legalComments:"eof",write:false,metafile:true});
 assert.deepEqual(Buffer.from(rebuilt.outputFiles[0].contents),await readFile(join(server,"headless.cjs")));
-const {packages,sha256}=verifyHeadlessNotices(server,packageRoots(rebuilt.metafile.inputs));
+const {packages,sha256}=verifyHeadlessNotices(server);
+assert.deepEqual(packages.map(p=>p.path),packageRoots(rebuilt.metafile.inputs));
 const parser=JSON.parse(await readFile(join(server,"scripts/structured-licenses/manifest.json")));
 for(const p of [...packages,...parser]) assert(!review.has(p.name) || (p.name==="exceljs" && parser.includes(p)),p.name);
 for(const name of review) assert(!helper.includes(Buffer.from("node_modules/"+name+"/")),name);

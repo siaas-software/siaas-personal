@@ -282,6 +282,7 @@ async function handle(
     authority,
     new Request(resource, { method: "POST", body: raw, headers, signal }),
     legacy,
+    method === "tools/call" ? msg.params?.name : undefined,
   );
   if (result.mime) res.setHeader("Content-Type", result.mime);
   res.writeHead(result.status).end(result.body);

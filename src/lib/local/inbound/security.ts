@@ -414,6 +414,11 @@ export class Security {
       }
       case "configure": {
         const old = this.config();
+        if (
+          old.port !== cmd.settings.port &&
+          (old.enabled || cmd.settings.enabled)
+        )
+          throw Error("Disable before changing the listener port");
         if (cmd.settings.enabled) this.tls();
         if (
           old.port !== cmd.settings.port &&
