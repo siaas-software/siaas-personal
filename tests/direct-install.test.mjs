@@ -84,8 +84,9 @@ const cases = (name, fn) =>
  const r="dist/unpacked/resources/";
  fs.mkdirSync(r+"server",{recursive:true});fs.mkdirSync(r+"runtime");
  step("package");
- fs.writeFileSync("dist/unpacked/siaas-rc8","#!/bin/sh\\nexit 0\\n",{mode:0o755});
+ fs.writeFileSync("dist/unpacked/siaas-rc9","#!/bin/sh\\nexit 0\\n",{mode:0o755});
  fs.writeFileSync(r+"app.asar","fixture");
+ fs.writeFileSync(r+"server/headless.cjs","fixture");
  fs.writeFileSync(r+"server/server.js","fixture");
  fs.copyFileSync(process.env.SIAAS_SOURCE_NODE,r+"runtime/node");`,
       );
@@ -212,7 +213,7 @@ cases(
         root,
         "versions",
         policy.record(current).folder,
-        "dist/unpacked/siaas-rc8",
+        "dist/unpacked/siaas-rc9",
       ),
       "mutated",
     );

@@ -88,7 +88,7 @@ const lock = JSON.parse(
 );
 assert.equal(lock.version, version);
 assert.equal(lock.packages[""].version, version);
-if (["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8"].includes(version)) {
+if (["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9"].includes(version)) {
   // The byte-identical Git archive must carry all reviewed notice files.
   const path = "docs/licensing/notices/native/";
   const inventory = await readFile(path + "sha256.json");
