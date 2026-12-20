@@ -39,3 +39,8 @@ docs/releases/1.1.0-rc.7.md export-ignore
 
 # Original maintainer recipe, outside the managed installation.
 scripts/generate-icons.mjs export-ignore
+
+# Hash the vendored upstream text consistently on Windows and Linux.
+docs/licensing/notices/cfworker-json-schema-4.1.1-LICENSE text eol=lf
+docs/licensing/notices/js-tiktoken-1.0.21-LICENSE text eol=lf
+THIRD_PARTY_NOTICES.md text eol=lf

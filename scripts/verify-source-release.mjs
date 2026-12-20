@@ -100,6 +100,12 @@ if (["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9
   assert.equal(Object.keys(ledger).length, 8);
   for (const [file, digest] of Object.entries(ledger))
     assert.equal(hash(await readFile(path + file)), digest, file);
+  if (version === "1.1.0-rc.9") {
+    const {checkSupplements, supplements} = await import("./lib/headless-notices.mjs");
+    checkSupplements(".", lock);
+    for(const {file} of Object.values(supplements))
+      execFileSync("git", ["ls-files", "--error-unmatch", file]);
+  }
   const required = [
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",

@@ -271,8 +271,12 @@ async function handle(
     throw new Failure(403, "insufficient_scope");
   }
   // The SDK validates modern method, name and body correspondence before dispatch.
-  if ((method === "tools/call" || method === "resources/read") && !auth.admit())
-    throw new Failure(429, "capacity");
+  if (method === "tools/call" || method === "resources/read") {
+    if (!auth.admit()) throw new Failure(429, "capacity");
+    const remaining = auth.admissionWarning();
+    if (remaining !== undefined)
+      res.setHeader("Siaas-Calls-Remaining", remaining);
+  }
   const result = await dispatch(
     db,
     authority,

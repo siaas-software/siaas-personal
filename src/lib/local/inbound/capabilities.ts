@@ -107,14 +107,23 @@ export async function dispatch(
           name,
           {
             inputSchema: z.strictObject({
+              project:
+                automatedInputs["projects.read"].shape.project.optional(),
               offset: z.number().int().min(0).max(1024).optional(),
             }),
           },
-          async ({ offset }) => {
+          async ({ offset, project }) => {
             try {
               return {
                 content: content(
-                  await listApplication(db, authority, read, offset, signal),
+                  await listApplication(
+                    db,
+                    authority,
+                    read,
+                    offset,
+                    signal,
+                    project,
+                  ),
                 ),
               };
             } catch (e) {

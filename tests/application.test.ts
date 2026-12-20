@@ -833,3 +833,74 @@ test("opaque destination selections reject directory replacement, unsupported in
   assert.throws(() => captureSelection(db, db.directory, root, "folder"));
   assert.equal(db.rows("documents").length, 0);
 });
+
+test("filtered membership and twelve-target receipt growth survive profile reopen", async (t) => {
+  const { db, dir, project, rights, authority, events, assistant } = setup(t);
+  const { listApplication } = await import("../src/lib/local/application");
+  const other = String(db.put("projects", { name: "Other", tenant_id }).id);
+  function add(p: string) {
+    const id = String(
+      db.put("assistants", { name: "Allowed", project_id: p, tenant_id }).id,
+    );
+    rights.push({
+      operation: "assistants.read",
+      project: p,
+      assistant: id,
+      decision: "allow",
+    });
+    return id;
+  }
+  add(other);
+  rights.push({
+    operation: "assistants.read",
+    project,
+    assistant,
+    decision: "ask",
+  });
+  const ids = Array.from({ length: 12 }, () => add(project));
+  const page = (p: string) =>
+    listApplication(db, authority, "assistants.read", 0, undefined, p);
+  await assert.rejects(page(randomUUID()), denied);
+  await assert.rejects(page(""), denied);
+  const size = () =>
+    Number(db.sql.prepare("PRAGMA page_count").get()?.page_count) *
+    Number(db.sql.prepare("PRAGMA page_size").get()?.page_size);
+  const before = size(),
+    offset = events().length;
+  for (let i = 0; i < 32; i++) {
+    const result = await page(project);
+    assert.equal(result.next, null);
+    assert.deepEqual(
+      result.items.map((x) => x.target.assistant),
+      ids,
+    );
+  }
+  const added = events().length - offset;
+  assert.equal(added, 32 * 12 * 2);
+  assert(size() > before);
+  t.diagnostic(
+    JSON.stringify({
+      lists: 32,
+      added,
+      beforeBytes: before,
+      afterBytes: size(),
+    }),
+  );
+  const reader = new LocalDatabase(dir);
+  try {
+    assert.equal(
+      reader.sql.prepare("SELECT count(*) n FROM application_events").get()?.n,
+      offset + added,
+    );
+    assert.throws(
+      () => reader.sql.exec("DELETE FROM application_events"),
+      /Immutable/,
+    );
+    assert.equal(
+      reader.sql.prepare("PRAGMA integrity_check").get()?.integrity_check,
+      "ok",
+    );
+  } finally {
+    reader.close();
+  }
+});

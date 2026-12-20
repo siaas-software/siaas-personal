@@ -1,3 +1,4 @@
+import { emitHeadlessNotices } from "./lib/headless-notices.mjs";
 import { build } from "esbuild";
 import { isBuiltin } from "node:module";
 
@@ -16,15 +17,8 @@ for (const item of Object.values(result.metafile.outputs)) {
   if (item.imports.some((entry) => !isBuiltin(entry.path)))
     throw Error("Unexpected external headless module");
 }
-const packages = Object.keys(result.metafile.inputs)
-  .filter((p) => p.startsWith("node_modules/"))
-  .map((p) =>
-    p
-      .split("/")
-      .slice(1, p.startsWith("node_modules/@") ? 3 : 2)
-      .join("/"),
-  );
-console.log(
-  "Headless bundle packages",
-  [...new Set(packages)].sort().join(", "),
+const { packages } = emitHeadlessNotices(
+  ".next/standalone",
+  result.metafile.inputs,
 );
+console.log("Headless bundle packages", packages.map((p) => p.name).join(", "));

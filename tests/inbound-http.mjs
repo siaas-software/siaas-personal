@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 // Requires desktop:build. Only synthetic, private installations.
 import { setDefaultCACertificates } from "node:tls";
 import { mkdirSync, writeFileSync, symlinkSync } from "node:fs";
@@ -669,6 +670,50 @@ try {
   assert.deepEqual(await list("assistants"), [app.b.id]);
   assert.deepEqual(await list("knowledge"), [doc.id]);
   assert.deepEqual(await list("skills"), [skillId]);
+  const members = await call("assistants.list", { project });
+  assert.deepEqual(
+    members.items.map((item) => item.result.id),
+    [app.b.id],
+  );
+  assert.equal(
+    (await call("assistants.list", { project: app.outside.project_id })).error,
+    "denied",
+  );
+  for (const name of [
+    "projects.delete",
+    "assistants.delete",
+    "projects.export",
+    "projects.execute",
+    "actions.select",
+    "actions.create",
+    "skills.execute",
+    "runs.cancel",
+    "runs.status",
+    "runs.result",
+  ]) {
+    const response = await post(
+      {
+        ...captured.headers,
+        ...(await headers()),
+        "mcp-method": "tools/call",
+        "mcp-name": name,
+      },
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name,
+          arguments: { project },
+          _meta: JSON.parse(captured.body).params._meta,
+        },
+      }),
+    );
+    assert.equal(response.status, 403, name);
+  }
+  console.log(
+    "PASS project-filtered membership, foreign project denial and unavailable operation refusal",
+  );
   const stale = read.revision;
   const updated = await mutate("projects.update", {
     project,
@@ -1018,6 +1063,24 @@ try {
     !JSON.stringify(
       app.db.sql.prepare("SELECT * FROM application_events").all(),
     ).includes(issued.access_token),
+  );
+  const budget = new DatabaseSync(
+    join(fixtureEnv(app.dir).SIAAS_DATA_DIR, "rc9-authorization.sqlite"),
+  );
+  budget.exec("UPDATE admission SET calls=99998");
+  budget.close();
+  assert.equal((await call("projects.read", { project })).result.id, project);
+  const finalRead = await post(last.headers, last.body);
+  assert.equal(finalRead.status, 200);
+  assert.equal(finalRead.headers.get("siaas-calls-remaining"), "0");
+  await finalRead.text();
+  const receipts = eventCount();
+  const full = await post(last.headers, last.body);
+  assert.equal(full.status, 429);
+  assert.equal(eventCount(), receipts);
+  assert((await sdk.listTools()).tools.length > 0);
+  console.log(
+    "PASS admitted final read, warning, HTTP 429 before effects and continued discovery",
   );
   await sdk.close();
   await oauth("/revoke", { client_id, token: issued.refresh_token });

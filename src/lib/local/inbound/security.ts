@@ -222,6 +222,9 @@ type Session = {
   scope: string;
   expires: number;
 };
+const rotationLimit = 4096;
+const retainedLimit = 32 * rotationLimit;
+const callLimit = 100000;
 export class Security {
   private readonly sql;
   private pending = new Map<string, Consent>();
@@ -252,10 +255,12 @@ export class Security {
        CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY,policy TEXT,last_used INTEGER,refresh TEXT UNIQUE,scope TEXT,until INTEGER) STRICT;
        CREATE TABLE IF NOT EXISTS selections(id TEXT PRIMARY KEY,project TEXT,assistant TEXT,selection TEXT) STRICT;
        CREATE TABLE IF NOT EXISTS admission(id INTEGER PRIMARY KEY CHECK(id=1),calls INTEGER NOT NULL) STRICT;
-       INSERT OR IGNORE INTO admission VALUES(1,0);
+       INSERT OR IGNORE INTO admission SELECT 1,0 WHERE NOT EXISTS (SELECT 1 FROM config);
        CREATE TABLE IF NOT EXISTS proofs(id TEXT PRIMARY KEY,until INTEGER) STRICT;
        CREATE INDEX IF NOT EXISTS proof_expiry ON proofs(until);
-       CREATE TABLE IF NOT EXISTS spent(id TEXT PRIMARY KEY,client TEXT,until INTEGER) STRICT;`);
+       CREATE TABLE IF NOT EXISTS spent(id TEXT PRIMARY KEY,client TEXT,until INTEGER) STRICT;
+       CREATE INDEX IF NOT EXISTS spent_by_client ON spent(client);
+       CREATE INDEX IF NOT EXISTS spent_expiry ON spent(until);`);
         sql
           .prepare("INSERT OR IGNORE INTO config VALUES(1,?,?)")
           .run(
@@ -395,7 +400,7 @@ export class Security {
         this.sql.exec("BEGIN IMMEDIATE");
         try {
           this.sql.exec(
-            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL; DELETE FROM spent;",
+            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL;",
           );
           this.sql
             .prepare("INSERT OR REPLACE INTO identity VALUES(1,?)")
@@ -422,7 +427,7 @@ export class Security {
         if (old.port !== cmd.settings.port || !cmd.settings.enabled) {
           this.clear();
           this.sql.exec(
-            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL; DELETE FROM spent;",
+            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL;",
           );
         }
         this.sql
@@ -467,7 +472,6 @@ export class Security {
       }
       case "revoke":
         this.sql.prepare("DELETE FROM clients WHERE id=?").run(cmd.id);
-        this.sql.prepare("DELETE FROM spent WHERE client=?").run(cmd.id);
         this.clear(cmd.id);
         return { revoked: true };
       case "consent": {
@@ -645,22 +649,29 @@ export class Security {
     permitted(scope, c);
     const refresh = token(),
       access = token();
+    let remaining: number;
     this.sql.exec("BEGIN IMMEDIATE");
     try {
       this.sql.prepare("DELETE FROM spent WHERE until<=?").run(now);
-      if (q.grant_type === "refresh_token") {
-        if (
+      // Consent, disable and revocation do not retire replay evidence.
+      // Keep registration churn bounded even when old principals are gone.
+      remaining = Math.min(
+        rotationLimit -
           Number(
             this.sql
               .prepare("SELECT count(*) n FROM spent WHERE client=?")
               .get(id)?.n,
-          ) >= 4096
-        )
-          throw Error();
+          ),
+        retainedLimit -
+          Number(this.sql.prepare("SELECT count(*) n FROM spent").get()?.n),
+      );
+      if (!(remaining > 0)) throw Error("Refresh capacity exhausted");
+      if (q.grant_type === "refresh_token") {
         this.sql
           .prepare("INSERT INTO spent VALUES(?,?,?)")
           .run(refreshDigest(q.refresh_token), id, until);
-      } else this.sql.prepare("DELETE FROM spent WHERE client=?").run(id);
+        remaining--;
+      }
       this.sql
         .prepare("UPDATE clients SET scope=?,refresh=?,until=? WHERE id=?")
         .run(scope, refreshDigest(refresh), until, id);
@@ -680,6 +691,7 @@ export class Security {
       token_type: c.mode === "bearer" ? "Bearer" : "DPoP",
       expires_in: Math.floor((expires - now) / 1000),
       refresh_token: refresh,
+      ...(remaining <= 128 ? { siaas_refresh_remaining: remaining } : {}),
       scope,
     };
   }
@@ -783,10 +795,16 @@ export class Security {
     return (
       this.sql
         .prepare(
-          "UPDATE admission SET calls=calls+1 WHERE id=1 AND calls<100000",
+          "UPDATE admission SET calls=calls+1 WHERE id=1 AND calls>=0 AND calls<?",
         )
-        .run().changes === 1
+        .run(callLimit).changes === 1
     );
+  }
+  admissionWarning() {
+    const used = Number(
+      this.sql.prepare("SELECT calls FROM admission WHERE id=1").get()?.calls,
+    );
+    if (used >= callLimit - 1000) return callLimit - used;
   }
   reset() {
     this.clear();

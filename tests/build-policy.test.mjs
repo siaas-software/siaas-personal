@@ -158,3 +158,57 @@ test("forbidden bindings or loose native libraries stop desktop staging", t => {
     rmSync(entry, {recursive:true});
   }
 });
+
+test("headless requires exact offline text, transitive licenses and a complete manifest", async t => {
+  const {cpSync,writeFileSync,readFileSync}=await import("node:fs");
+  const {emitHeadlessNotices, verifyHeadlessNotices, supplements,packageRoots}=await import("../scripts/lib/headless-notices.mjs");
+  const root=mkdtempSync(join(tmpdir(),"notice-test-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const inputs={"node_modules/@cfworker/json-schema/index.js":{},"node_modules/js-tiktoken/index.js":{},"node_modules/zod/index.js":{},"node_modules/cross-spawn/node_modules/which/index.js":{}};
+  const paths=packageRoots(inputs);
+  assert(paths.includes("node_modules/cross-spawn/node_modules/which"));
+  const file=join(root,"headless.cjs");
+  writeFileSync(file,"test");
+  const index=emitHeadlessNotices(root,inputs);
+  const check=()=>verifyHeadlessNotices(root,paths);
+  const offline="THIRD_PARTY_NOTICES.md";
+  cpSync(offline,join(root,offline));
+  for (const {file} of Object.values(supplements)) {
+    assert.throws(check);
+    cpSync(file,join(root,file));
+  }
+  check();
+  for (const {file} of Object.values(supplements)) {
+    writeFileSync(join(root,file),"MIT");
+    assert.throws(check);
+    cpSync(file,join(root,file));
+    writeFileSync(join(root,offline),readFileSync(offline,"utf8").replace(readFileSync(file,"utf8"),"MIT"));
+    assert.throws(check,/attribution/);
+    cpSync(offline,join(root,offline));
+  }
+  check();
+  writeFileSync(join(root,"headless-notices.json"),JSON.stringify({...index,packages:index.packages.slice(1)}));
+  assert.throws(check);
+  emitHeadlessNotices(root,inputs);
+  rmSync(join(root,"licenses/headless/zod/LICENSE"));
+  assert.throws(check);
+  emitHeadlessNotices(root,inputs);
+  writeFileSync(file,"drift");
+  assert.throws(check);
+});
+
+test("stage rebuilds the runtime allowlist and rejects late private files",async t=>{
+  const {writeFileSync}=await import("node:fs");
+  const {pruneTrace,verifyServerFiles}=await import("../scripts/lib/server-files.mjs");
+  const root=mkdtempSync(join(tmpdir(),"trace-test-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  for(const name of ["src","scripts","docs",".next/cache"])mkdirSync(join(root,name),{recursive:true});
+  for(const name of [".env.local",".npmrc","tsconfig.tsbuildinfo",".next/server.nft.json"])writeFileSync(join(root,name),"fixture");
+  pruneTrace(root);
+  for(const name of ["src","scripts","docs",".next/cache",".env.local",".npmrc","tsconfig.tsbuildinfo",".next/server.nft.json"])assert(!existsSync(join(root,name)));
+  for(const name of ["docs/licensing/notices","scripts/structured-licenses"])mkdirSync(join(root,name),{recursive:true});
+  writeFileSync(join(root,"scripts/structured-parser.cjs"),"test");
+  verifyServerFiles(root);
+  writeFileSync(join(root,".next/private.key"),"fixture");
+  assert.throws(()=>verifyServerFiles(root),/Unsafe/);
+});

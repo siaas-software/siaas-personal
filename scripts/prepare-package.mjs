@@ -1,3 +1,5 @@
+import { verifyServerFiles } from "./lib/server-files.mjs";
+import { verifyHeadlessNotices } from "./lib/headless-notices.mjs";
 import { NODE_VERSION } from "./lib/distribution.mjs";
 import {
   cp,
@@ -14,6 +16,8 @@ import { checkBuildRoot, checkOutput, assertNoImageRuntime } from "./build-polic
 checkBuildRoot();
 checkOutput(".next/standalone");
 assertNoImageRuntime(".next/standalone");
+verifyServerFiles(".next/standalone");
+verifyHeadlessNotices(".next/standalone");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const runtimePin = JSON.parse(await readFile("runtime.json", "utf8"));
 if (process.versions.node !== NODE_VERSION || runtimePin.nodeVersion !== NODE_VERSION)
@@ -132,6 +136,8 @@ async function check(path) {
   }
 }
 await check(".desktop");
+verifyServerFiles(service, true);
+verifyHeadlessNotices(service);
 console.log(
   `Packaged private Node ${process.versions.node} (${process.platform}/${process.arch}), compiled server, and Ollama setup helper.`,
 );

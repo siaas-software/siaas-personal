@@ -1,3 +1,4 @@
+import { supplements, checkSupplements } from "./lib/headless-notices.mjs";
 // Read-only lockfile inventory. This is evidence, not a license compatibility verdict.
 import {
   readFileSync,
@@ -20,6 +21,7 @@ const label = arg("--label", "reviewed checkout");
 const bytes = readFileSync(lockPath),
   lock = JSON.parse(bytes);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+if (lock.version === "1.1.0-rc.9") checkSupplements(modules, lock);
 const direct = new Set(
   Object.keys({
     ...lock.packages[""].dependencies,
@@ -48,6 +50,14 @@ const packages = Object.entries(lock.packages)
           }));
       } else manifest = undefined;
     }
+    const extra = supplements[name + "@" + p.version];
+    if (
+      extra &&
+      p.integrity === extra.integrity &&
+      lock.version === "1.1.0-rc.9"
+    )
+      licenses.push(extra);
+    licenses.sort((a, b) => a.file.localeCompare(b.file, "en"));
     const license = p.license || "NOT DECLARED";
     let obligations =
       "Retain original license, copyright and attribution; inspect the exact text.";

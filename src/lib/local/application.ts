@@ -604,9 +604,11 @@ export async function listApplication(
   operation: (typeof catalogs)[number],
   offset = 0,
   signal?: AbortSignal,
+  project?: string,
 ) {
   if (
     !catalogs.includes(operation) ||
+    (project !== undefined && !id.safeParse(project).success) ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
     offset > 1024
@@ -618,6 +620,9 @@ export async function listApplication(
   const targets = new Map<string, Target>();
   for (const r of grant.rights) {
     if (r.operation !== operation || !r.project) continue;
+    // Filter the approved targets before pagination. Never query membership
+    // of an ungranted project to implement the selector.
+    if (project !== undefined && project !== r.project) continue;
     const t = {
       project: r.project,
       ...(r.assistant ? { assistant: r.assistant } : {}),
