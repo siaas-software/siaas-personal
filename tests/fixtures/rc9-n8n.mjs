@@ -6,8 +6,10 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-export async function probe({ client_id, resource, issued, entry }) {
+export async function probe({ client_id, resource, issued, pem, entry }) {
   const home = mkdtempSync(join(tmpdir(), "rc9-n8n-"));
+  const ca = join(home, "public.pem");
+  writeFileSync(ca, pem, { mode: 0o600 });
   const base = new URL(resource).origin;
   const credential = {
     id: "testMCPsynthetic",
@@ -85,6 +87,7 @@ export async function probe({ client_id, resource, issued, entry }) {
         encoding: "utf8",
         env: {
           PATH: process.env.PATH,
+          NODE_EXTRA_CA_CERTS: ca,
           HOME: home,
           N8N_USER_FOLDER: home,
           N8N_DIAGNOSTICS_ENABLED: "false",
@@ -138,7 +141,7 @@ export async function probe({ client_id, resource, issued, entry }) {
       ),
     );
     console.log(
-      "BLOCKED n8n cannot authenticate. No discovery, read or execution acceptance.",
+      "PASS negative control only. n8n cannot present DPoP credentials as Bearer.",
     );
   } finally {
     rmSync(home, { recursive: true, force: true });

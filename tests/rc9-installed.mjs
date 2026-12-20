@@ -1,4 +1,5 @@
 // Disposable account only. The real controller has no test home override.
+import { setDefaultCACertificates } from "node:tls";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
@@ -88,7 +89,7 @@ const bad = (verb = "start") => run(verb, 5, "unavailable");
 const available = createServer().listen(0, "127.0.0.1");
 await once(available, "listening");
 const port = available.address().port,
-  base = "http://127.0.0.1:" + port,
+  base = "https://127.0.0.1:" + port,
   resource = base + "/mcp";
 available.close();
 await once(available, "close");
@@ -271,6 +272,8 @@ try {
   await assert.rejects(
     admin("configure", { settings: { ...settings, host: "0.0.0.0" } }),
   );
+  const { certificate } = await admin("certificate", { previous: null });
+  setDefaultCACertificates([certificate.pem]);
   await admin("configure", { settings });
   const release = claimProfile(profile);
   bad();
@@ -294,7 +297,8 @@ try {
       ],
     },
   });
-  const code_verifier = token();
+  const state = token(),
+    code_verifier = token();
   const auth = fetch(
     base +
       "/authorize?" +
@@ -304,7 +308,7 @@ try {
         redirect_uri,
         resource,
         scope: "projects.read assistants.execute",
-        state: token(),
+        state,
         code_challenge_method: "S256",
         code_challenge: digest(code_verifier),
       }),
@@ -318,9 +322,11 @@ try {
     }
     await wait(30);
   }
-  const code = new URL((await auth).headers.get("location")).searchParams.get(
-    "code",
-  );
+  const reply = new URL((await auth).headers.get("location"));
+  assert.equal(reply.origin + reply.pathname, redirect_uri);
+  assert.deepEqual(reply.searchParams.getAll("iss"), [base]);
+  assert.deepEqual(reply.searchParams.getAll("state"), [state]);
+  const code = reply.searchParams.get("code");
   let issued = await exchange({
     grant_type: "authorization_code",
     code,
@@ -420,6 +426,7 @@ try {
   if (process.argv[4]) {
     const { probe } = await import("./fixtures/rc9-n8n.mjs");
     await probe({
+      pem: certificate.pem,
       client_id,
       resource,
       issued,

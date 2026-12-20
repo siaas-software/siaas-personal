@@ -78,6 +78,12 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
     assert.throws(() =>
       admin("configure", { settings: { ...settings, ...invalid } }),
     );
+  assert.throws(() => admin("certificate", { previous: null }, randomUUID()));
+  admin("certificate", { previous: null });
+  const until = s.tls().until;
+  t.mock.method(Date, "now", () => until);
+  assert.throws(() => admin("configure", { settings }));
+  t.mock.restoreAll();
   admin("configure", { settings });
   const keys = await generateKeyPair("ES256"),
     jwk = await exportJWK(keys.publicKey);
@@ -185,6 +191,25 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
     await assert.rejects(
       s.authenticate(db, header, await sign("/mcp", access, bad)),
     );
+  const bearer = admin("register", {
+    client: {
+      name: "Reader",
+      redirect: redirect_uri,
+      expires: client.expires,
+      mode: "bearer",
+      acknowledgeReplay: true,
+      rights: [
+        {
+          operation: "projects.read",
+          project: randomUUID(),
+          decision: "allow",
+        },
+      ],
+    },
+  });
+  assert.ok("id" in bearer && bearer.id);
+  await assert.rejects(s.authenticate(db, "Bearer " + access, undefined));
+  await assert.rejects(s.authenticate(db, header, undefined));
   const proof = await sign("/mcp", access);
   const authority = await s.authenticate(db, header, proof);
   await assert.rejects(s.authenticate(db, header, proof));
@@ -208,6 +233,10 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
     await assert.rejects(
       s.issue({ ...refresh, ...bad }, await sign("/token"), live),
     );
+  await assert.rejects(
+    s.issue({ ...refresh, client_id: bearer.id }, undefined, live),
+  );
+  await assert.rejects(s.issue(refresh, undefined, live));
   const second = await s.issue(refresh, await sign("/token"), live);
   assert.equal(authority.current(), undefined);
   await assert.rejects(

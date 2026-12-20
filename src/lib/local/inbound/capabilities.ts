@@ -17,6 +17,7 @@ import {
 import type { LocalDatabase } from "../database";
 import type { scopes } from "./security";
 
+export const revisions = ["2026-07-28", "2025-11-25"] as const;
 type Scope = (typeof scopes)[number];
 const readForList = new Map(
   catalogs.map((read) => [read.replace(".read", ".list"), read]),
@@ -40,6 +41,7 @@ export async function dispatch(
   db: LocalDatabase,
   authority: Authority,
   request: Request,
+  legacy: boolean,
 ) {
   const invoke = bindApplication(db, authority);
   const signal = request.signal;
@@ -47,7 +49,7 @@ export async function dispatch(
     () => {
       const server = new McpServer(
         { name: "siaas-personal", version: "1.0.0" },
-        { logger: {} },
+        { logger: {}, supportedProtocolVersions: [...revisions] },
       );
       const grant = authority.current();
       if (!grant || grant.kind !== "mcp") throw Error();
@@ -165,7 +167,7 @@ export async function dispatch(
       return server;
     },
     {
-      legacy: "reject",
+      legacy: legacy ? "stateless" : "reject",
       responseMode: "json",
       maxRequestBodySize: 16384,
       logger: {},
@@ -176,7 +178,11 @@ export async function dispatch(
     const bytes = await result.arrayBuffer();
     if (bytes.byteLength > 65536 || !authority.current()) throw Error();
     signal.throwIfAborted();
-    return { status: result.status, body: Buffer.from(bytes) };
+    return {
+      status: result.status,
+      mime: result.headers.get("content-type"),
+      body: Buffer.from(bytes),
+    };
   } finally {
     await handler.close();
   }

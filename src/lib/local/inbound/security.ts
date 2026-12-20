@@ -1,3 +1,4 @@
+import { provision, publicIdentity, serverIdentity } from "./certificate";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { join } from "node:path";
@@ -106,13 +107,27 @@ const redirect = z
       return false;
     }
   });
-const registration = z.strictObject({
+const record = {
   name: z.string().trim().min(1).max(64),
   redirect,
-  thumb: fingerprint,
   rights: z.array(right).min(1).max(64),
   expires: z.number().int().positive(),
-});
+};
+const registration = z.union([
+  // Existing registrations always have a mandatory proof key.
+  z.strictObject({
+    ...record,
+    mode: z.literal("dpop").optional(),
+    thumb: fingerprint,
+  }),
+  z
+    .strictObject({
+      ...record,
+      mode: z.literal("bearer"),
+      acknowledgeReplay: z.literal(true),
+    })
+    .refine((c) => c.rights.every((r) => r.operation.endsWith(".read"))),
+]);
 type Client = z.infer<typeof registration>;
 const settings = z.strictObject({
   enabled: z.boolean(),
@@ -120,6 +135,10 @@ const settings = z.strictObject({
   port: z.number().int().min(1024).max(65535),
 });
 const admin = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("certificate"),
+    previous: z.string().length(95).nullable(),
+  }),
   z.strictObject({ action: z.literal("configure"), settings }),
   z.strictObject({ action: z.literal("register"), client: registration }),
   z.strictObject({ action: z.literal("revoke"), id: appId }),
@@ -147,7 +166,8 @@ const grantRequest = z.strictObject({
   code_challenge: fingerprint,
   resource: z.string(),
   scope: z.string().max(512),
-  state: z.string().regex(/^[A-Za-z0-9._~-]{16,256}$/),
+  // Opaque visible ASCII after form decoding (including padded Base64).
+  state: z.string().regex(/^[\x21-\x7e]{16,512}$/),
   dpop_jkt: fingerprint.optional(),
 });
 const base = { client_id: appId, resource: z.string() };
@@ -183,20 +203,26 @@ function permitted(scope: string, c: Client) {
   return list;
 }
 type Ticket = {
+  binding: string;
   client: string;
   scope: string;
   challenge: string;
   expires: number;
 };
 type Consent = { client: string; scope: string; finish: (ok: boolean) => void };
-type Session = { client: string; scope: string; expires: number };
+type Session = {
+  binding: string;
+  client: string;
+  scope: string;
+  expires: number;
+};
 export class Security {
   private readonly sql;
   private pending = new Map<string, Consent>();
   private codes = new Map<string, Ticket>();
   private access = new Map<string, Session>();
   constructor(
-    directory: string,
+    private readonly directory: string,
     private interactive: boolean,
   ) {
     const file = statSync(join(directory, "siaas.sqlite"), { bigint: true });
@@ -216,6 +242,7 @@ export class Security {
     try {
       if (interactive) {
         sql.exec(`CREATE TABLE IF NOT EXISTS config(id INTEGER PRIMARY KEY CHECK(id=1),binding TEXT,value TEXT) STRICT;
+       CREATE TABLE IF NOT EXISTS identity(id INTEGER PRIMARY KEY CHECK(id=1),pem TEXT NOT NULL) STRICT;
        CREATE TABLE IF NOT EXISTS clients(id TEXT PRIMARY KEY,policy TEXT,last_used INTEGER,refresh TEXT UNIQUE,scope TEXT,until INTEGER) STRICT;
        CREATE TABLE IF NOT EXISTS selections(id TEXT PRIMARY KEY,project TEXT,assistant TEXT,selection TEXT) STRICT;
        CREATE TABLE IF NOT EXISTS admission(id INTEGER PRIMARY KEY CHECK(id=1),calls INTEGER NOT NULL) STRICT;
@@ -250,8 +277,30 @@ export class Security {
       ),
     );
   }
+  private certificate() {
+    const row = this.sql.prepare("SELECT pem FROM identity WHERE id=1").get();
+    return row ? publicIdentity(String(row.pem)) : null;
+  }
+  tls() {
+    const cert = this.certificate();
+    if (!cert) throw Error("Desktop certificate required");
+    return serverIdentity(this.directory, cert.pem);
+  }
+  // Bind even persisted refresh digests to the exact grant and HTTPS issuer.
+  private binding(id: string, c: Client) {
+    return digest(JSON.stringify([this.issuer, this.resource, id, c]));
+  }
+  bearerEnabled() {
+    return (
+      this.sql
+        .prepare(
+          "SELECT 1 FROM clients WHERE json_extract(policy,'$.mode')='bearer' AND json_extract(policy,'$.expires')>? LIMIT 1",
+        )
+        .get(Date.now()) !== undefined
+    );
+  }
   get issuer() {
-    return "http://127.0.0.1:" + this.config().port;
+    return "https://127.0.0.1:" + this.config().port;
   }
   get resource() {
     return this.issuer + "/mcp";
@@ -311,8 +360,34 @@ export class Security {
         this.sql.prepare("DELETE FROM selections WHERE id=?").run(cmd.id);
         return { removed: true };
       }
+      case "certificate": {
+        // Explicit compare-and-replace while disabled. Never silently replace a
+        // pin on restart, expiry or key loss. A torn change fails key matching.
+        if (
+          this.config().enabled ||
+          (this.certificate()?.fingerprint ?? null) !== cmd.previous
+        )
+          throw Error();
+        const pem = provision(this.directory);
+        this.clear();
+        this.sql.exec("BEGIN IMMEDIATE");
+        try {
+          this.sql.exec(
+            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL; DELETE FROM spent;",
+          );
+          this.sql
+            .prepare("INSERT OR REPLACE INTO identity VALUES(1,?)")
+            .run(pem);
+          this.sql.exec("COMMIT");
+        } catch (e) {
+          this.sql.exec("ROLLBACK");
+          throw e;
+        }
+        return { certificate: publicIdentity(pem) };
+      }
       case "configure": {
         const old = this.config();
+        if (cmd.settings.enabled) this.tls();
         if (old.port !== cmd.settings.port || !cmd.settings.enabled) {
           this.clear();
           this.sql.exec(
@@ -337,7 +412,7 @@ export class Security {
           !this.config().enabled ||
           c.expires <= Date.now() ||
           c.expires > Date.now() + 30 * 86400000 ||
-          c.redirect.startsWith(this.issuer + "/") ||
+          new URL(c.redirect).host === new URL(this.issuer).host ||
           Number(this.sql.prepare("SELECT count(*) n FROM clients").get()?.n) >=
             32
         )
@@ -363,6 +438,7 @@ export class Security {
     }
     return {
       settings: this.config(),
+      certificate: this.certificate(),
       calls: this.sql.prepare("SELECT calls FROM admission WHERE id=1").get()
         ?.calls,
       clients: this.sql
@@ -387,11 +463,12 @@ export class Security {
       !this.interactive ||
       q.resource !== this.resource ||
       q.redirect_uri !== c.redirect ||
-      (q.dpop_jkt && q.dpop_jkt !== c.thumb) ||
+      (q.dpop_jkt && (c.mode === "bearer" || q.dpop_jkt !== c.thumb)) ||
       this.pending.size >= 4
     )
       throw Error();
     permitted(q.scope, c);
+    const binding = this.binding(q.client_id, c);
     const id = randomUUID();
     const allow = await new Promise<boolean>((resolve) => {
       const abort = () => finish(false);
@@ -410,11 +487,15 @@ export class Security {
     url.searchParams.set("iss", this.issuer);
     if (!allow) url.searchParams.set("error", "access_denied");
     else {
-      this.client(q.client_id);
+      if (binding !== this.binding(q.client_id, this.client(q.client_id)))
+        throw Error();
       const code = token();
-      this.clear(q.client_id);
+      // A fresh consent supersedes the old refresh family, including while
+      // the new code is in transit.
+      this.invalidate(q.client_id);
       this.codes.set(digest(code), {
         client: q.client_id,
+        binding,
         expires: Date.now() + 60000,
         scope: q.scope,
         challenge: q.code_challenge,
@@ -425,18 +506,34 @@ export class Security {
   }
   private consume(p: Awaited<ReturnType<typeof proof>>, client: string) {
     const c = this.client(client);
-    if (p.thumb !== c.thumb || p.until <= Date.now()) throw Error();
+    if (c.mode === "bearer" || p.thumb !== c.thumb || p.until <= Date.now())
+      throw Error();
     this.sql.prepare("DELETE FROM proofs WHERE until<=?").run(Date.now());
     this.sql.prepare("INSERT INTO proofs VALUES(?,?)").run(p.id, p.until);
     return c;
   }
-  async issue(input: unknown, jwt: string, signal: AbortSignal) {
+  private async credential(id: string, jwt: string | undefined, route: string) {
+    const c = this.client(id);
+    if (c.mode === "bearer") {
+      if (jwt !== undefined) throw Error();
+      return c;
+    }
+    if (!jwt) throw Error();
+    return this.consume(await proof(jwt, this.issuer + route), id);
+  }
+  async issue(input: unknown, jwt: string | undefined, signal: AbortSignal) {
     const q = exchange.parse(input);
     if (q.resource !== this.resource) throw Error();
-    const p = await proof(jwt, this.issuer + "/token");
-    signal.throwIfAborted();
     const id = q.client_id,
-      c = this.consume(p, id);
+      c = await this.credential(id, jwt, "/token");
+    signal.throwIfAborted();
+    const binding = this.binding(id, c);
+    if (
+      q.resource !== this.resource ||
+      binding !== this.binding(id, this.client(id))
+    )
+      throw Error();
+    const refreshDigest = (value: string) => digest(binding + "." + value);
     const now = Date.now();
     let scope: string,
       until = Math.min(c.expires, now + 7 * 86400000);
@@ -446,6 +543,7 @@ export class Security {
       if (
         !ticket ||
         ticket.client !== id ||
+        ticket.binding !== binding ||
         q.redirect_uri !== c.redirect ||
         ticket.expires <= now ||
         ticket.challenge !== digest(q.code_verifier)
@@ -454,7 +552,7 @@ export class Security {
       this.codes.delete(key);
       scope = ticket.scope;
     } else {
-      const key = digest(q.refresh_token);
+      const key = refreshDigest(q.refresh_token);
       const row = this.sql
         .prepare("SELECT scope,until FROM clients WHERE id=? AND refresh=?")
         .get(id, key);
@@ -492,22 +590,25 @@ export class Security {
           throw Error();
         this.sql
           .prepare("INSERT INTO spent VALUES(?,?,?)")
-          .run(digest(q.refresh_token), id, until);
+          .run(refreshDigest(q.refresh_token), id, until);
       } else this.sql.prepare("DELETE FROM spent WHERE client=?").run(id);
       this.sql
         .prepare("UPDATE clients SET scope=?,refresh=?,until=? WHERE id=?")
-        .run(scope, digest(refresh), until, id);
+        .run(scope, refreshDigest(refresh), until, id);
       this.sql.exec("COMMIT");
     } catch (e) {
       this.sql.exec("ROLLBACK");
       throw e;
     }
     this.clear(id);
-    const expires = Math.min(until, now + 300000);
-    this.access.set(digest(access), { client: id, scope, expires });
+    const expires = Math.min(
+      until,
+      now + (c.mode === "bearer" ? 120000 : 300000),
+    );
+    this.access.set(digest(access), { client: id, scope, expires, binding });
     return {
       access_token: access,
-      token_type: "DPoP",
+      token_type: c.mode === "bearer" ? "Bearer" : "DPoP",
       expires_in: Math.floor((expires - now) / 1000),
       refresh_token: refresh,
       scope,
@@ -521,34 +622,46 @@ export class Security {
       )
       .run(id);
   }
-  async revoke(input: unknown, jwt: string) {
+  async revoke(input: unknown, jwt: string | undefined) {
     const q = revocation.parse(input),
       id = q.client_id;
-    this.consume(await proof(jwt, this.issuer + "/revoke"), id);
+    const c = await this.credential(id, jwt, "/revoke");
     const key = digest(q.token);
     if (
       this.access.get(key)?.client === id ||
       this.sql
         .prepare("SELECT 1 FROM clients WHERE id=? AND refresh=?")
-        .get(id, key)
+        .get(id, digest(this.binding(id, c) + "." + q.token))
     )
       this.invalidate(id);
   }
-  async authenticate(db: LocalDatabase, header: string, jwt: string) {
-    const access = /^DPoP ([\w-]{43})$/i.exec(header)?.[1];
-    if (!access) throw Error();
+  async authenticate(
+    db: LocalDatabase,
+    header: string,
+    jwt: string | undefined,
+  ) {
+    const parsed = /^(DPoP|Bearer) ([\w-]{43})$/i.exec(header);
+    if (!parsed) throw Error();
+    const access = parsed[2];
     const key = digest(access),
       session = this.access.get(key);
     if (!session || session.expires <= Date.now()) throw Error();
-    const p = await proof(jwt, this.resource, access);
-    const id = session.client;
-    this.consume(p, id);
+    const id = session.client,
+      c = this.client(id);
+    if (c.mode === "bearer") {
+      if (parsed[1].toLowerCase() !== "bearer" || jwt !== undefined)
+        throw Error();
+    } else {
+      if (parsed[1].toLowerCase() !== "dpop" || !jwt) throw Error();
+      this.consume(await proof(jwt, this.resource, access), id);
+    }
     const current = (): ApplicationGrant | undefined => {
       if (session !== this.access.get(key) || session.expires <= Date.now())
         return;
       let c: Client;
       try {
         c = this.client(id);
+        if (session.binding !== this.binding(id, c)) return;
       } catch {
         return;
       }

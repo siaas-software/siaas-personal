@@ -1,10 +1,7 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from "node:http";
+import { createServer } from "node:https";
+import { type IncomingMessage, type ServerResponse } from "node:http";
 import type { LocalDatabase } from "../database";
-import { dispatch, operationScope } from "./capabilities";
+import { dispatch, operationScope, revisions } from "./capabilities";
 import { Security, scopes } from "./security";
 
 const metadata = "/.well-known/oauth-protected-resource/mcp";
@@ -18,6 +15,7 @@ class Failure extends Error {
   }
 }
 function fields(query: string) {
+  decodeURIComponent(query); // Reject corrupt escapes and UTF-8 before forgiving form decoding.
   const params = new URLSearchParams(query);
   if (new Set(params.keys()).size !== params.size)
     throw new Failure(400, "invalid_request");
@@ -41,7 +39,6 @@ async function body(req: IncomingMessage, type: string) {
 }
 const methods = new Set([
   "server/discover",
-  "ping",
   "tools/list",
   "tools/call",
   "resources/list",
@@ -122,8 +119,10 @@ async function handle(
     throw new Failure(405, "method_not_allowed");
   }
   const jwt = req.headers.dpop;
+  if (jwt !== undefined && (typeof jwt !== "string" || !jwt))
+    throw new Failure(400, "invalid_request");
   if (url === "/token" || url === "/revoke") {
-    if (typeof jwt !== "string" || req.headers.authorization !== undefined)
+    if (req.headers.authorization !== undefined)
       throw new Failure(400, "invalid_request");
     const params = fields(await body(req, "application/x-www-form-urlencoded"));
     if (url === "/revoke") {
@@ -142,12 +141,18 @@ async function handle(
     authority = await auth.authenticate(
       db,
       req.headers.authorization ?? "",
-      typeof jwt === "string" ? jwt : "",
+      jwt,
     );
   } catch {
     res.setHeader(
       "WWW-Authenticate",
-      'DPoP resource_metadata="' + issuer + metadata + '", algs="ES256"',
+      'DPoP resource_metadata="' +
+        issuer +
+        metadata +
+        '", algs="ES256"' +
+        (auth.bearerEnabled()
+          ? ', Bearer resource_metadata="' + issuer + metadata + '"'
+          : ""),
     );
     throw new Failure(401, "invalid_token");
   }
@@ -163,7 +168,7 @@ async function handle(
     const v = req.headers[key];
     if (typeof v === "string") headers.set(key, v);
   }
-  const method = headers.get("mcp-method");
+  const declared = headers.get("mcp-method");
   const media = headers
     .get("accept")
     ?.toLowerCase()
@@ -174,10 +179,72 @@ async function handle(
     !media.includes("text/event-stream")
   )
     throw new Failure(406, "not_acceptable");
-  if (!method || !methods.has(method) || !bounded(raw))
+  if (!bounded(raw)) throw new Failure(400, "invalid_request");
+  const msg = JSON.parse(raw);
+  const method = msg?.method,
+    version = headers.get("mcp-protocol-version");
+  const init = method === "initialize";
+  const [modern, previous] = revisions;
+  const legacy = version === previous || (version === null && init);
+  const offered = msg?.params?.protocolVersion;
+  // A headerless older initialize can receive the SDK's counteroffer.
+  // Never negotiate down from a modern claim or accept the old data plane.
+  const counteroffer =
+    init &&
+    version === null &&
+    typeof offered === "string" &&
+    /^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(offered) &&
+    offered < previous;
+  const responseId =
+    typeof msg?.id === "string" || Number.isSafeInteger(msg?.id)
+      ? msg.id
+      : null;
+  const meta = msg?.params?._meta;
+  const modernVersion = meta?.["io.modelcontextprotocol/protocolVersion"];
+  const notification = legacy && method === "notifications/initialized";
+  // A stateless SDK can negotiate additional revisions. Admit only complete,
+  // unambiguous envelopes for these two bindings before invoking it.
+  if (
+    (legacy && init && offered !== previous && !counteroffer) ||
+    (!legacy && version !== modern)
+  )
     return json(400, {
       jsonrpc: "2.0",
-      id: null,
+      id: responseId,
+      error: {
+        code: -32022,
+        message: "Unsupported protocol version",
+        data: {
+          supported: revisions,
+          requested:
+            version ?? (typeof offered === "string" ? offered : "unknown"),
+        },
+      },
+    });
+  if (
+    msg?.jsonrpc !== "2.0" ||
+    (notification ? msg.id !== undefined : responseId === null) ||
+    (!methods.has(method) &&
+      !(legacy && (init || method === "ping")) &&
+      !notification) ||
+    (legacy
+      ? method === "server/discover" ||
+        msg._meta !== undefined ||
+        Object.keys(req.headers).some(
+          (k) => k.startsWith("mcp-") && k !== "mcp-protocol-version",
+        ) ||
+        Object.keys(meta ?? {}).some((k) =>
+          k.startsWith("io.modelcontextprotocol/"),
+        ) ||
+        (!init && msg.params?.protocolVersion !== undefined)
+      : !declared ||
+        !methods.has(declared) ||
+        modernVersion !== modern ||
+        offered !== undefined)
+  )
+    return json(400, {
+      jsonrpc: "2.0",
+      id: responseId,
       error: { code: -32600, message: "Invalid Request" },
     });
   signal.throwIfAborted();
@@ -185,6 +252,8 @@ async function handle(
   if (!active || active.kind !== "mcp") throw new Failure(401, "invalid_token");
   if (
     (method === "tools/call" &&
+      !active.scopes.some((s) => s === operationScope(msg.params?.name))) ||
+    (declared === "tools/call" &&
       headers.has("mcp-name") &&
       !active.scopes.some(
         (s) => s === operationScope(headers.get("mcp-name")),
@@ -193,20 +262,24 @@ async function handle(
   ) {
     res.setHeader(
       "WWW-Authenticate",
-      'DPoP error="insufficient_scope", resource_metadata="' +
+      (/^Bearer /i.test(req.headers.authorization!) ? "Bearer" : "DPoP") +
+        ' error="insufficient_scope", resource_metadata="' +
         issuer +
         metadata +
         '"',
     );
     throw new Failure(403, "insufficient_scope");
   }
+  // The SDK validates modern method, name and body correspondence before dispatch.
   if ((method === "tools/call" || method === "resources/read") && !auth.admit())
     throw new Failure(429, "capacity");
   const result = await dispatch(
     db,
     authority,
     new Request(resource, { method: "POST", body: raw, headers, signal }),
+    legacy,
   );
+  if (result.mime) res.setHeader("Content-Type", result.mime);
   res.writeHead(result.status).end(result.body);
 }
 
@@ -217,8 +290,13 @@ export async function listen(db: LocalDatabase, auth: Security) {
   let inflight = 0,
     budget = 120,
     window = Date.now();
+  const { cert, key, from, until } = auth.tls();
   const server = createServer(
     {
+      cert,
+      key,
+      minVersion: "TLSv1.2",
+      handshakeTimeout: 5000,
       requestTimeout: 10000,
       headersTimeout: 5000,
       maxHeaderSize: 8192,
@@ -235,6 +313,11 @@ export async function listen(db: LocalDatabase, auth: Security) {
         window = Date.now();
         budget = 120;
       }
+      const now = Date.now();
+      if (now < from || now >= until) {
+        res.writeHead(503).end();
+        return;
+      }
       if (inflight >= 8 || --budget < 0 || shutdown.signal.aborted) {
         res.writeHead(429).end();
         return;
@@ -245,7 +328,12 @@ export async function listen(db: LocalDatabase, auth: Security) {
       const signal = AbortSignal.any([
         disconnected.signal,
         shutdown.signal,
-        AbortSignal.timeout(req.url?.startsWith("/authorize?") ? 60000 : 10000),
+        AbortSignal.timeout(
+          Math.min(
+            until - now,
+            req.url?.startsWith("/authorize?") ? 60000 : 10000,
+          ),
+        ),
       ]);
       const interrupt = () => {
         if (!res.writableEnded) res.destroy();

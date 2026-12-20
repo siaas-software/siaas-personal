@@ -1,4 +1,5 @@
 // Requires desktop:build. Only synthetic, private installations.
+import { setDefaultCACertificates } from "node:tls";
 import { mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import JSZip from "jszip";
@@ -11,7 +12,8 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createServer, request } from "node:http";
+import { createServer } from "node:http";
+import { request } from "node:https";
 import { setTimeout as wait } from "node:timers/promises";
 import {
   generateKeyPair,
@@ -266,7 +268,7 @@ const portServer = createServer().listen(0, "127.0.0.1");
 await once(portServer, "listening");
 const port = portServer.address().port;
 await new Promise((r) => portServer.close(r));
-const base = "http://127.0.0.1:" + port,
+const base = "https://127.0.0.1:" + port,
   resource = base + "/mcp";
 const path = "/api/local/mcp-server";
 const ui = (action, data = {}, expected = 200) =>
@@ -390,6 +392,8 @@ try {
     ).status,
     403,
   );
+  const { certificate } = await ui("certificate", { previous: null });
+  setDefaultCACertificates([certificate.pem]);
   await ui("configure", {
     settings: { enabled: true, host: "127.0.0.1", port },
   });
@@ -419,7 +423,7 @@ try {
   const badHost = await new Promise((ok, fail) =>
     request(
       resource,
-      { method: "POST", headers: { host: "other.invalid" } },
+      { method: "POST", servername: "", headers: { host: "other.invalid" } },
       (r) => {
         r.resume();
         ok(r.statusCode);
@@ -906,6 +910,24 @@ try {
   ]);
   assert.equal(both.filter((r) => r.error === "duplicate").length, 1);
   assert.equal(both.filter((r) => r.result?.project?.id).length, 1);
+  const legacyReply = await post(
+    { "mcp-protocol-version": "2025-11-25" },
+    JSON.stringify({
+      id: 9,
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: "projects.create", arguments: create },
+    }),
+  );
+  assert.equal(legacyReply.status, 200);
+  assert.match(legacyReply.headers.get("content-type"), /^text\/event-stream/);
+  const event = JSON.parse(
+    (await legacyReply.text()).match(/^data: (.*)$/m)[1],
+  );
+  assert.equal(JSON.parse(event.result.content[0].text).error, "duplicate");
+  console.log(
+    "PASS cross-revision DPoP idempotency, legacy SSE duplicate refused",
+  );
   // Keep the body incomplete until the old access grant has been rotated.
   const interruptedBody = last.body
     .replace(create.requestId, randomUUID())
