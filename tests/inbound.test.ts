@@ -159,7 +159,7 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
   const consent = async (allow: boolean) => {
     const response = s.authorize(q, live);
     const status = admin("status");
-    if (!status.pending) throw Error();
+    if (!("pending" in status)) throw Error();
     const id = status.pending[0].id;
     admin("consent", { id, allow });
     assert.throws(() => admin("consent", { id, allow: true }));
@@ -388,7 +388,7 @@ test("rotation saturation preserves spent proofs across consent, replay, revocat
       signal,
     );
     const status = admin("status");
-    if (!status.pending) throw Error();
+    if (!("pending" in status)) throw Error();
     admin("consent", { id: status.pending[0].id, allow: true });
     const code = new URL(await response).searchParams.get("code");
     return s.issue(

@@ -413,32 +413,46 @@ export class Security {
         return { certificate: publicIdentity(pem) };
       }
       case "configure": {
-        const old = this.config();
-        if (
-          old.port !== cmd.settings.port &&
-          (old.enabled || cmd.settings.enabled)
-        )
-          throw Error("Disable before changing the listener port");
-        if (cmd.settings.enabled) this.tls();
-        if (
-          old.port !== cmd.settings.port &&
-          this.sql
-            .prepare(
-              "SELECT 1 FROM clients WHERE json_extract(policy,'$.redirect') LIKE ? LIMIT 1",
-            )
-            .get("http://127.0.0.1:" + cmd.settings.port + "/%")
-        )
-          throw Error();
-        if (old.port !== cmd.settings.port || !cmd.settings.enabled) {
-          this.clear();
-          this.sql.exec(
-            "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL;",
-          );
+        // Acquire the writer before reading the transition. A busy COMMIT
+        // still owns a transaction until it is explicitly rolled back.
+        let result;
+        this.sql.exec("BEGIN IMMEDIATE");
+        try {
+          const old = this.config();
+          if (
+            old.port !== cmd.settings.port &&
+            (old.enabled || cmd.settings.enabled)
+          )
+            throw Error("Disable before changing the listener port");
+          if (cmd.settings.enabled) this.tls();
+          if (
+            old.port !== cmd.settings.port &&
+            this.sql
+              .prepare(
+                "SELECT 1 FROM clients WHERE json_extract(policy,'$.redirect') LIKE ? LIMIT 1",
+              )
+              .get("http://127.0.0.1:" + cmd.settings.port + "/%")
+          )
+            throw Error();
+          // Every supported port change also ends in the disabled state.
+          if (!cmd.settings.enabled)
+            this.sql.exec(
+              "UPDATE clients SET scope=NULL,refresh=NULL,until=NULL;",
+            );
+          const updated = this.sql
+            .prepare("UPDATE config SET value=? WHERE id=1")
+            .run(JSON.stringify(cmd.settings));
+          if (updated.changes !== 1) throw Error("Configuration unavailable");
+          // Finish all fallible status reads before committing. Project the
+          // cleared state without cancelling a live consent or dropping keys.
+          result = this.snapshot(!cmd.settings.enabled);
+          this.sql.exec("COMMIT");
+        } catch (error) {
+          if (this.sql.isTransaction) this.sql.exec("ROLLBACK");
+          throw error;
         }
-        this.sql
-          .prepare("UPDATE config SET value=? WHERE id=1")
-          .run(JSON.stringify(cmd.settings));
-        break;
+        if (!cmd.settings.enabled) this.clear();
+        return result;
       }
       case "register": {
         const c = cmd.client;
@@ -487,6 +501,9 @@ export class Security {
         break;
       }
     }
+    return this.snapshot();
+  }
+  private snapshot(invalidate = false) {
     // Keep shutdown and revocation available even for a damaged public row.
     let certificate = null,
       damaged = false,
@@ -506,7 +523,9 @@ export class Security {
     }
     const now = Date.now();
     const leases = new Map(
-      Array.from(this.access.values(), (s) => [s.client, s.expires]),
+      invalidate
+        ? []
+        : Array.from(this.access.values(), (s) => [s.client, s.expires]),
     );
     return {
       settings: this.config(),
@@ -527,11 +546,13 @@ export class Security {
           refreshUntil: row.until,
           ...registration.parse(JSON.parse(String(row.policy))),
         })),
-      pending: Array.from(this.pending, ([id, { client, scope }]) => ({
-        id,
-        client,
-        scope,
-      })),
+      pending: invalidate
+        ? []
+        : Array.from(this.pending, ([id, { client, scope }]) => ({
+            id,
+            client,
+            scope,
+          })),
     };
   }
   async authorize(input: unknown, signal: AbortSignal) {

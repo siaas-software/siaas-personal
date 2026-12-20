@@ -10,6 +10,7 @@ function controller(db: LocalDatabase, policy: Security) {
   let stop: (() => Promise<void>) | undefined;
   let tail = Promise.resolve();
   let closed = false;
+  let shutdownPending = false;
   function serial<T>(run: () => Promise<T>) {
     const next = tail.then(run);
     tail = next.then(
@@ -20,16 +21,23 @@ function controller(db: LocalDatabase, policy: Security) {
   }
   const status = () => ({
     version: 1,
-    running: !!stop,
-    endpoint: stop ? policy.resource : null,
+    running: !!stop && !shutdownPending,
+    endpoint: stop && !shutdownPending ? policy.resource : null,
+    ...(shutdownPending ? { shutdownPending: true } : {}),
   });
   const halt = async () => {
-    if (stop) await stop();
+    if (!stop) return;
+    // Keep the handle if drain fails. Only an explicit stop or close can
+    // complete recovery. Never advertise or replace the fenced listener.
+    shutdownPending = true;
+    await stop();
     stop = undefined;
+    shutdownPending = false;
   };
   const change = (action: "start" | "stop" | "restart") =>
     serial(async () => {
       if (closed) throw Error();
+      if (shutdownPending && action !== "stop") throw Error("Shutdown pending");
       if (action !== "start") await halt();
       if (action !== "stop" && !stop) stop = await listen(db, policy);
       return status();
@@ -46,12 +54,16 @@ function controller(db: LocalDatabase, policy: Security) {
       if (lifecycle.success) return change(lifecycle.data.action);
       return serial(async () => {
         if (closed) throw Error();
-        // Validate and commit synchronously inside the serialized owner.
-        // Rejected requests must never interrupt a running endpoint.
+        const action = (input as { action?: string } | null)?.action;
+        if (shutdownPending && action !== "status" && action !== "revoke")
+          throw Error("Shutdown pending");
+        // Use the committed response, without another SQLite read between
+        // the transaction and the synchronous listener fence.
         const result = policy.administer(req, input, db);
         if (
-          (input as { action: string }).action === "configure" &&
-          !policy.config().enabled
+          action === "configure" &&
+          "settings" in result &&
+          !result.settings.enabled
         )
           await halt();
         return { ...status(), revisions, ...result };
@@ -93,10 +105,16 @@ export async function headless(directory: string) {
       status: own.status,
       restart: () => own.change("restart"),
       close: () =>
-        (closing ??= own.close().then(() => {
-          db!.close();
-          release();
-        })),
+        (closing ??= own
+          .close()
+          .then(() => {
+            db!.close();
+            release();
+          })
+          .catch((error) => {
+            closing = undefined;
+            throw error;
+          })),
     };
   } catch (e) {
     policy?.close();

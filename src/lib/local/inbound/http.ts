@@ -369,11 +369,34 @@ export async function listen(db: LocalDatabase, auth: Security) {
     });
   });
   return async () => {
-    const done = new Promise<void>((resolve) => server.close(() => resolve()));
+    // Fence new and in-flight work before any fallible socket cleanup.
+    // Retry on the same handle even if a previous close unbound the port.
     shutdown.abort();
-    server.closeAllConnections();
-    await done;
-    while (inflight) await new Promise((r) => setTimeout(r, 5));
     auth.reset();
+    const deadline = AbortSignal.timeout(10000);
+    await new Promise<void>((resolve, reject) => {
+      const timeout = () => reject(Error("Listener shutdown timed out"));
+      deadline.addEventListener("abort", timeout, { once: true });
+      try {
+        server.close((error) => {
+          deadline.removeEventListener("abort", timeout);
+          if (
+            error &&
+            (error as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING"
+          )
+            reject(error);
+          else if (server.listening) reject(Error("Listener still bound"));
+          else resolve();
+        });
+        server.closeAllConnections();
+      } catch (error) {
+        deadline.removeEventListener("abort", timeout);
+        reject(error);
+      }
+    });
+    while (inflight) {
+      deadline.throwIfAborted();
+      await new Promise((r) => setTimeout(r, 5));
+    }
   };
 }

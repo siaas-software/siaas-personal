@@ -10,6 +10,12 @@ The [Personal MCP contract](rc9-mcp-server-headless-contract.md) uses one listen
 4. Register, copy the client ID, and start authorization from the intended client. Keep these Settings open. Check the client ID, callback, identity, scope and targets before approving. Refuse unsolicited requests. Inspect the client's expiry details and last use. **Revoke** removes the registration and invalidates the grant. Register anew for any change of privileges or authentication mode.
 5. The advanced section shows the durable admission counter. At the profile limit, preserve the profile for review. Never clear receipts or retry uncertain effects to regain capacity.
 
+## Recover from an unconfirmed disable
+
+Refresh Settings first. If the configuration write failed, the previous endpoint, tokens and outstanding approvals remain in their prior state, subject to normal expiry and revocation. Keep clients paused and retry disabling after resolving the storage problem.
+
+A committed disable invalidates grants even if the socket cannot close. The authenticated status response then reports `shutdownPending: true`, `running: false` and a null endpoint. The old socket may still be bound but refuses work. The owner can retry Stop. If Stop is unavailable in Settings, fully quit the owning application, reopen it and verify that the server remains disabled. Leave it disabled if recovery fails. Never edit the database or restore old credentials. Re-enabling requires a separate start and fresh authorization.
+
 ## Establish trust
 
 1. With the listener disabled, provision a dedicated certificate through desktop administration. Record the displayed SHA-256 fingerprint and expiry through that authenticated channel. Transfer only the public PEM directly to the intended client. Never copy the profile or its key. A certificate obtained from an unverified connection is insufficient.
