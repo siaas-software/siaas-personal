@@ -73,6 +73,7 @@ import {
 } from "@/lib/catalog";
 
 const ChatMarkdown = dynamic(() => import("./chat-markdown").then(module => module.ChatMarkdown));
+const McpServerSettings = dynamic(() => import("./mcp-server-settings"));
 const ProjectChat = dynamic(() => import("./project-chat").then(module => module.ProjectChat));
 const LocalSetup = dynamic(() => import("./local-setup").then(module => module.LocalSetup));
 const Overview = dynamic(() => import("./overview").then(module => module.Overview));
@@ -1374,6 +1375,12 @@ export function Workspace() {
                           id: "ollama",
                           label: "Ollama",
                           content: <section className="panel settings-panel"><h2>Ollama</h2><ExecutionControl /></section>,
+                        },
+                        {
+                          id: "mcp-server",
+                          label: italian ? "Server MCP" : "MCP Server",
+                          activeOnly: true,
+                          content: <McpServerSettings italian={italian} projects={data.projects} assistants={data.assistants} />,
                         },
                         {
                           id: "storage",

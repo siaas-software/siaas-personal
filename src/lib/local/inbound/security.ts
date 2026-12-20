@@ -1,7 +1,8 @@
+import { options } from "./settings";
 import { provision, publicIdentity, serverIdentity } from "./certificate";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { z } from "zod";
 import { privateStore } from "../profile-owner";
 import { requireDesktop } from "../application";
@@ -128,7 +129,7 @@ const registration = z.union([
     })
     .refine((c) => c.rights.every((r) => r.operation.endsWith(".read"))),
 ]);
-type Client = z.infer<typeof registration>;
+export type Client = z.infer<typeof registration>;
 const settings = z.strictObject({
   enabled: z.boolean(),
   host: z.literal("127.0.0.1"),
@@ -148,6 +149,11 @@ const admin = z.discriminatedUnion("action", [
     allow: z.boolean(),
   }),
   z.strictObject({ action: z.literal("status") }),
+  z.strictObject({
+    action: z.literal("options"),
+    project: appId,
+    assistant: appId.optional(),
+  }),
   z.strictObject({
     action: z.literal("pick"),
     project: appId,
@@ -334,6 +340,22 @@ export class Security {
     const cmd = admin.parse(input);
     if (!this.interactive && cmd.action !== "revoke") throw Error();
     switch (cmd.action) {
+      case "options": {
+        if (!db || !this.config().enabled) throw Error();
+        const { project, assistant } = cmd;
+        const picks = assistant
+          ? this.sql
+              .prepare(
+                "SELECT id,selection FROM selections WHERE project=? AND assistant=?",
+              )
+              .all(project, assistant)
+              .map((row) => ({
+                id: String(row.id),
+                label: basename(JSON.parse(String(row.selection)).path),
+              }))
+          : [];
+        return { choices: options(db, project, assistant, picks) };
+      }
       case "pick": {
         if (
           !db ||
@@ -388,6 +410,15 @@ export class Security {
       case "configure": {
         const old = this.config();
         if (cmd.settings.enabled) this.tls();
+        if (
+          old.port !== cmd.settings.port &&
+          this.sql
+            .prepare(
+              "SELECT 1 FROM clients WHERE json_extract(policy,'$.redirect') LIKE ? LIMIT 1",
+            )
+            .get("http://127.0.0.1:" + cmd.settings.port + "/%")
+        )
+          throw Error();
         if (old.port !== cmd.settings.port || !cmd.settings.enabled) {
           this.clear();
           this.sql.exec(
@@ -401,12 +432,23 @@ export class Security {
       }
       case "register": {
         const c = cmd.client;
-        for (const r of c.rights)
+        const seen = new Set<string>();
+        for (const r of c.rights) {
+          const key = JSON.stringify([
+            r.operation,
+            r.project,
+            r.assistant,
+            r.resource,
+          ]);
+          if (seen.has(key)) throw Error();
+          seen.add(key);
+          if (db && r.project) owned(db, r.project, r.assistant);
           if (
             r.operation === "knowledge.link" &&
             !this.selection(r.resource!, r.project!, r.assistant!)
           )
             throw Error();
+        }
         this.sql.prepare("DELETE FROM spent WHERE until<=?").run(Date.now());
         if (
           !this.config().enabled ||
@@ -436,17 +478,44 @@ export class Security {
         break;
       }
     }
+    // Keep shutdown and revocation available even for a damaged public row.
+    let certificate = null,
+      damaged = false,
+      valid = false;
+    try {
+      certificate = this.certificate();
+    } catch {
+      damaged = true;
+    }
+    if (certificate) {
+      try {
+        this.tls();
+        valid = true;
+      } catch {
+        /* Missing, mismatched or expired. */
+      }
+    }
+    const now = Date.now();
+    const leases = new Map(
+      Array.from(this.access.values(), (s) => [s.client, s.expires]),
+    );
     return {
       settings: this.config(),
-      certificate: this.certificate(),
+      damaged,
+      certificate: certificate && { ...certificate, valid },
       calls: this.sql.prepare("SELECT calls FROM admission WHERE id=1").get()
         ?.calls,
       clients: this.sql
-        .prepare("SELECT id,policy,last_used FROM clients")
+        .prepare("SELECT id,policy,last_used,until FROM clients")
         .all()
         .map((row) => ({
           id: row.id,
           lastUsed: row.last_used,
+          accessUntil:
+            (leases.get(String(row.id)) ?? 0) > now
+              ? leases.get(String(row.id))
+              : null,
+          refreshUntil: row.until,
           ...registration.parse(JSON.parse(String(row.policy))),
         })),
       pending: Array.from(this.pending, ([id, { client, scope }]) => ({

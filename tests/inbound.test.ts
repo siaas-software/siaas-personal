@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
@@ -83,6 +84,13 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
   const until = s.tls().until;
   t.mock.method(Date, "now", () => until);
   assert.throws(() => admin("configure", { settings }));
+  const expired = admin("status");
+  assert.ok(
+    "certificate" in expired &&
+      expired.certificate &&
+      "valid" in expired.certificate &&
+      expired.certificate.valid === false,
+  );
   t.mock.restoreAll();
   admin("configure", { settings });
   const keys = await generateKeyPair("ES256"),
@@ -110,7 +118,15 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
       },
     }),
   );
+  assert.throws(() =>
+    admin("register", {
+      client: { ...client, rights: [...client.rights, ...client.rights] },
+    }),
+  );
   const result = admin("register", { client });
+  assert.throws(() =>
+    admin("configure", { settings: { ...settings, port: 44551 } }),
+  );
   if (!("id" in result)) throw Error();
   const client_id = result.id;
   const sig = new AbortController();
@@ -281,4 +297,21 @@ test("desktop-bound registration, consent, key binding, expiry, replay, revocati
     code_verifier,
   ])
     assert.ok(!file.includes(secret));
+});
+
+test("persistent admission ceiling survives restart without evicting receipts", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "wp05-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  new LocalDatabase(dir).close();
+  new Security(dir, true).close();
+  const sql = new DatabaseSync(join(dir, "rc9-authorization.sqlite"));
+  sql.exec("UPDATE admission SET calls=99999 WHERE id=1");
+  sql.close();
+  const first = new Security(dir, true);
+  assert.equal(first.admit(), true);
+  assert.equal(first.admit(), false);
+  first.close();
+  const second = new Security(dir, false);
+  assert.equal(second.admit(), false);
+  second.close();
 });

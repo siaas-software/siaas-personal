@@ -1,3 +1,4 @@
+import { revisions } from "./capabilities";
 import { z } from "zod";
 import { LocalDatabase } from "../database";
 import { claimProfile } from "../profile-owner";
@@ -46,7 +47,7 @@ function controller(db: LocalDatabase, policy: Security) {
       return serial(async () => {
         if (closed) throw Error();
         if ((input as { action: string }).action === "configure") await halt();
-        return { ...status(), ...policy.administer(req, input, db) };
+        return { ...status(), revisions, ...policy.administer(req, input, db) };
       });
     },
     close: () =>
