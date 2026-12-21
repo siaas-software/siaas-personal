@@ -9,7 +9,18 @@ import { digest, token, fingerprint } from "../inbound/proof";
 import { scopes } from "../inbound/security";
 import { target, issuer, send, json, type Post } from "./channel";
 
+export const requestedScopes = z
+  .string()
+  .max(512)
+  .refine((raw) => {
+    const list = raw.split(" ");
+    return (
+      new Set(list).size === list.length &&
+      list.every((s) => z.enum(scopes).safeParse(s).success)
+    );
+  });
 export const grant = z.strictObject({
+  id: fingerprint.optional(),
   refresh: fingerprint,
   until: z.number().int().positive(),
 });
@@ -20,7 +31,7 @@ export const record = z.strictObject({
   privateKey: z.string().max(512),
   port: z.number().int(),
   client: z.string().uuid().optional(),
-  scope: z.enum(scopes).optional(),
+  scope: requestedScopes.optional(),
   grant: grant.optional(),
 });
 export type Peer = z.infer<typeof record>;
@@ -65,6 +76,7 @@ export async function post(
   body: string,
   signal: AbortSignal,
   access?: string,
+  mcp?: { catalog: boolean; beforeSend: () => void; call: boolean },
 ) {
   const key = await identity(p.privateKey);
   if (key.thumb !== p.thumb) throw Error();
@@ -75,12 +87,15 @@ export async function post(
         path,
         body,
         access,
+        catalog: mcp?.catalog,
+        beforeSend: mcp?.beforeSend,
         proof: await key.sign(issuer(p.target) + path, access, nonce),
       },
       signal,
     );
   const reply = await once();
   if (
+    !mcp?.call &&
     (reply.status === 400 || reply.status === 401) &&
     reply.nonce &&
     /^[\x21-\x7e]{1,256}$/.test(reply.nonce) &&

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { fingerprint } from "../inbound/proof";
 import { instancePort } from "../inbound/security";
 
+export const protocol = "2025-11-25";
 export const host = "127.0.0.1";
 export const target = z.strictObject({
   instance: z.enum(["primary", "secondary"]),
@@ -46,7 +47,15 @@ const as = "/.well-known/oauth-authorization-server",
 type Get = typeof as | typeof rs | `/authorize?${string}`;
 export type Post = "/token" | "/revoke" | "/mcp";
 type Options =
-  { path: Get } | { path: Post; body: string; proof: string; access?: string };
+  | { path: Get }
+  | {
+      path: Post;
+      body: string;
+      proof: string;
+      access?: string;
+      catalog?: boolean;
+      beforeSend?: () => void;
+    };
 type Reply = {
   status: number;
   body: string;
@@ -68,10 +77,12 @@ export async function send(
       if (!opt.access) throw Error();
       headers.Authorization = "DPoP " + opt.access;
       headers.Accept = "application/json, text/event-stream";
-      headers["MCP-Protocol-Version"] = "2025-11-25";
+      headers["MCP-Protocol-Version"] = protocol;
       headers["Content-Type"] = "application/json";
     } else headers["Content-Type"] = "application/x-www-form-urlencoded";
   }
+  if ("body" in opt && Buffer.byteLength(opt.body) > 16384) throw Error();
+  const limit = opt.path === "/mcp" && opt.catalog ? 32768 : 16384;
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -106,13 +117,19 @@ export async function send(
         res.on("aborted", fail);
         if (
           res.headers["content-encoding"] ||
+          (opt.path === "/mcp" &&
+            Object.keys(res.headers).some(
+              (k) =>
+                k.startsWith("mcp-") &&
+                (k !== "mcp-protocol-version" || res.headers[k] !== protocol),
+            )) ||
           Object.values(res.headersDistinct).some((v) => v?.length !== 1)
         )
           return fail();
         const chunks: Buffer[] = [];
         let size = 0;
         res.on("data", (b: Buffer) => {
-          if ((size += b.length) > 16384) fail();
+          if ((size += b.length) > limit) fail();
           else chunks.push(b);
         });
         res.on("end", () => {
@@ -131,19 +148,49 @@ export async function send(
             /^DPoP (?:.*?, *)?error="use_dpop_nonce"(?:,|$)/i.test(
               res.headers["www-authenticate"] ?? "",
             );
+          let body;
+          try {
+            body = new TextDecoder("utf-8", { fatal: true }).decode(
+              Buffer.concat(chunks),
+            );
+          } catch {
+            return fail();
+          }
+          if (
+            opt.path === "/mcp" &&
+            res.headers["content-type"] &&
+            !/^(application\/json|text\/event-stream)(;\s*charset=utf-8)?$/i.test(
+              res.headers["content-type"],
+            )
+          )
+            return fail();
           resolve({
             status,
             location,
             nonce,
             challenge,
-            mime: res.headers["content-type"]?.split(";")[0],
-            body: Buffer.concat(chunks).toString(),
+            mime: res.headers["content-type"]?.split(";")[0].toLowerCase(),
+            body,
           });
         });
       },
     );
     req.on("error", () => reject(Error()));
-    req.end("body" in opt ? opt.body : undefined);
+    if (opt.path === "/mcp" && opt.beforeSend) {
+      // Only release the request after the pinned handshake and a fresh policy check.
+      req.on("socket", (socket) =>
+        socket.once("secureConnect", () => {
+          try {
+            signal.throwIfAborted();
+            opt.beforeSend!();
+            req.end(opt.body);
+          } catch (e) {
+            reject(e);
+            req.destroy();
+          }
+        }),
+      );
+    } else req.end("body" in opt ? opt.body : undefined);
   });
 }
 export function json(r: Reply) {

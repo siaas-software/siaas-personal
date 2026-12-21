@@ -68,13 +68,11 @@ try {
           ),
         })
         .click();
-      await panel
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "peer.pem",
-          mimeType: "application/x-pem-file",
-          buffer: Buffer.from(certificate.pem),
-        });
+      await panel.locator("input[type=file]").setInputFiles({
+        name: "peer.pem",
+        mimeType: "application/x-pem-file",
+        buffer: Buffer.from(certificate.pem),
+      });
       await panel.getByText(certificate.fingerprint, { exact: true }).waitFor();
       const trust = button("Trust this instance", "Autorizza questa istanza");
       assert(await trust.isDisabled());
@@ -102,6 +100,16 @@ try {
               decision: "allow",
               project: b.project.id,
             },
+            ...(lang === "en"
+              ? [
+                  {
+                    operation: "assistants.execute",
+                    decision: "allow",
+                    project: b.project.id,
+                    assistant: b.a.id,
+                  },
+                ]
+              : []),
           ],
         },
       });
@@ -110,13 +118,27 @@ try {
           exact: true,
         })
         .fill(client);
+      if (lang === "en") {
+        await panel
+          .locator("summary")
+          .filter({ hasText: "Requested permissions" })
+          .click();
+        await panel
+          .getByRole("checkbox", { name: "assistants.execute", exact: true })
+          .check();
+      }
       await button("Request consent", "Richiedi consenso").click();
       let consent = false;
       for (let i = 0; i < 120; i++) {
         const [q] = (await admin(b, "status")).pending;
         if (q) {
           assert.equal(q.client, client);
-          assert.equal(q.scope, "projects.read");
+          assert.equal(
+            q.scope,
+            lang === "en"
+              ? "projects.read assistants.execute"
+              : "projects.read",
+          );
           await admin(b, "consent", { id: q.id, allow: true });
           consent = true;
           break;
@@ -136,6 +158,109 @@ try {
         )
         .waitFor();
       assert(!(await admin(a, "status")).settings.enabled);
+      await page.goto(a.origin + "/?lang=" + lang + "&project=" + a.project.id);
+      await button("Project actions", "Azioni progetto").click();
+      await page
+        .getByRole("menuitem", {
+          name: t("Configuration", "Configurazione"),
+          exact: true,
+        })
+        .click();
+      await button("MCP", "MCP").click();
+      const remote = page
+        .locator("details")
+        .filter({
+          has: page.locator("summary").filter({
+            hasText: t(
+              "Remote Personal operations",
+              "Operazioni Personal remote",
+            ),
+          }),
+        })
+        .last();
+      await remote.locator("summary").first().click();
+      const discover = button(
+        "Discover authorized operations",
+        "Cerca operazioni autorizzate",
+      );
+      await discover.click();
+      await remote.getByText(/2025-11-25/).waitFor();
+      const operations = remote.getByLabel(
+        t("Remote operation", "Operazione remota"),
+        { exact: true },
+      );
+      const run = button("Send once", "Invia una volta");
+      const approve = async () => {
+        assert(await run.isDisabled());
+        await remote
+          .getByRole("checkbox", {
+            name: t(
+              "Approve this remote read",
+              "Approva questa lettura remota",
+            ),
+          })
+          .check();
+        await run.click();
+      };
+      await operations.selectOption("projects.list");
+      await approve();
+      await remote.getByText(/Studio ·/).waitFor();
+      await operations.selectOption("projects.read");
+      const project = remote.getByLabel(
+        t("Remote project", "Progetto remoto"),
+        { exact: true },
+      );
+      assert.equal(
+        await remote.locator("datalist option").first().getAttribute("value"),
+        b.project.id,
+      );
+      await project.fill(b.project.id);
+      await approve();
+      await remote.locator("pre").filter({ hasText: b.project.id }).waitFor();
+      if (lang === "en") {
+        await operations.selectOption("assistants.execute");
+        await project.fill(b.project.id);
+        await remote
+          .getByLabel("Remote assistant", { exact: true })
+          .fill(b.a.id);
+        assert.notEqual(
+          await remote
+            .getByLabel("Current revision", { exact: true })
+            .inputValue(),
+          "",
+        );
+        await remote
+          .getByRole("combobox", { name: /Language/ })
+          .selectOption("en");
+        await remote.getByLabel("Question", { exact: true }).fill("7 * 6");
+        assert(await run.isDisabled());
+        await remote
+          .getByRole("checkbox", {
+            name: "Approve this remote change or execution",
+          })
+          .check();
+        await run.click();
+        await remote
+          .locator("pre")
+          .filter({ hasText: '"text": "42"' })
+          .waitFor();
+        assert.equal(b.prompts.length, 0);
+        await operations.selectOption("projects.read");
+        console.log(
+          "PASS EN multi-scope consent and explicit remote arithmetic",
+        );
+      }
+      await project.fill(b.outside.project_id);
+      await approve();
+      await remote.getByText(/Permission denied|Permesso negato/).waitFor();
+      await admin(b, "stop");
+      await discover.click();
+      await remote.getByText(/Disconnected|Disconnesso/).waitFor();
+      console.log(
+        "PASS",
+        lang,
+        "project MCP, explicit read, remote selector, permission and disconnected states",
+      );
       assert.deepEqual(errors, []);
       console.log(
         "PASS",

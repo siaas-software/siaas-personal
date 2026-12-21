@@ -5,13 +5,29 @@ import { z } from "zod";
 import type { LocalDatabase } from "../database";
 import { requireDesktop } from "../application";
 import { scopes } from "../inbound/security";
-import { fingerprint } from "../inbound/proof";
+import { fingerprint, token } from "../inbound/proof";
 import { vault } from "./vault";
 import { target, issuer, discover, host, leaf } from "./channel";
-import { record, identity, exchange, ping, post, type Peer } from "./oauth";
+import {
+  personal,
+  callCommand,
+  discoverCommand,
+  canDiscover,
+} from "../mcp/personal";
+import {
+  requestedScopes,
+  record,
+  identity,
+  exchange,
+  ping,
+  post,
+  type Peer,
+} from "./oauth";
 import { callback, authorization } from "./callback";
 
 const command = z.discriminatedUnion("action", [
+  discoverCommand,
+  callCommand,
   z.strictObject({ action: z.literal("peerStatus") }),
   z.strictObject({
     action: z.literal("peerInspect"),
@@ -27,7 +43,7 @@ const command = z.discriminatedUnion("action", [
     action: z.literal("peerAuthorize"),
     thumb: fingerprint,
     client: z.string().uuid(),
-    scope: z.enum(scopes),
+    scope: requestedScopes,
   }),
   z.strictObject({ action: z.literal("peerRefresh"), thumb: fingerprint }),
   z.strictObject({ action: z.literal("peerRevoke"), thumb: fingerprint }),
@@ -77,7 +93,9 @@ export function peerController(db: LocalDatabase) {
       throw Error();
     return p;
   }
-  let running: Promise<ReturnType<typeof summary>> | undefined;
+  let running: ReturnType<typeof execute> | undefined;
+  let active: { thumb: string; abort: AbortController } | undefined;
+  let cached: { refresh: string; token: string; expires: number } | undefined;
   let rotating: string | undefined;
   async function execute(cmd: z.infer<typeof command>, signal: AbortSignal) {
     if (cmd.action === "peerForget" && cmd.thumb === null) {
@@ -89,6 +107,7 @@ export function peerController(db: LocalDatabase) {
         damaged = true;
       }
       if (!damaged) throw Error();
+      cached = undefined;
       store.forget();
       return summary();
     }
@@ -120,9 +139,56 @@ export function peerController(db: LocalDatabase) {
     if (cmd.action === "peerInspect" || !p || cmd.thumb !== p.thumb)
       throw Error();
     if (cmd.action === "peerForget") {
+      cached = undefined;
       store.forget();
       return summary();
     }
+    if (cmd.action === "peerDiscover" || cmd.action === "peerCall") {
+      if (
+        !p.client ||
+        !p.scope ||
+        !p.grant ||
+        p.grant.until <= Date.now() ||
+        !canDiscover(db, cmd.localProject)
+      )
+        return { error: "denied" };
+      let exchanging = false;
+      try {
+        if ((await discover(p.target, signal)) !== p.peer) throw Error();
+        // An explicit discovery always establishes fresh access after a restart.
+        // Subsequent calls can reuse this short-lived access in this process only.
+        if (
+          cmd.action === "peerDiscover" ||
+          !cached ||
+          cached.refresh !== p.grant.refresh ||
+          cached.expires <= Date.now()
+        ) {
+          const started = Date.now();
+          exchanging = true;
+          cached = undefined;
+          store.save({ ...p, grant: undefined });
+          const result = await exchange(p, signal);
+          p.grant = {
+            id: p.grant.id ?? token(),
+            refresh: result.refresh_token,
+            until: result.siaas_until,
+          };
+          store.save(p);
+          exchanging = false;
+          cached = {
+            refresh: p.grant.refresh,
+            token: result.access_token,
+            expires: started + result.expires_in * 1000,
+          };
+        }
+        const response = await personal(db, cmd, p, cached.token, signal);
+        if ("error" in response) cached = undefined;
+        return response;
+      } catch {
+        return { error: exchanging ? "unavailable" : "disconnected" };
+      }
+    }
+    cached = undefined;
     if ((await discover(p.target, signal)) !== p.peer) throw Error();
     if (cmd.action === "peerRevoke") {
       if (!p.client || !p.grant) throw Error();
@@ -165,7 +231,11 @@ export function peerController(db: LocalDatabase) {
     // cannot cause a refresh replay from this profile on restart.
     store.save({ ...next, grant: undefined });
     const result = await exchange(next, signal, code);
-    next.grant = { refresh: result.refresh_token, until: result.siaas_until };
+    next.grant = {
+      id: code ? token() : (p.grant?.id ?? token()),
+      refresh: result.refresh_token,
+      until: result.siaas_until,
+    };
     store.save(next);
     await ping(next, result.access_token, signal);
     return summary(next);
@@ -181,19 +251,35 @@ export function peerController(db: LocalDatabase) {
         expires: cert.validToDate.getTime(),
       };
     }
+    if (
+      running &&
+      active &&
+      (cmd.action === "peerRevoke" || cmd.action === "peerForget") &&
+      active.thumb === cmd.thumb
+    ) {
+      active.abort.abort();
+      await running.catch(() => {});
+    }
     if (running) {
       if (cmd.action === "peerRefresh" && rotating === cmd.thumb)
         return running;
       throw Error("Busy");
     }
     rotating = cmd.action === "peerRefresh" ? cmd.thumb : undefined;
+    if (cmd.action === "peerDiscover" || cmd.action === "peerCall")
+      active = { thumb: cmd.thumb, abort: new AbortController() };
     try {
       running = execute(
         cmd,
-        AbortSignal.any([req.signal, AbortSignal.timeout(90000)]),
+        AbortSignal.any([
+          req.signal,
+          ...(active ? [active.abort.signal] : []),
+          AbortSignal.timeout(active ? 15000 : 90000),
+        ]),
       );
       return await running;
     } finally {
+      active = undefined;
       running = undefined;
       rotating = undefined;
     }

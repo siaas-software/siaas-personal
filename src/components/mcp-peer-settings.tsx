@@ -1,12 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Checkbox,
-  Field,
-  Input,
-  Select,
-} from "@fluentui/react-components";
+import { Button, Checkbox, Field, Input } from "@fluentui/react-components";
 import { CopyRegular } from "@fluentui/react-icons";
 import { administer, type Context } from "./mcp-client-enrollment";
 type T = Context["t"];
@@ -83,7 +77,7 @@ export function PeerSettings({
     [failed, setFailed] = useState(false),
     [busy, setBusy] = useState(false);
   const [client, setClient] = useState(""),
-    [scope, setScope] = useState("projects.read");
+    [selected, setSelected] = useState(["projects.read"]);
   const [port, setPort] = useState<string>(),
     [callback, setCallback] = useState<string>();
   const [cert, setCert] = useState<{ pem: string; fingerprint: string }>(),
@@ -119,7 +113,7 @@ export function PeerSettings({
     setApproved(false);
     setCert(undefined);
     setClient("");
-    setScope("projects.read");
+    setSelected(["projects.read"]);
   };
   async function run(action: string, input: object, success: string) {
     if (lock.current) return;
@@ -449,29 +443,45 @@ export function PeerSettings({
                         </Field>
                       </>
                     )}
-                    <Field
-                      label={t("Requested permission", "Permesso richiesto")}
-                    >
-                      <Select
-                        value={scope}
-                        disabled={busy}
-                        onChange={(_, d) => setScope(d.value)}
-                      >
-                        {data.scopes.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </Select>
-                    </Field>
+                    <details>
+                      <summary>
+                        {t("Requested permissions", "Permessi richiesti")} (
+                        {selected.length})
+                      </summary>
+                      {data.scopes.map((s) => (
+                        <div key={s}>
+                          <Checkbox
+                            disabled={busy}
+                            label={s}
+                            checked={selected.includes(s)}
+                            onChange={(_, d) =>
+                              setSelected((old) =>
+                                d.checked
+                                  ? [...old, s]
+                                  : old.filter((k) => k !== s),
+                              )
+                            }
+                          />
+                        </div>
+                      ))}
+                    </details>
+                    <p>{selected.join(" · ")}</p>
                     <Button
                       appearance="primary"
-                      disabled={busy || !(peer.client || client.length === 36)}
+                      disabled={
+                        busy ||
+                        !selected.length ||
+                        !(peer.client || client.length === 36)
+                      }
                       onClick={() =>
                         run(
                           "peerAuthorize",
                           {
                             thumb: peer.thumb,
                             client: peer.client || client,
-                            scope,
+                            scope: data.scopes
+                              .filter((s) => selected.includes(s))
+                              .join(" "),
                           },
                           t(
                             "DPoP authentication verified",
