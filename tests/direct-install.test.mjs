@@ -21,14 +21,14 @@ import policy from "../scripts/lib/rc71.cjs";
 const { version, leaf, runtimeVersion } = policy;
 const sum = (path) =>
   createHash("sha256").update(readFileSync(path)).digest("hex");
-const cases = (name, fn) =>
+const cases = (name, fn, target = leaf) =>
   test(
     name,
     { skip: process.platform !== "linux" || process.arch !== "x64" },
     (t) => {
       const home = mkdtempSync(join(tmpdir(), "install test-"));
       t.after(() => rmSync(home, { recursive: true, force: true }));
-      const root = join(home, leaf),
+      const root = join(home, target),
         prepared = join(home, "input"),
         src = join(home, "app"),
         log = join(home, "calls"),
@@ -84,7 +84,7 @@ const cases = (name, fn) =>
  const r="dist/unpacked/resources/";
  fs.mkdirSync(r+"server",{recursive:true});fs.mkdirSync(r+"runtime");
  step("package");
- fs.writeFileSync("dist/unpacked/siaas-rc9","#!/bin/sh\\nexit 0\\n",{mode:0o755});
+ fs.writeFileSync("dist/unpacked/siaas-rc91","#!/bin/sh\\nexit 0\\n",{mode:0o755});
  fs.writeFileSync(r+"app.asar","fixture");
  fs.writeFileSync(r+"server/headless.cjs","fixture");
  fs.writeFileSync(r+"server/server.js","fixture");
@@ -192,6 +192,14 @@ const cases = (name, fn) =>
       assert.equal(readFileSync(previous, "utf8"), "keep");
     },
   );
+cases("secondary installer binds its own launcher and receipt", ({root,ok,current}) => {
+  ok();
+  const item = policy.verify(root, join(root, "profile"));
+  assert.equal(item.binding.instance, "secondary");
+  assert(readFileSync(join(root, "launch-rc.sh"), "utf8").includes(root));
+  assert.equal(policy.record(current).binding.id, item.binding.id);
+  assert(!existsSync(join(dirname(root),leaf)));
+}, policy.secondaryLeaf);
 const once = ["ci", "desktop:build", "desktop:prepare", "package"];
 cases(
   "clean isolated side-by-side installation, repeat and owned cleanup",
@@ -213,7 +221,7 @@ cases(
         root,
         "versions",
         policy.record(current).folder,
-        "dist/unpacked/siaas-rc9",
+        "dist/unpacked/siaas-rc91",
       ),
       "mutated",
     );

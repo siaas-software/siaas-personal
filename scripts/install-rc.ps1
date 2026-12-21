@@ -1,3 +1,13 @@
+[CmdletBinding()]
+param([string]$Instance = 'primary', [switch]$ChooseInstance)
+if ($ChooseInstance) {
+    if ($PSBoundParameters.ContainsKey('Instance')) { throw 'Ambiguous instance.' }
+    $options = [System.Management.Automation.Host.ChoiceDescription[]]@('&Primary / Principale','&Secondary / Secondaria','&Cancel / Annulla')
+    $index = $Host.UI.PromptForChoice('SIAAS Personal RC9.1','Instance / Istanza', $options, 2)
+    if ($index -notin 0,1) { throw 'Cancelled.' }
+    $Instance = @('primary','secondary')[$index]
+}
+if ($Instance -cnotin @('primary','secondary')) { throw 'Unknown instance.' }
 $ErrorActionPreference = 'Stop'
 function Assert-SiaasPolicy {
     param([string]$Effective, [string]$HostName = 'PowerShell')
@@ -68,7 +78,7 @@ function Get-SiaasArchive {
     }
     Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination -TimeoutSec 180
 }
-if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.9') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.9.' }
+if ($env:SIAAS_RELEASE_TAG -cne 'v1.1.0-rc.9.1') { throw 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.9.1.' }
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or ![Environment]::Is64BitProcess) { throw 'RC9 requires Windows x64 and 64-bit PowerShell.' }
 $nativeArch = Get-ItemPropertyValue -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE
 if ($nativeArch -ne 'AMD64') { throw 'RC9 requires Windows x64.' }
@@ -98,9 +108,10 @@ try {
     $nodeName = "node-v$($m.runtime.version)-win-$arch.zip"
     $nodeUrl = "https://nodejs.org/dist/v$($m.runtime.version)/$nodeName"
     if ($m.name -cne $name -or $m.downloadUrl -cne $sourceUrl -or $m.runtime.name -cne $nodeName -or $m.runtime.url -cne $nodeUrl -or $m.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.runtime.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $m.size -lt 1 -or $m.size -gt 500000000 -or [math]::Floor($m.size) -ne $m.size) { throw 'Invalid asset URL or integrity metadata.' }
-    if ($m.version -cne '1.1.0-rc.9' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC9 requires its pinned runtime and no path overrides.' }
+    if ($m.version -cne '1.1.0-rc.9.1' -or $m.runtime.version -cne '24.24.0' -or $env:SIAAS_INSTALL_DIR -or $env:SIAAS_DATA_DIR) { throw 'RC9 requires its pinned runtime and no path overrides.' }
     $homeDir = [Environment]::GetFolderPath('UserProfile')
-    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.9'
+    $root = Join-Path $homeDir '.siaas-personal-1.1.0-rc.9.1'
+    if ($Instance -ceq 'secondary') { $root += '-secondary' }
     for ($parent = Get-Item -Force -LiteralPath $homeDir; $parent; $parent = $parent.Parent) {
         if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse points are unsupported.' }
     }

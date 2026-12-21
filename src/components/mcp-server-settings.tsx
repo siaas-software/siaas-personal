@@ -139,6 +139,8 @@ export default function McpServerSettings({
       </section>
     );
   const { settings, certificate: cert, running, clients, pending } = data;
+  const secondary = data.instance === "secondary";
+  const range = secondary ? "28000–28999" : "1024–27999 / 29000–65535";
   const { enabled } = settings;
   const endpoint = "https://" + settings.host + ":" + settings.port + "/mcp";
   const valid = cert?.valid && cert.expires > Date.now();
@@ -264,7 +266,8 @@ export default function McpServerSettings({
       </SettingsRow>
       <SettingsRow
         label={t("Connection endpoint", "Indirizzo di connessione")}
-        hint={"MCP · " + data.revisions.join(" / ")}
+        hint={(secondary ? t("Secondary instance", "Istanza secondaria") : t("Primary instance", "Istanza principale")) +
+          " · MCP · " + data.revisions.join(" / ")}
       >
         {connection(endpoint, t("Copy endpoint", "Copia indirizzo"))}
       </SettingsRow>
@@ -282,6 +285,7 @@ export default function McpServerSettings({
           )}
         </p>
         <div className="mcp-line">
+          <p className="settings-hint">{t("Listener and callback ports", "Porte di ascolto e callback")} · {range}</p>
           <Field label={t("Port", "Porta")}>
             <Input
               type="number"
@@ -298,6 +302,7 @@ export default function McpServerSettings({
               enabled ||
               !port ||
               !Number.isInteger(+port) ||
+              secondary !== (+port >= 28000 && +port <= 28999) ||
               +port < 1024 ||
               +port > 65535 ||
               +port === settings.port

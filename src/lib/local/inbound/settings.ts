@@ -13,6 +13,7 @@ export type Right = Client["rights"][number];
 export type Resource = { id: string; label: string; digest?: string };
 export type Choices = Partial<Record<Scope, Resource[]>>;
 export type Status = {
+  instance: "primary" | "secondary";
   running: boolean;
   settings: { enabled: boolean; host: string; port: number };
   revisions: readonly string[];

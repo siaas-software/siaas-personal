@@ -1,6 +1,6 @@
 {
   "name": "siaas-personal",
-  "version": "1.1.0-rc.9",
+  "version": "1.1.0-rc.9.1",
   "description": "SIAAS Personal — local-first AI assistants with isolated knowledge",
   "scripts": {
     "postinstall": "node scripts/run-next.mjs install",

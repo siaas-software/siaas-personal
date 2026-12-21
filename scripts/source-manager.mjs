@@ -214,7 +214,7 @@ async function main() {
     throw Error("CLI lifecycle native acceptance unavailable on this target.");
   const active = installed();
   if (
-    import.meta.filename.split(/[\\\/]/).includes(policy.leaf) &&
+    import.meta.filename.split(/[\\\/]/).some(part => part === policy.leaf || part === policy.secondaryLeaf) &&
     !import.meta.filename.startsWith(
       join(root, "versions") + (process.platform === "win32" ? "\\" : "/"),
     ) &&
@@ -223,10 +223,11 @@ async function main() {
     policy.reject();
   // Earlier isolated installations, including interrupted roots without a
   // binding, must never enter the legacy shared-profile lifecycle.
-  const isolated = ["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", policy.version];
+  const isolated = ["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9", policy.version];
   const reserved =
     root.split(/[\\/]/).some((part) =>
       isolated.some((v) => part.toLowerCase() === ".siaas-personal-" + v)) ||
+    root.split(/[\\/]/).some(part => part.toLowerCase() === policy.secondaryLeaf) ||
     isolated.includes(active?.version) ||
     isolated.includes(input?.version) ||
     active?.binding;
@@ -290,6 +291,10 @@ async function main() {
     return;
   }
   if (action === "launch") {
+    if (reserved) {
+      policy.directRoot(root);
+      if (argv.length) policy.reject();
+    }
     await launch(installed());
     return;
   }

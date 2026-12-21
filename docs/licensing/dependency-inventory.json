@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "label": "SIAAS Personal 1.1.0-rc.9 (managed Linux x64 selection)",
-  "lockSha256": "7ea52c18ef5eaa0b85fd8f2148011823d9667d1a22d8dc58c128201b90a0946c",
+  "label": "SIAAS Personal 1.1.0-rc.9.1 (managed Linux x64 selection)",
+  "lockSha256": "2c6c3e059faad425166c5242f2fc6f75a0e26f28fe728b0240843d7574ff19b1",
   "limitations": "Includes all locked platform alternatives. Installed text is inspected only at matching versions. Native subcomponents, model weights and dynamic Python dependencies require separate inventories. No legal clearance is implied.",
   "counts": {
     "(MIT AND Zlib)": 1,

@@ -20,6 +20,7 @@ const activeMutations = new Set();
 // A packaged candidate has no implicit Electron or stable profile.
 const policy = require("../scripts/lib/rc71.cjs");
 policy.requireLinuxDesktop();
+policy.directRoot(process.env.SIAAS_INSTALL_DIR);
 const userDataDirectory = app.commandLine.getSwitchValue("user-data-dir");
 const installation = policy.verify(process.env.SIAAS_INSTALL_DIR,userDataDirectory);
 if (!app.isPackaged || app.getVersion()!==policy.version ||
@@ -27,11 +28,19 @@ if (!app.isPackaged || app.getVersion()!==policy.version ||
     process.env.SIAAS_DATA_DIR || !process.execPath.startsWith(
        join(installation.binding.root,"versions",installation.folder,"dist")+require("node:path").sep))
   policy.reject();
+policy.activation(installation.binding.root, installation);
 policy.identity(process.execPath,true);
 app.setPath("userData", userDataDirectory);
 app.setPath("sessionData", userDataDirectory);
-app.setName("SIAAS Personal RC9");
-if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop.rc9");
+const secondary = installation.binding.instance === "secondary";
+for (const name of ["logs", "crashDumps"]) {
+  const path = join(userDataDirectory, name);
+  if (!policy.present(path)) mkdirSync(path, { mode: 0o700 });
+  policy.identity(path);
+  app.setPath(name, path);
+}
+app.setName(secondary ? "SIAAS Personal RC9.1 (2)" : "SIAAS Personal RC9.1");
+if (process.platform === "win32") app.setAppUserModelId(secondary ? "it.siaas.desktop.rc91.secondary" : "it.siaas.desktop.rc91");
 let backend,
   win,
   shuttingDown = false;
@@ -186,9 +195,13 @@ async function start() {
     throw new Error("SIAAS application icon is missing from the installation.");
   if (process.platform === "darwin")
     app.dock?.setIcon(join(iconDirectory, "icon.png"));
+  const instanceLabel = app.getLocale().startsWith("it")
+    ? (secondary ? "Secondaria" : "Principale")
+    : (secondary ? "Secondary" : "Primary");
+  const title = "SIAAS Personal · " + instanceLabel;
   win = new BrowserWindow({
     icon,
-    title: "SIAAS Personal",
+    title,
     width: 1360,
     height: 900,
     minWidth: 900,
@@ -219,6 +232,7 @@ async function start() {
         void shell.openExternal(u.href);
     } catch {}
   };
+  win.on("page-title-updated", (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: "deny" };

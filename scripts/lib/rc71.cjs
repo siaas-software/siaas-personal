@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const { join, dirname, resolve, basename, isAbsolute } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
-const version = "1.1.0-rc.9",
+const version = "1.1.0-rc.9.1",
   runtimeVersion = "24.24.0";
 const leaf = ".siaas-personal-" + version;
 const reject = () => {
@@ -70,10 +70,49 @@ function record(path) {
 function write(path, data) {
   fs.writeFileSync(path, JSON.stringify(data), { mode: 0o600, flag: "wx" });
 }
+const secondaryLeaf = leaf + "-secondary";
+function slot(root) {
+  if (basename(root) === leaf) return "primary";
+  if (basename(root) === secondaryLeaf) return "secondary";
+  reject();
+}
+// Bind to the Windows SID, including local and domain users with the same name.
+// Pass paths as data. Never load a user PowerShell profile or change policy.
+function account(root, profile) {
+  if (process.getuid) return String(process.getuid());
+  const system = process.env.SystemRoot;
+  if (!system || !isAbsolute(system)) reject();
+  const host = join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    "$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+    "foreach($p in @($env:RC91_ROOT,$env:RC91_PROFILE)){",
+    "if (((Get-Item -Force -LiteralPath $p).Attributes -band [IO.FileAttributes]::ReparsePoint) -or",
+    "((Get-Acl -LiteralPath $p).GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid)){exit 1}}",
+    "$sid",
+  ].join("\n");
+  const result = require("node:child_process").spawnSync(host,
+    ["-NoLogo","-NoProfile","-NonInteractive","-Command",script],
+    { encoding: "utf8", windowsHide: true, timeout: 5000,
+      env: {SystemRoot:system, RC91_ROOT:root, RC91_PROFILE:profile} });
+  const sid = result.stdout?.trim();
+  if (result.status !== 0 || !/^S-1-\d+(?:-\d+)+$/.test(sid)) reject();
+  return sid;
+}
+function scratch(root) {
+  const temp = join(root, "runtime-temp");
+  if (!present(temp)) {
+    try { fs.mkdirSync(temp, { mode: 0o700 }); }
+    catch (e) { if (e.code !== "EEXIST") throw e; }
+  }
+  identity(temp);
+  if (process.getuid && (fs.statSync(temp).mode & 0o077)) reject();
+  return { TEMP: temp, TMP: temp, TMPDIR: temp };
+}
 function rootPath(root) {
   if (!["win32", "linux"].includes(process.platform) || process.arch !== "x64" ||
       !/^(x86_64|amd64)$/i.test(require("node:os").machine())) reject();
-  if (!root || basename(root) !== leaf || resolve(root) !== root) reject();
+  if (!root || ![leaf, secondaryLeaf].includes(basename(root)) || resolve(root) !== root) reject();
   const parent = dirname(root);
   identity(parent);
   for (let p = parent; dirname(p) !== p; p = dirname(p)) {
@@ -86,15 +125,15 @@ function rootPath(root) {
         "telemetry.sqlite-shm",
         "siaas.sqlite",
         ".rc71-owner.json",
-        leaf,
-      ].some((n) => present(join(p, n)) && !(p === parent && n === leaf))
+        leaf, secondaryLeaf,
+      ].some((n) => !(p === parent && (n === leaf || n === secondaryLeaf)) && present(join(p, n)))
     )
       reject();
   }
 }
 function directRoot(root) {
   rootPath(root);
-  if (root !== join(require("node:os").userInfo().homedir, leaf)) reject();
+  if (root !== join(require("node:os").userInfo().homedir, basename(root))) reject();
 }
 function claim(root, cli) {
   directRoot(root);
@@ -195,6 +234,8 @@ function bind(proof, item, transaction) {
   if (fs.statSync(root).dev !== fs.statSync(profile).dev) reject();
   const bound = {
     ...proof,
+    instance: slot(root),
+    account: account(root, profile),
     profileId,
     runtimeId: identity(item.runtime.node, true),
     npmId: identity(item.runtime.npm, true),
@@ -223,8 +264,10 @@ function verify(root, profile) {
   if (
     !b ||
     b.version !== version ||
+    b.instance !== slot(root) ||
+    b.account !== account(root, profile) ||
     b.root !== root ||
-    !/^[a-f0-9-]{36}$/.test(b.id) ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(b.id) ||
     identity(root) !== b.rootId ||
     identity(profile) !== b.profileId ||
     Object.keys(b).some((k) => owner[k] !== b[k]) ||
@@ -234,7 +277,7 @@ function verify(root, profile) {
     item.tag !== "v" + version ||
     item.previous ||
     item.profile !== profile ||
-    !/^1\.1\.0-rc\.9-[0-9]+$/.test(item.folder)
+    !/^1\.1\.0-rc\.9\.1-[0-9]+$/.test(item.folder)
   )
     reject();
   if (item.cliManaged) {
@@ -270,6 +313,21 @@ function verify(root, profile) {
       identity(join(/* turbopackIgnore: true */ profile, n), true);
   return item;
 }
+// Installer verification also runs before commit. Launch requires a completed
+// activation, even if a matching pair of receipt files survived an interruption.
+function activation(root, item) {
+  if (item.cliManaged) return; // verify() already checked the CLI owner and attempt.
+  const path = join(root, ".install-key");
+  identity(path, true);
+  if (fs.statSync(path).size !== 32) reject();
+  const {data, mac} = record(join(root, ".install.json"));
+  if (data?.schema !== 1 || data.phase !== "done" ||
+      data.proof?.id !== item.binding.id || data.proof.root !== root ||
+      data.proof.version !== version || data.proof.rootId !== item.binding.rootId ||
+      data.receipt !== createHash("sha256").update(JSON.stringify(item)).digest("hex") ||
+      mac !== require("node:crypto").createHmac("sha256", fs.readFileSync(path))
+        .update(JSON.stringify(data)).digest("hex")) reject();
+}
 function service() {
   const root = process.env.SIAAS_INSTALL_DIR,
     profile = process.env.SIAAS_DATA_DIR;
@@ -290,7 +348,7 @@ module.exports = {
   identity,
   present,
   record,
-  directRoot,
+  directRoot, slot, secondaryLeaf, scratch, activation,
   claim,
   pending,
   seal,

@@ -143,6 +143,8 @@ export function Enrollment({
     rights.length < 64 &&
     !rights.some((x) => same(x, right)) &&
     !missing(right);
+  const secondary = port >= 28000 && port <= 28999;
+  const range = secondary ? "28000–28999" : "1024–27999 / 29000–65535";
   const callback =
     /^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})\/[A-Za-z0-9_/-]+$/.exec(redirect);
   const valid =
@@ -150,6 +152,7 @@ export function Enrollment({
     +callback[1] >= 1024 &&
     +callback[1] <= 65535 &&
     +callback[1] !== port &&
+    secondary === (+callback[1] >= 28000 && +callback[1] <= 28999) &&
     redirect.length <= 512;
   const ready =
     name.trim() &&
@@ -237,14 +240,14 @@ export function Enrollment({
       <Field
         label={t("Exact OAuth callback", "Callback OAuth esatto")}
         hint={t(
-          "Use http://127.0.0.1 with a separate port from 1024 to 65535 and an exact path.",
-          "Usa http://127.0.0.1 con una porta diversa da 1024 a 65535 e un percorso esatto.",
+          `Use http://127.0.0.1 with a separate port (${range}) and an exact path.`,
+          `Usa http://127.0.0.1 con una porta diversa (${range}) e un percorso esatto.`,
         )}
       >
         <Input
           value={redirect}
           maxLength={512}
-          placeholder="http://127.0.0.1:45672/callback"
+          placeholder={secondary ? "http://127.0.0.1:28001/callback" : "http://127.0.0.1:45672/callback"}
           onChange={(_, d) => setRedirect(d.value)}
         />
       </Field>

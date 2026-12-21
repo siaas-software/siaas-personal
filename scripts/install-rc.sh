@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-[[ "${SIAAS_RELEASE_TAG:-}" == v1.1.0-rc.9 ]] || { echo 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.9.' >&2; exit 1; }
+[[ "${SIAAS_RELEASE_TAG:-}" == v1.1.0-rc.9.1 ]] || { echo 'Set SIAAS_RELEASE_TAG to v1.1.0-rc.9.1.' >&2; exit 1; }
 fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
 if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f1; }; elif command -v shasum >/dev/null; then hash() { shasum -a 256 "$1" | cut -d ' ' -f1; }; else fail 'SHA-256 verification requires sha256sum or shasum.'; fi
@@ -18,8 +18,26 @@ awk -F= '
 ' /etc/os-release || fail 'RC9 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.'
 platform=linux
 arch=x64
-[[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.9 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC9 installer without path overrides.'
-install_root="$HOME/.siaas-personal-1.1.0-rc.9"
+[[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.9.1 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC9 installer without path overrides.'
+install_root="$HOME/.siaas-personal-1.1.0-rc.9.1"
+if [[ $# == 1 && $1 == --choose-instance ]]; then
+  printf '%s' 'Instance / Istanza [1 Primary / Principale, 2 Secondary / Secondaria]: ' >/dev/tty
+  read -r choice </dev/tty || fail 'Cancelled.'
+  case "$choice" in
+    1) set -- --instance primary ;;
+    2) set -- --instance secondary ;;
+    *) fail 'Cancelled.' ;;
+  esac
+fi
+if (( $# )); then
+  [[ $# == 2 && $1 == --instance ]] || fail 'Expected --instance primary or secondary.'
+  case "$2" in
+    primary) ;;
+    secondary) install_root+="-secondary" ;;
+    *) fail 'Unknown instance.' ;;
+  esac
+fi
+[[ "$HOME" == "$(getent passwd "$(id -u)" | cut -d: -f6)" ]] || fail 'Use the original account home.'
 [[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -L "$install_root" && ! -L "$install_root/.downloads" && ( ! -e "$install_root" || -f "$install_root/.install.json" ) ]] || fail 'Unrecognized or linked RC9 root. Preserve existing files.'
 case "$install_root" in /*) ;; *) fail 'SIAAS_INSTALL_DIR must be an absolute path.';; esac
 stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT

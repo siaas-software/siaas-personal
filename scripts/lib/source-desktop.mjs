@@ -24,14 +24,14 @@ export function executable(path) {
   const suffix =
     process.platform === "win32"
       ? isolated
-        ? "SIAAS Personal RC9.exe"
+        ? "SIAAS Personal RC9.1.exe"
         : "SIAAS Personal.exe"
       : process.platform === "darwin"
         ? isolated
-          ? "SIAAS Personal RC9.app/Contents/MacOS/SIAAS Personal RC9"
+          ? "SIAAS Personal RC9.1.app/Contents/MacOS/SIAAS Personal RC9.1"
           : "SIAAS Personal.app/Contents/MacOS/SIAAS Personal"
         : isolated
-          ? "siaas-rc9"
+          ? "siaas-rc91"
           : "siaas";
   const match = readdirSync(base, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -109,6 +109,7 @@ export function createSourceDesktop({ root, installed, folder }) {
         JSON.stringify(item)
       )
         policy.reject();
+      policy.activation(root, item);
       policy.identity(executable(folder(item)), true);
     };
     recheck();
@@ -130,6 +131,7 @@ export function createSourceDesktop({ root, installed, folder }) {
           stdio: "ignore",
           env: {
             ...runtimeEnv(item.runtime.node),
+            ...(item.binding ? policy.scratch(root) : {}),
             SIAAS_INSTALL_DIR: root,
             SIAAS_SOURCE_MANAGER: manager,
             ...(item.binding ? { SIAAS_INSTALLATION_ID: item.binding.id } : {}),
