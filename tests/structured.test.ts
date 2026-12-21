@@ -671,6 +671,37 @@ async function csv(
   await importStructured(db, id);
   return doc;
 }
+test("cancelled CSV processing cannot commit and worker admission recovers", async () => {
+  const f = database();
+  try {
+    const id = randomUUID();
+    const bytes = Buffer.from('code,amount\n"001",2\n');
+    f.db.put("documents", {
+      id,
+      tenant_id: LOCAL_USER_ID,
+      assistant_id: f.assistant.id,
+      title: "cancel.csv",
+      kind: "csv",
+      byte_size: bytes.length,
+      storage_path: f.db.managedPath(f.assistant.id, id, "cancel.csv", "csv"),
+    });
+    saveImportedFile(f.db, id, bytes);
+    const ctrl = new AbortController();
+    const pending = importStructured(f.db, id, ctrl.signal);
+    ctrl.abort();
+    const second = parseStructured(bytes, "csv");
+    await Promise.all([
+      assert.rejects(pending),
+      second,
+      assert.rejects(parseStructured(bytes, "csv"), /Two imports/),
+    ]);
+    assert.deepEqual(datasets(f.db, f.assistant.id), []);
+    await importStructured(f.db, id);
+    assert.equal(datasets(f.db, f.assistant.id).length, 1);
+  } finally {
+    f.cleanup();
+  }
+});
 test("local import, mapping persistence, isolation, relationship validation and deletion", async () => {
   const f = database();
   try {

@@ -335,7 +335,7 @@ export async function installDirect(state, manifest, prepared, emit) {
       clean();
       emit(
         "completed",
-        "RC9.1 is already installed. Use the existing launcher.",
+        `SIAAS Personal ${version} (${policy.slot(root)}) is already installed. Use the existing launcher.`,
       );
       return;
     }
@@ -633,7 +633,7 @@ export async function installDirect(state, manifest, prepared, emit) {
     checkRegistration(item);
     j.save({ phase: "done", receipt: fileHash(current).toString("hex") });
     clean();
-    emit("completed", "Activated isolated RC9.1");
+    emit("completed", `Activated SIAAS Personal ${policy.version} (${policy.slot(root)})`);
     await launch(item);
   } finally {
     db.close();

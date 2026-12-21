@@ -238,8 +238,8 @@ export function PersonalOperations({
           reset();
           note(
             t(
-              "Request refused before execution. The destination profile has reached its call limit. Do not retry.",
-              "Richiesta rifiutata prima dell’esecuzione. Il profilo di destinazione ha esaurito le chiamate disponibili. Non riprovare.",
+              "Request refused before execution. The destination profile has reached its call limit. Keep the profile and do not retry.",
+              "Richiesta rifiutata prima dell’esecuzione. Il profilo di destinazione ha esaurito le chiamate disponibili. Conserva il profilo e non riprovare.",
             ),
           );
           return;

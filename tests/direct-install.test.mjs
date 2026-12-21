@@ -193,7 +193,7 @@ const cases = (name, fn, target = leaf) =>
     },
   );
 cases("secondary installer binds its own launcher and receipt", ({root,ok,current}) => {
-  ok();
+  assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]1 [(]secondary[)]/);
   const item = policy.verify(root, join(root, "profile"));
   assert.equal(item.binding.instance, "secondary");
   assert(readFileSync(join(root, "launch-rc.sh"), "utf8").includes(root));
@@ -204,11 +204,11 @@ const once = ["ci", "desktop:build", "desktop:prepare", "package"];
 cases(
   "clean isolated side-by-side installation, repeat and owned cleanup",
   ({ root, ok, calls, current, put, run }) => {
-    ok();
+    assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]1 [(]primary[)]/);
     const before = sum(current);
     put(join(root, "profile", "keep"), "owned");
     put(join(root, "stage-foreign", "keep"), "foreign");
-    ok();
+    assert.match(ok(), /1[.]1[.]0-rc[.]9[.]1 [(]primary[)] is already installed/);
     assert.equal(sum(current), before);
     assert.deepEqual(calls(), once);
     assert.deepEqual(

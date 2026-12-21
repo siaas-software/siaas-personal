@@ -481,8 +481,8 @@ export function PeerSettings({
                     {peer.refreshRemaining !== undefined && (
                       <p role="alert" className="mcp-note">
                         {t(
-                          `Remaining refreshes at last check: ${peer.refreshRemaining}. When exhausted, stop and wait for capacity to become available.`,
-                          `Rinnovi disponibili all’ultima verifica: ${peer.refreshRemaining}. Se esauriti, attendi che tornino disponibili.`,
+                          `Remaining refreshes at last check: ${peer.refreshRemaining}. If exhausted, stop and wait for previous refresh records to expire.`,
+                          `Rinnovi disponibili all’ultima verifica: ${peer.refreshRemaining}. Se esauriti, fermati e attendi la scadenza dei rinnovi precedenti.`,
                         )}
                       </p>
                     )}
