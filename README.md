@@ -1,5 +1,7 @@
 # SIAAS Personal
 
+**Development branch · RC9.1 is unpublished.** See the local peer guides in [English](docs/personal-peers-en.md) and [Italian](docs/personal-peers-it.md). [RC8](https://github.com/siaas-software/siaas-personal/releases/tag/v1.1.0-rc.8) remains the public prerelease. RC9 was an internal baseline. The RC7.2 instructions below apply only to that earlier version.
+
 **[RC7.2 is available for isolated testing](https://github.com/siaas-software/siaas-personal/releases/tag/v1.1.0-rc.7.2).** See the [release notes](docs/releases/1.1.0-rc.7.2.md). Use [CLI v0.2.3](https://github.com/siaas-software/siaas-cli/releases/tag/v0.2.3) to verify this release. Stable Latest remains v1.0.0.
 
 ## Published RC7.2 baseline

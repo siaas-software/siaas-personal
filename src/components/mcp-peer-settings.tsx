@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Field, Input } from "@fluentui/react-components";
+import { savePublicRequest } from "./personal-pairing";
 import { CopyRegular } from "@fluentui/react-icons";
 import { administer, type Context } from "./mcp-client-enrollment";
 type T = Context["t"];
@@ -197,24 +198,44 @@ export function PeerSettings({
       {t("Remove local trust", "Rimuovi fiducia locale")}
     </Button>
   );
-  const connected = !!peer?.until && peer.until > Date.now();
+  const [now, clock] = useState(Date.now);
+  useEffect(() => {
+    if (!peer?.until) return;
+    const id = setInterval(() => clock(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [peer?.until]);
+  const connected = !!peer?.until && peer.until > Math.max(now, Date.now());
+  const phase = !data
+    ? t("Checking", "Verifica")
+    : !peer
+      ? t("Set up", "Configura")
+      : connected
+        ? t("Grant saved", "Consenso salvato")
+        : peer.until
+          ? t("Expired", "Scaduto")
+          : peer.client
+            ? t("Consent required", "Consenso richiesto")
+            : t("Registration required", "Registrazione richiesta");
   const idLabel = t("Public client ID", "ID client pubblico");
   return (
-    <details>
+    <details className="mcp-peer">
       <summary>
         {t(
           "Connect to another Personal instance",
           "Collega un’altra istanza Personal",
         )}
+        <span className="mcp-phase">
+          {failed ? t("Check connection", "Verifica connessione") : phase}
+        </span>
       </summary>
       <div className="mcp-stack" aria-busy={busy}>
         <p>
           {t(
-            "One-way authentication only. Enable the destination in its own Settings. This instance can keep its server off.",
-            "Solo autenticazione in uscita. Abilita la destinazione nelle sue impostazioni. Il server di questa istanza può restare spento.",
+            "This connection sends requests. Start the server on the destination. Your own server can stay off.",
+            "Questa connessione invia richieste. Avvia il server sulla destinazione. Il tuo server può restare spento.",
           )}
         </p>
-        {note && <p role="status">{note}</p>}
+        {note && (!peer?.until || connected) && <p role="status">{note}</p>}
         {failed && (
           <p role="alert">
             {t(
@@ -231,6 +252,15 @@ export function PeerSettings({
           <>
             <strong>
               {t("Destination", "Destinazione")} · {name}
+              <span className="mcp-phase">
+                {!peer
+                  ? t("1 · Verify certificate", "1 · Verifica certificato")
+                  : !peer.client
+                    ? t("2 · Register client", "2 · Registra client")
+                    : !connected
+                      ? t("3 · Request consent", "3 · Richiedi consenso")
+                      : t("DPoP · Outgoing", "DPoP · In uscita")}
+              </span>
             </strong>
             {!peer ? (
               <fieldset disabled={busy} className="mcp-stack">
@@ -246,44 +276,73 @@ export function PeerSettings({
                     "Certificato pubblico (.pem)",
                   )}
                 >
-                  <input
-                    type="file"
-                    accept=".pem"
-                    onChange={(e) => {
-                      const f = e.currentTarget.files?.[0];
-                      e.currentTarget.value = "";
-                      void inspect(f);
-                    }}
-                  />
+                  <div className="mcp-line">
+                    <Button
+                      type="button"
+                      onClick={(e) =>
+                        (
+                          e.currentTarget.nextElementSibling as HTMLInputElement
+                        ).click()
+                      }
+                    >
+                      {t("Select PEM", "Seleziona PEM")}
+                    </Button>
+                    <input
+                      hidden
+                      type="file"
+                      accept=".pem"
+                      onChange={(e) => {
+                        const f = e.currentTarget.files?.[0];
+                        e.currentTarget.value = "";
+                        void inspect(f);
+                      }}
+                    />
+                  </div>
                 </Field>
-                <div className="mcp-grid">
-                  <Field
-                    label={t("Destination port", "Porta destinazione")}
-                    hint={range}
-                  >
-                    <Input
-                      type="number"
-                      value={port ?? String(listener)}
-                      onChange={(_, d) => {
-                        setApproved(false);
-                        setPort(d.value);
-                      }}
-                    />
-                  </Field>
-                  <Field
-                    label={t("Callback port", "Porta callback")}
-                    hint={range}
-                  >
-                    <Input
-                      type="number"
-                      value={callback ?? String(redirect)}
-                      onChange={(_, d) => {
-                        setApproved(false);
-                        setCallback(d.value);
-                      }}
-                    />
-                  </Field>
-                </div>
+                <details>
+                  <summary>
+                    {t("Advanced ports", "Porte avanzate")} · {listener} /{" "}
+                    {redirect}
+                  </summary>
+                  <div className="mcp-grid">
+                    <Field
+                      label={t("Destination port", "Porta destinazione")}
+                      hint={range}
+                    >
+                      <Input
+                        type="number"
+                        value={port ?? String(listener)}
+                        onChange={(_, d) => {
+                          setApproved(false);
+                          setPort(d.value);
+                        }}
+                      />
+                    </Field>
+                    <Field
+                      label={t("Callback port", "Porta callback")}
+                      hint={range}
+                    >
+                      <Input
+                        type="number"
+                        value={callback ?? String(redirect)}
+                        onChange={(_, d) => {
+                          setApproved(false);
+                          setCallback(d.value);
+                        }}
+                      />
+                    </Field>
+                  </div>
+                </details>
+                {(!valid(listener) ||
+                  !valid(redirect) ||
+                  listener === redirect) && (
+                  <p role="alert">
+                    {t(
+                      "Use two distinct ports in the permitted range.",
+                      "Usa due porte diverse nell’intervallo consentito.",
+                    )}
+                  </p>
+                )}
                 {cert && (
                   <>
                     <strong>
@@ -336,46 +395,83 @@ export function PeerSettings({
             ) : (
               <>
                 <code>{peer.endpoint}</code>
-                <span>
-                  {t("Certificate fingerprint", "Impronta del certificato")} ·
-                  SHA-256
-                </span>
-                <code>{peer.fingerprint}</code>
-                <strong>
-                  {t("Exact OAuth callback", "Callback OAuth esatto")}
-                </strong>
-                <PublicValue
-                  t={t}
-                  value={peer.callback}
-                  label={t("Copy callback", "Copia callback")}
-                />
-                <strong>
-                  {t(
-                    "DPoP public key thumbprint",
-                    "Impronta chiave pubblica DPoP",
-                  )}
-                </strong>
-                <PublicValue
-                  t={t}
-                  value={peer.thumb}
-                  label={t("Copy DPoP thumbprint", "Copia impronta DPoP")}
-                />
-                {peer.client && (
-                  <>
-                    <strong>{idLabel}</strong>
+                {connected && (
+                  <p className="mcp-note">
+                    {t(
+                      "Open a project, then Configuration → MCP → Remote Personal operations. Discover operations and review each request before sending.",
+                      "Apri un progetto, poi Configurazione → MCP → Operazioni Personal remote. Cerca le operazioni e controlla ogni richiesta prima di inviarla.",
+                    )}
+                  </p>
+                )}
+                {!peer.client && (
+                  <div className="mcp-note">
+                    <p>
+                      {t(
+                        "On the destination choose Add client and import this public request. Compare both values below before selecting permissions.",
+                        "Sulla destinazione scegli Aggiungi client e importa questa richiesta pubblica. Confronta entrambi i valori sotto prima di scegliere i permessi.",
+                      )}
+                    </p>
+                    <Button
+                      disabled={busy}
+                      onClick={() => savePublicRequest(peer)}
+                    >
+                      {t("Export public request", "Esporta richiesta pubblica")}
+                    </Button>
+                  </div>
+                )}
+                <details key={peer.client || "new"} open={!peer.client}>
+                  <summary>
+                    {t(
+                      "Public connection details",
+                      "Dati pubblici di connessione",
+                    )}
+                  </summary>
+                  <div className="mcp-stack">
+                    <span>
+                      {t("Certificate fingerprint", "Impronta del certificato")}{" "}
+                      · SHA-256
+                    </span>
+                    <code>{peer.fingerprint}</code>
+                    <strong>
+                      {t("Exact OAuth callback", "Callback OAuth esatto")}
+                    </strong>
                     <PublicValue
                       t={t}
-                      value={peer.client}
-                      label={t("Copy public ID", "Copia ID pubblico")}
+                      value={peer.callback}
+                      label={t("Copy callback", "Copia callback")}
                     />
-                  </>
-                )}
+                    <strong>
+                      {t(
+                        "DPoP public key thumbprint",
+                        "Impronta chiave pubblica DPoP",
+                      )}
+                    </strong>
+                    <PublicValue
+                      t={t}
+                      value={peer.thumb}
+                      label={t("Copy DPoP thumbprint", "Copia impronta DPoP")}
+                    />
+                    {peer.client && (
+                      <>
+                        <strong>{idLabel}</strong>
+                        <PublicValue
+                          t={t}
+                          value={peer.client}
+                          label={t("Copy public ID", "Copia ID pubblico")}
+                        />
+                      </>
+                    )}
+                  </div>
+                </details>
                 {connected ? (
                   <>
                     <p>
                       {peer.scope} ·{" "}
                       {t("Grant saved until", "Consenso salvato fino al")}{" "}
-                      {new Date(peer.until!).toLocaleString()}.{" "}
+                      {new Date(peer.until!).toLocaleString(
+                        t("en-GB", "it-IT"),
+                      )}
+                      .{" "}
                       {t(
                         "Check to confirm it is still active.",
                         "Verifica che sia ancora attivo.",
@@ -428,8 +524,8 @@ export function PeerSettings({
                       <>
                         <p>
                           {t(
-                            "Register these two public values in Add client on the destination. Select DPoP and the minimum project rights. Paste the resulting public ID below.",
-                            "Registra questi due valori pubblici in Aggiungi client sulla destinazione. Scegli DPoP e i permessi minimi sul progetto. Incolla qui l’ID pubblico ottenuto.",
+                            "Alternatively enter the callback and DPoP thumbprint manually. Paste only the public client ID from Registered clients.",
+                            "In alternativa inserisci a mano callback e impronta DPoP. Incolla solo l’ID client pubblico da Client registrati.",
                           )}
                         </p>
                         <Field label={idLabel}>
@@ -443,6 +539,12 @@ export function PeerSettings({
                         </Field>
                       </>
                     )}
+                    <p className="settings-hint">
+                      {t(
+                        "Request only permissions assigned on the destination. Approve there within one minute.",
+                        "Richiedi solo i permessi assegnati sulla destinazione. Approva lì entro un minuto.",
+                      )}
+                    </p>
                     <details>
                       <summary>
                         {t("Requested permissions", "Permessi richiesti")} (
@@ -471,7 +573,12 @@ export function PeerSettings({
                       disabled={
                         busy ||
                         !selected.length ||
-                        !(peer.client || client.length === 36)
+                        !(
+                          peer.client ||
+                          /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(
+                            client,
+                          )
+                        )
                       }
                       onClick={() =>
                         run(

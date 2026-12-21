@@ -60,7 +60,11 @@ export function PersonalOperations({
   italian: boolean;
 }) {
   const t = (en: string, it: string) => (italian ? it : en);
-  const [peer, setPeer] = useState<{ thumb: string; endpoint: string }>(),
+  const [peer, setPeer] = useState<{
+      thumb: string;
+      endpoint: string;
+      secondary: boolean;
+    }>(),
     [tools, setTools] = useState<Tool[]>([]),
     [name, select] = useState(""),
     [values, set] = useState<Record<string, string>>({}),
@@ -150,7 +154,8 @@ export function PersonalOperations({
       const base = { localProject: project, confirmed: true };
       if (connect) {
         reset();
-        const { trust } = await administer<{
+        const { trust, instance } = await administer<{
+          instance: "primary" | "secondary";
           trust: null | { thumb: string; endpoint: string; until?: number };
         }>("peerStatus", {}, signal);
         if (!trust?.until || trust.until <= Date.now()) {
@@ -178,7 +183,11 @@ export function PersonalOperations({
           );
           return;
         }
-        setPeer({ thumb: trust.thumb, endpoint: trust.endpoint });
+        setPeer({
+          thumb: trust.thumb,
+          endpoint: trust.endpoint,
+          secondary: instance === "secondary",
+        });
         setTools(r.tools);
         note(
           r.protocol +
@@ -297,8 +306,8 @@ export function PersonalOperations({
       >
         <small>
           {t(
-            "The local project controls access. Review the destination before sending. Use a list to select remote IDs.",
-            "Il progetto locale controlla l’accesso. Verifica la destinazione prima di inviare. Usa una lista per selezionare gli ID remoti.",
+            "Connect first in Settings → MCP Server. Both projects must allow each request. Choose a list operation to select remote resources.",
+            "Connettiti prima in Impostazioni → Server MCP. Entrambi i progetti devono consentire la richiesta. Usa una lista per selezionare le risorse remote.",
           )}
         </small>
         <Button disabled={busy} onClick={() => run(true)}>
@@ -307,7 +316,11 @@ export function PersonalOperations({
         {peer && (
           <>
             <strong>
-              {t("Remote destination", "Destinazione remota")} · {peer.endpoint}
+              {t("Remote destination", "Destinazione remota")} ·{" "}
+              {peer.secondary
+                ? t("Secondary", "Secondaria")
+                : t("Primary", "Principale")}{" "}
+              · {peer.endpoint}
             </strong>
             <Button
               disabled={busy}

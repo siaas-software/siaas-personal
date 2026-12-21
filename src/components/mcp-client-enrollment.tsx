@@ -9,6 +9,7 @@ import {
   RadioGroup,
   Radio,
 } from "@fluentui/react-components";
+import { readRequest } from "./personal-pairing";
 import { PermissionSelector } from "./settings-controls";
 import type { Choices, Right, Scope } from "@/lib/local/inbound/settings";
 
@@ -64,12 +65,14 @@ function same(a: Right, b: Right) {
 export function Enrollment({
   context,
   port,
+  fingerprint,
   busy,
   close,
   register,
 }: {
   context: Context;
   port: number;
+  fingerprint: string;
   busy: boolean;
   close: () => void;
   register: (client: object) => void;
@@ -154,7 +157,32 @@ export function Enrollment({
     +callback[1] !== port &&
     secondary === (+callback[1] >= 28000 && +callback[1] <= 28999) &&
     redirect.length <= 512;
+  const [imported, setImported] = useState(false),
+    [compared, setCompared] = useState(false),
+    [invalid, setInvalid] = useState(false);
+  async function fill(file: File) {
+    setWorking(true);
+    setInvalid(false);
+    try {
+      if (file.size > 768) throw Error();
+      const request = readRequest(await file.text(), port, fingerprint);
+      setName(
+        secondary
+          ? t("Personal Primary", "Personal Principale")
+          : t("Personal Secondary", "Personal Secondaria"),
+      );
+      setRedirect(request.callback);
+      setThumb(request.thumb);
+      setCompared(false);
+      setImported(true);
+    } catch {
+      setInvalid(true);
+    } finally {
+      setWorking(false);
+    }
+  }
   const ready =
+    (!imported || compared) &&
     name.trim() &&
     valid &&
     (bearer ? risk : /^[A-Za-z0-9_-]{43}$/.test(thumb)) &&
@@ -216,6 +244,78 @@ export function Enrollment({
   return (
     <fieldset className="mcp-stack" disabled={busy || working}>
       <legend>{t("New client", "Nuovo client")}</legend>
+      {!bearer &&
+        !imported &&
+        !name &&
+        !redirect &&
+        !thumb &&
+        !rights.length &&
+        !project && (
+          <div className="mcp-note">
+            <Field
+              label={t(
+                "Import a Personal request",
+                "Importa richiesta Personal",
+              )}
+              hint={t(
+                "Optional. Select the public JSON from the other instance or enter the values below.",
+                "Facoltativo. Seleziona il JSON pubblico dell’altra istanza oppure compila i campi sotto.",
+              )}
+            >
+              <div className="mcp-line">
+                <Button
+                  type="button"
+                  onClick={(e) =>
+                    (
+                      e.currentTarget.nextElementSibling as HTMLInputElement
+                    ).click()
+                  }
+                >
+                  {t("Select JSON", "Seleziona JSON")}
+                </Button>
+                <input
+                  hidden
+                  type="file"
+                  accept=".json"
+                  onChange={(e) => {
+                    const f = e.currentTarget.files?.[0];
+                    e.currentTarget.value = "";
+                    if (f) void fill(f);
+                  }}
+                />
+              </div>
+            </Field>
+            {invalid && (
+              <p role="alert">
+                {t(
+                  "Wrong request, port or certificate. Export a fresh request from the other instance.",
+                  "Richiesta, porta o certificato errati. Esporta una nuova richiesta dall’altra istanza.",
+                )}
+              </p>
+            )}
+          </div>
+        )}
+      {imported && (
+        <div className="mcp-note">
+          <strong>
+            {t("Compare on the other instance", "Confronta sull’altra istanza")}
+          </strong>
+          <p>{t("Exact OAuth callback", "Callback OAuth esatto")}</p>
+          <code>{redirect}</code>
+          <p>
+            {t("DPoP public key thumbprint", "Impronta chiave pubblica DPoP")}
+          </p>
+          <code>{thumb}</code>
+          <Checkbox
+            checked={compared}
+            onChange={(_, d) => setCompared(d.checked === true)}
+            label={t(
+              "I compared both public values with the source",
+              "Ho confrontato entrambi i valori pubblici con l’origine",
+            )}
+          />
+        </div>
+      )}
       <div className="mcp-grid">
         <Field label={t("Client name", "Nome client")}>
           <Input
@@ -237,76 +337,84 @@ export function Enrollment({
           </Select>
         </Field>
       </div>
-      <Field
-        label={t("Exact OAuth callback", "Callback OAuth esatto")}
-        hint={t(
-          `Use http://127.0.0.1 with a separate port (${range}) and an exact path.`,
-          `Usa http://127.0.0.1 con una porta diversa (${range}) e un percorso esatto.`,
-        )}
-      >
-        <Input
-          value={redirect}
-          maxLength={512}
-          placeholder={secondary ? "http://127.0.0.1:28001/callback" : "http://127.0.0.1:45672/callback"}
-          onChange={(_, d) => setRedirect(d.value)}
-        />
-      </Field>
-      <Field label={t("Authentication", "Autenticazione")}>
-        <RadioGroup
-          layout="horizontal"
-          value={bearer ? "bearer" : "dpop"}
-          onChange={(_, d) => {
-            setBearer(d.value === "bearer");
-            setRisk(false);
-            setThumb("");
-            setRights([]);
-            resetTarget("");
-          }}
-        >
-          <Radio
-            value="dpop"
-            label={t("DPoP (recommended)", "DPoP (consigliato)")}
-          />
-          <Radio
-            value="bearer"
-            label={t("Bearer · read only", "Bearer · sola lettura")}
-          />
-        </RadioGroup>
-      </Field>
-      {bearer ? (
-        <div className="mcp-note">
-          <p>
-            {t(
-              "Anyone with a copied access token can reuse it for up to 120 seconds. Protect refresh tokens too. Local HTTPS only.",
-              "Chiunque copi un token di accesso può riutilizzarlo fino a 120 secondi. Proteggi anche i token di rinnovo. Solo HTTPS locale.",
+      {!imported && (
+        <>
+          <Field
+            label={t("Exact OAuth callback", "Callback OAuth esatto")}
+            hint={t(
+              `Use http://127.0.0.1 with a separate port (${range}) and an exact path.`,
+              `Usa http://127.0.0.1 con una porta diversa (${range}) e un percorso esatto.`,
             )}
-          </p>
-          <Checkbox
-            label={t(
-              "I accept the replay risk for this client",
-              "Accetto il rischio di riutilizzo per questo client",
-            )}
-            checked={risk}
-            onChange={(_, d) => setRisk(d.checked === true)}
-          />
-        </div>
-      ) : (
-        <Field
-          label={t(
-            "ES256 public key thumbprint",
-            "Impronta della chiave pubblica ES256",
+          >
+            <Input
+              value={redirect}
+              maxLength={512}
+              placeholder={
+                secondary
+                  ? "http://127.0.0.1:28001/callback"
+                  : "http://127.0.0.1:45672/callback"
+              }
+              onChange={(_, d) => setRedirect(d.value)}
+            />
+          </Field>
+          <Field label={t("Authentication", "Autenticazione")}>
+            <RadioGroup
+              layout="horizontal"
+              value={bearer ? "bearer" : "dpop"}
+              onChange={(_, d) => {
+                setBearer(d.value === "bearer");
+                setRisk(false);
+                setThumb("");
+                setRights([]);
+                resetTarget("");
+              }}
+            >
+              <Radio
+                value="dpop"
+                label={t("DPoP (recommended)", "DPoP (consigliato)")}
+              />
+              <Radio
+                value="bearer"
+                label={t("Bearer · read only", "Bearer · sola lettura")}
+              />
+            </RadioGroup>
+          </Field>
+          {bearer ? (
+            <div className="mcp-note">
+              <p>
+                {t(
+                  "Anyone with a copied access token can reuse it for up to 120 seconds. Protect refresh tokens too. Local HTTPS only.",
+                  "Chiunque copi un token di accesso può riutilizzarlo fino a 120 secondi. Proteggi anche i token di rinnovo. Solo HTTPS locale.",
+                )}
+              </p>
+              <Checkbox
+                label={t(
+                  "I accept the replay risk for this client",
+                  "Accetto il rischio di riutilizzo per questo client",
+                )}
+                checked={risk}
+                onChange={(_, d) => setRisk(d.checked === true)}
+              />
+            </div>
+          ) : (
+            <Field
+              label={t(
+                "ES256 public key thumbprint",
+                "Impronta della chiave pubblica ES256",
+              )}
+              hint={t(
+                "43 base64url characters. Never enter a private key.",
+                "43 caratteri base64url. Non inserire mai una chiave privata.",
+              )}
+            >
+              <Input
+                maxLength={43}
+                value={thumb}
+                onChange={(_, d) => setThumb(d.value)}
+              />
+            </Field>
           )}
-          hint={t(
-            "43 base64url characters. Never enter a private key.",
-            "43 caratteri base64url. Non inserire mai una chiave privata.",
-          )}
-        >
-          <Input
-            maxLength={43}
-            value={thumb}
-            onChange={(_, d) => setThumb(d.value)}
-          />
-        </Field>
+        </>
       )}
       <strong>{t("Permissions", "Permessi")}</strong>
       <p className="settings-hint">
