@@ -297,6 +297,7 @@ jobs:
           test -z "$(find "$HOME" -maxdepth 1 -name '.siaas*' -print -quit)"
           test -z "$(ss -H -ltn 'sport = :8976')"
           umask 077
+          private "$TMPDIR" 700
           mkdir bin project
           sha256sum /etc/ssl/certs/ca-certificates.crt >trust
           unzip -q assets/*source.zip -d project
@@ -545,13 +546,18 @@ jobs:
         run: |
           set -euo pipefail
           qa=$RUNNER_TEMP/qa
+          command -v setfacl
           for u in rcnine rcother;do
-            if id "$u" >/dev/null 2>&1 || test -e "/home/$u"; then exit 1;fi
-            sudo useradd -m -U -s /bin/bash "$u"
-            sudo chmod 700 "/home/$u"
+            if id "$u" >/dev/null 2>&1 || test -e "/home/$u" || test -L "/home/$u"; then exit 1;fi
+            sudo useradd -M -U -s /bin/bash "$u"
+            sudo install -d -m 700 -o "$u" -g "$u" "/home/$u"
+            # Tighten inherited defaults only on this new empty private home.
+            sudo setfacl -m d:u::rwx,d:g::---,d:m::---,d:o::--- "/home/$u"
+            sudo -H -u "$u" bash -c 'set -eu; cd "$HOME";umask 077;mkdir admission; touch admission/file; test "$(stat -c %a admission)" = 700; test "$(stat -c %a admission/file)" = 600'
           done
           sudo cp -r "$qa" /home/rcnine/qa
           sudo chown -R rcnine:rcnine /home/rcnine/qa
+          echo 'PASS private new homes and inherited 0700 / 0600'
       - name: Install and verify real sandboxed desktop under Xvfb
         shell: bash
         run: |
