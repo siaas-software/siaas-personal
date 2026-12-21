@@ -81,10 +81,30 @@ test("preload exposes only local and update actions; listeners unsubscribe", asy
   await bridge.checkUpdate();
   await bridge.installUpdate();
   assert.deepEqual(invoked, [["siaas:check-update"], ["siaas:install-update"]]);
+  await bridge.copyConnection("public");
+  assert.deepEqual(invoked.at(-1), ["siaas:copy-connection","public"]);
+  assert.equal(bridge.readClipboard,undefined);
   let received;
   const unsubscribe = bridge.onUpdateState((state) => (received = state));
   listeners.get("siaas:update-state")({}, { phase: "current" });
   assert.equal(received.phase, "current");
   unsubscribe();
   assert.equal(listeners.size, 0);
+});
+
+test("connection copy reports only verified writes of public values", () => {
+  const { copyConnection } = require("../desktop/connection-copy.cjs");
+  let text = "";
+  const clipboard = { writeText: value => { text = value }, readText: () => text };
+  const id = require("node:crypto").randomUUID();
+  for (const value of [id,"a".repeat(43),Array(32).fill("AF").join(":"),
+    "https://127.0.0.1:28976/mcp","http://127.0.0.1:28022/siaas/return"]) {
+    assert(copyConnection(clipboard, value));
+    assert.equal(text,value);
+  }
+  for (const value of ["https://example.com","http://127.0.0.1:28022/siaas/return?code=x","-----BEGIN PRIVATE KEY-----",null]) {
+    assert.equal(copyConnection(clipboard,value),false);
+  }
+  assert.equal(copyConnection({...clipboard, readText:()=>""},id),false);
+  assert.equal(copyConnection({...clipboard, writeText:()=>{throw Error()}},id),false);
 });

@@ -5,7 +5,9 @@ const {
   shell,
   dialog,
   ipcMain,
+  clipboard,
 } = require("electron");
+const { copyConnection } = require("./connection-copy.cjs");
 const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { createServer } = require("node:net");
@@ -289,6 +291,9 @@ async function start() {
       if (!trusted(event)) throw new Error("Richiesta non valida.");
       return await fn(...args);
     });
+  handle("siaas:copy-connection", (value) =>
+    win?.isFocused() === true && copyConnection(clipboard, value),
+  );
   handle("siaas:choose-knowledge-folder", async () => {
     const result = await dialog.showOpenDialog(win, {
       title: "Collega una cartella ai documenti dell’assistente",

@@ -176,7 +176,7 @@ const grantRequest = z.strictObject({
   state: z.string().regex(/^[\x21-\x7e]{16,512}$/),
   dpop_jkt: fingerprint.optional(),
 });
-const base = { client_id: appId, resource: z.string() };
+const base = { client_id: appId, resource: z.string(), siaas_peer: fingerprint.optional() };
 const exchange = z.discriminatedUnion("grant_type", [
   z.strictObject({
     ...base,
@@ -232,6 +232,7 @@ export function instancePort(secondary: boolean, port: number) {
 }
 export class Security {
   private readonly secondary: boolean;
+  private readonly profileBinding: string;
   private readonly sql;
   private pending = new Map<string, Consent>();
   private codes = new Map<string, Ticket>();
@@ -250,6 +251,7 @@ export class Security {
         process.env.SIAAS_INSTALLATION_ID ?? "",
       ].join("|"),
     );
+    this.profileBinding = binding;
     const sql = (this.sql = privateStore(
       directory,
       "authorization",
@@ -318,6 +320,13 @@ export class Security {
         )
         .get(Date.now()) !== undefined
     );
+  }
+  // Public, per-activation discriminator. No filesystem or local control identity.
+  get peerMetadata() {
+    return {
+      siaas_instance: this.secondary ? "secondary" : "primary",
+      siaas_peer: digest(JSON.stringify(["siaas-peer-v1", this.profileBinding, this.issuer, this.certificate()?.fingerprint])),
+    };
   }
   get issuer() {
     return "https://127.0.0.1:" + this.config().port;
@@ -640,6 +649,7 @@ export class Security {
       c = await this.credential(id, jwt, "/token");
     signal.throwIfAborted();
     const binding = this.binding(id, c);
+    if (q.siaas_peer !== undefined && (c.mode === "bearer" || q.siaas_peer !== this.peerMetadata.siaas_peer)) throw Error();
     if (
       q.resource !== this.resource ||
       binding !== this.binding(id, this.client(id))
@@ -726,6 +736,10 @@ export class Security {
     );
     this.access.set(digest(access), { client: id, scope, expires, binding });
     return {
+      ...(q.siaas_peer !== undefined && c.mode !== "bearer" ? {
+        ...this.peerMetadata, iss:this.issuer, resource:this.resource,
+        siaas_jkt:c.thumb, siaas_until:until,
+      } : {}),
       access_token: access,
       token_type: c.mode === "bearer" ? "Bearer" : "DPoP",
       expires_in: Math.floor((expires - now) / 1000),

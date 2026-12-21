@@ -6,10 +6,10 @@ import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { runtimePaths } from "../scripts/lib/managed-runtime.mjs";
 const fixtures = new Map();
-export function fixtureEnv(home) {
-  if (fixtures.has(home)) return fixtures.get(home);
-  const root = join(realpathSync(home), policy.leaf),
+export function fixtureEnv(home, secondary = false) {
+  const root = join(realpathSync(home), secondary ? policy.secondaryLeaf : policy.leaf),
     profile = join(root, "profile");
+  if (fixtures.has(root)) return fixtures.get(root);
   mkdirSync(root, { mode: 0o700 });
   const proof = {
     root,
@@ -38,6 +38,6 @@ export function fixtureEnv(home) {
     SIAAS_INSTALLATION_ID: proof.id,
     SIAAS_DATA_DIR: profile,
   };
-  fixtures.set(home, env);
+  fixtures.set(root, env);
   return env;
 }

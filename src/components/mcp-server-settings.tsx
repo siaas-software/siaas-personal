@@ -8,11 +8,11 @@ import {
   Switch,
 } from "@fluentui/react-components";
 import {
-  CopyRegular,
   ArrowDownloadRegular,
   ArrowSyncRegular,
   AddRegular,
 } from "@fluentui/react-icons";
+import { PublicValue, PeerSettings } from "./mcp-peer-settings";
 import { SettingsRow, SettingsSection } from "./settings-controls";
 import {
   administer,
@@ -111,20 +111,6 @@ export default function McpServerSettings({
       setBusy(false);
     }
   }
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setMessage(t("Copied", "Copiato"));
-      setError("");
-    } catch {
-      setError(
-        t(
-          "Clipboard unavailable. Select and copy the text manually.",
-          "Appunti non disponibili. Seleziona e copia il testo manualmente.",
-        ),
-      );
-    }
-  }
   if (!data)
     return (
       <section className="panel settings-panel">
@@ -179,15 +165,7 @@ export default function McpServerSettings({
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
   const connection = (value: string, label: string) => (
-    <div className="mcp-line">
-      <code>{value}</code>
-      <Button
-        aria-label={label}
-        title={label}
-        icon={<CopyRegular />}
-        onClick={() => copy(value)}
-      />
-    </div>
+    <PublicValue key={value} t={t} value={value} label={label} />
   );
   return (
     <section className="panel settings-panel mcp-settings" aria-busy={busy}>
@@ -266,8 +244,13 @@ export default function McpServerSettings({
       </SettingsRow>
       <SettingsRow
         label={t("Connection endpoint", "Indirizzo di connessione")}
-        hint={(secondary ? t("Secondary instance", "Istanza secondaria") : t("Primary instance", "Istanza principale")) +
-          " · MCP · " + data.revisions.join(" / ")}
+        hint={
+          (secondary
+            ? t("Secondary instance", "Istanza secondaria")
+            : t("Primary instance", "Istanza principale")) +
+          " · MCP · " +
+          data.revisions.join(" / ")
+        }
       >
         {connection(endpoint, t("Copy endpoint", "Copia indirizzo"))}
       </SettingsRow>
@@ -285,7 +268,10 @@ export default function McpServerSettings({
           )}
         </p>
         <div className="mcp-line">
-          <p className="settings-hint">{t("Listener and callback ports", "Porte di ascolto e callback")} · {range}</p>
+          <p className="settings-hint">
+            {t("Listener and callback ports", "Porte di ascolto e callback")} ·{" "}
+            {range}
+          </p>
           <Field label={t("Port", "Porta")}>
             <Input
               type="number"
@@ -444,9 +430,20 @@ export default function McpServerSettings({
                 <strong>
                   {client.name} · {client.mode === "bearer" ? "Bearer" : "DPoP"}
                 </strong>
+                <span>{t("Public client ID", "ID client pubblico")}</span>
                 <code>{client.id}</code>
                 <code>{client.redirect}</code>
-                {client.mode !== "bearer" && <code>{client.thumb}</code>}
+                {client.mode !== "bearer" && (
+                  <>
+                    <span>
+                      {t(
+                        "DPoP public key thumbprint",
+                        "Impronta chiave pubblica DPoP",
+                      )}
+                    </span>
+                    <code>{client.thumb}</code>
+                  </>
+                )}
                 <span>{req.scope}</span>
                 {client.rights
                   .filter((r) => req.scope.split(" ").includes(r.operation))
@@ -531,6 +528,7 @@ export default function McpServerSettings({
                 {t("Revoke", "Revoca")}
               </Button>
             </div>
+            <strong>{t("Public client ID", "ID client pubblico")}</strong>
             {connection(
               c.id,
               t("Copy client ID", "Copia ID client") + " · " + c.name,
@@ -542,7 +540,17 @@ export default function McpServerSettings({
               </summary>
               <div className="mcp-stack">
                 <code>{c.redirect}</code>
-                {c.mode !== "bearer" && <code>{c.thumb}</code>}
+                {c.mode !== "bearer" && (
+                  <>
+                    <span>
+                      {t(
+                        "DPoP public key thumbprint",
+                        "Impronta chiave pubblica DPoP",
+                      )}
+                    </span>
+                    <code>{c.thumb}</code>
+                  </>
+                )}
                 {c.accessUntil && (
                   <span>
                     {t("Access until", "Accesso fino al")} ·{" "}
@@ -605,6 +613,7 @@ export default function McpServerSettings({
           </Button>
         )}
       </SettingsSection>
+      <PeerSettings t={t} confirm={setConfirm} />
       <dialog
         className="modal mcp-dialog"
         ref={dialog}

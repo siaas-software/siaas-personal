@@ -10,6 +10,7 @@ export type DesktopUpdateState = {
 declare global {
   interface Window {
     siaasDesktop?: {
+      copyConnection: (value: string) => Promise<boolean>;
       chooseKnowledgeFolder: () => Promise<string | null>;
       openKnowledgeFolder: (path: string) => Promise<void>;
       openDataDirectory: () => Promise<void>;
