@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        route: [direct]
+        route: [direct, cli]
     env:
       ROUTE: ${{ matrix.route }}
       TZ: UTC
@@ -189,7 +189,10 @@ jobs:
               grep -Eo 'ERR_[A-Z0-9_]+|\bE[A-Z]{3,}\b|Authenticated [0-9]+ locked package archives|[A-Za-z]+ budget|AssertionError|Error: (Missing locked archive|Archive integrity mismatch|fetch failed|Invalid archive cache entry|Isolated npm installation failed or terminated: .{1,5}|[A-Za-z ]{2,65})|[A-Za-z]+Error: [a-zA-Z ]{2,60}|FATAL ERROR: [a-zA-Z ]+|[a-zA-Z0-9-]+\.(mjs|go|ts|js|cjs):[0-9]+|npm error code [A-Z0-9_]+' "$log" | tail -22 || true
               if [[ $phase == *-install ]];then
                 grep -E '^SIAAS: |^SIAAS_PROGRESS |^Checking the explicitly|^Downloading and verifying|^curl: |^ *native_test.go:[0-9]+:|^assets/install-rc.sh:|^tar: ' "$log" | sed -E 's#(/home|/tmp)/[^ ]+#<path>#g;s#[0-9a-zA-Z_-]{30,}#<value>#g' |cut -c1-195 |tail -14 || true
-                for f in .install.json .downloads runtimes build-home current.json; do if test -e "$root/$f";then echo "Observed $f";fi;done
+                for f in .install.json .downloads .downloads/{source.zip,node.tar.gz}{,.part} runtimes runtimes/node-*/bin/node build-home current.json .cli-lock cli-owner.json cli-build.log;do
+                  for path in "$root"/$f;do if test -e "$path";then echo "Observed $f $(stat -c '%a %h' "$path")";fi;done
+                done
+                if test -e "$root/cli-build.log";then grep -E '^SIAAS: |^SIAAS_PROGRESS ' "$root/cli-build.log" |sed -E 's#(/home|/tmp)/[^ ]+#<path>#g'|tail -8 || true;fi
               fi
               echo "STOP $phase";return 1
             fi
@@ -217,7 +220,17 @@ jobs:
           import os,json,pathlib,time,shutil
           p=pathlib.Path
           root=p.home()/'.siaas-personal-1.1.0-rc.9'
+          seen=set()
           while True:
+              for stage in (p.home()/'qa/temp').glob('tmp.*'):
+                  for name in ['source.zip','node.tar.gz','node-v24.24.0-linux-x64','manifest.json']:
+                      path=stage/name
+                      if name in seen:continue
+                      try:
+                          st=path.lstat()
+                          print('Prepared',name,oct(st.st_mode & 0o777),st.st_nlink,st.st_uid==os.getuid(),path.resolve()==path,flush=True)
+                          seen.add(name)
+                      except OSError:pass
               try: data=json.loads((root/'.install.json').read_text())['data']
               except (OSError,ValueError,KeyError): time.sleep(.15);continue
               if data['phase']=='prepared': break
@@ -288,6 +301,9 @@ jobs:
           sha256sum /etc/ssl/certs/ca-certificates.crt >trust
           unzip -q assets/*source.zip -d project
           mkdir -p project/.next/standalone
+          stat -c 'Path mode %a %F' "$HOME" "$qa" "$TMPDIR" "$qa/assets/"*source.zip
+          umask
+          if command -v getfacl >/dev/null;then getfacl -cp "$qa" "$TMPDIR" |grep -E '^(default:)?(user|group|other|mask)::' || true;fi
           echo 'PASS clean standard user, display, user namespace, port and disk'
           if [[ $ROUTE == direct ]];then
             cat > bin/curl <<'STUB'
