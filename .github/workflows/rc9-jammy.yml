@@ -12,7 +12,7 @@ jobs:
   ubuntu:
     if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -76,7 +76,7 @@ jobs:
           (cd personal/dist-source && sha256sum SHA256SUMS.txt *source.zip && echo "d500525965c130211f13a181c0baf67635b9408d459e209f321af3150b96eb49  SHA256SUMS.txt" | sha256sum -c && sha256sum -c --strict SHA256SUMS.txt)
           mv personal/dist-source "$RUNNER_TEMP/utc"
           (cd personal && export TZ=Europe/Rome && npm run release:source && npm run release:verify-source)
-          cp -r personal/dist-source "$qa/assets" 
+          cp -r personal/dist-source "$qa/assets"
           (cd "$qa/assets" && test "$(ls -A | wc -l)" = 12 && echo "056463f2a090ed7356f91d04d8dbcee4d8368160a99a499cfb96fde2994f2b3f  SHA256SUMS.txt" | sha256sum -c && sha256sum --strict -c SHA256SUMS.txt)
           python3 - "$qa" <<'PY'
           import sys,zipfile,hashlib,pathlib
@@ -111,9 +111,8 @@ jobs:
           test "$(go env GOVERSION)" = go1.27.5
           cd cli
           if [[ $ROUTE == cli ]];then
-            bash tools/prepare-release.sh "$RUNNER_TEMP/assets-cli"
-            (cd "$RUNNER_TEMP/assets-cli" && test "$(ls -A|wc -l)" = 14 && echo "6174aebc67b4cef80e2ff29b16c03044b1e3294aa05fd7e3df5e0db8f076b9c6  SHA256SUMS" | sha256sum -c && sha256sum -c --strict SHA256SUMS)
-            cp "$RUNNER_TEMP/assets-cli/siaas-cli_0.3.0_linux_amd64" "$qa/siaas"
+            # Reuse the six-target inventory already verified on this pair. Rebuild only Linux x64.
+            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/siaas" ./cmd/siaas
             mkdir "$RUNNER_TEMP/adapter"
             git archive HEAD | tar xf - -C "$RUNNER_TEMP/adapter"
             cd "$RUNNER_TEMP/adapter"
@@ -251,6 +250,7 @@ jobs:
             done
             return 1
           }
+          mode=$1
           desktop(){
             phase=desktop
             for i in {1..70};do
@@ -266,7 +266,7 @@ jobs:
             grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$renderer/status"
             grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$renderer/status"
             if grep -qaE -- '--(no-sandbox|disable-seccomp-filter-sandbox)' /proc/{"$renderer","$pid"}/cmdline;then exit 1;fi
-            test -s "$profile/rc9-authorization.sqlite"
+            if [[ $mode == cold ]];then test -s "$profile/rc9-authorization.sqlite";fi
             test -z "$(ss -H -ltn 'sport = :8976')"
             echo 'PASS X11 window, sandboxed renderer, private server and listener off'
             phase=desktop-exit
@@ -372,6 +372,8 @@ jobs:
           const e=inventory(out,true),s=inventory('.desktop/resources'),r=inventory(out+'/resources')
           console.log('Inventory',Object.keys(e).length,Object.keys(s).length,Object.keys(r).length)
           assert.equal(hash(JSON.stringify(e)),'3cf88d510019c6365e2262ec642924ef6c8aa51e48572173b3a6d3566316b5b9')
+          assert.deepEqual(fs.readdirSync(dir+'/dist',{withFileTypes:true}).filter(x=>x.isDirectory()).map(x=>x.name),['linux-unpacked'])
+          assert(!fs.readdirSync(dir+'/dist').some(f=>/\.(?:dmg|exe|pkg|zip|deb|appimage)$/i.test(f)))
           for(const k in s)assert.equal(r[k],s[k],k)
           assert.deepEqual(Object.keys(r).filter(k=>!(k in s)),['app-update.yml','app.asar'])
           assert.equal(Object.keys(s).length,3035)
@@ -407,6 +409,60 @@ jobs:
           }
           console.log('PASS 9 ASAR members and desktop bundle')
           FIXTURE
+          cat > status.mjs <<'FIXTURE'
+          import assert from 'node:assert/strict'
+          import {randomBytes} from 'node:crypto'
+          import {spawn} from 'node:child_process'
+          import {createServer} from 'node:net'
+          import {once} from 'node:events'
+          import {readFileSync,existsSync} from 'node:fs'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const {profile,root,out,service}=process.env
+          const item=JSON.parse(readFileSync(root+'/current.json'))
+          assert.equal(profile,item.profile)
+          const cwd=out+'/resources/server'
+          const host='127.0.0.1',probe=createServer().listen(0,host)
+          await once(probe,'listening')
+          const port=String(probe.address().port),origin='http://'+host+':'+port
+          probe.close()
+          await once(probe,'close')
+          const secret=randomBytes(32).toString('hex')
+          const child=spawn(service,[cwd+'/server.js'],{cwd,stdio:'ignore',env:{
+           ...process.env,SIAAS_DESKTOP_DEV:'0',NODE_ENV:'production',HOSTNAME:host,PORT:port,
+           SIAAS_RUNTIME:'desktop',SIAAS_DESKTOP_KEY:secret,SIAAS_DESKTOP_ORIGIN:origin,
+           SIAAS_DATA_DIR:profile,SIAAS_INSTALL_DIR:root,SIAAS_INSTALLATION_ID:item.binding.id,
+           SIAAS_SOURCE_MANAGER:process.env.dir+'/scripts/source-manager.mjs'
+          }})
+          const closed=once(child,'exit')
+          try{
+           let ready=false
+           for(let i=0;i<80;i++){
+             assert.equal(child.exitCode,null)
+             try{const r=await fetch(origin,{signal:AbortSignal.timeout(2000),headers:{'x-siaas-desktop-key':secret}})
+               await r.body?.cancel();if(r.ok){ready=true;break}
+             }catch{}
+             await delay(250)
+           }
+           assert(ready)
+           const post=key=>fetch(origin+'/api/local/mcp-server',{method:'POST',redirect:'error',headers:{origin,'content-type':'application/json','x-siaas-desktop-key':key},body:JSON.stringify({action:'status'}),signal:AbortSignal.timeout(12000)})
+           const denied=await post('0'.repeat(64))
+           assert.equal(denied.status,403)
+           await denied.body?.cancel()
+           const r=await post(secret)
+           assert.equal(r.status,200)
+           const data=await r.json()
+           assert.equal(data.settings.enabled,false)
+           assert.equal(data.settings.host,host)
+           assert.equal(data.settings.port,8976)
+           assert.equal(data.running,false)
+           assert.equal(data.endpoint,null)
+           assert(existsSync(profile+'/rc9-authorization.sqlite'))
+           console.log('PASS packaged Settings status, invalid key refusal and default off')
+          }finally{
+           if(child.exitCode===null)child.kill('SIGTERM')
+           await closed
+          }
+          FIXTURE
           cat > verify <<'FIXTURE'
           source base
           bound
@@ -416,6 +472,7 @@ jobs:
           cp -a "$root/build-home/verified-archives" "$qa/archives"
           quiet node scripts/verified-ci.mjs "$rt/lib/node_modules/npm/bin/npm-cli.js" "$PWD" "$qa/archives"
           phase=stage
+          echo "PASS dependency verification complete"
           node tests/packaged-dependencies.mjs .desktop/resources
           phase=extracted
           node tests/packaged-dependencies.mjs "$out/resources" --managed
@@ -424,6 +481,12 @@ jobs:
           node "$qa/asar.cjs" "$out/resources/app.asar"
           node -e 'const p=require("./node_modules/@next/swc-linux-x64-gnu");require("assert").equal(typeof p.transformSync,"function")'
           echo 'PASS native SWC loaded'
+          cp -a "$profile" "$qa/cold-backup"
+          diff -qr "$profile" "$qa/cold-backup"
+          cp -a "$qa/cold-backup" "$qa/restore"
+          diff -qr "$profile" "$qa/restore"
+          node -e "const db=new (require('node:sqlite').DatabaseSync)(process.env.qa+'/restore/siaas.sqlite',{readOnly:true});require('assert').equal(db.prepare('pragma integrity_check').get().integrity_check,'ok');db.close()"
+          echo 'PASS cold backup and restore on disposable copy'
           FIXTURE
           cat > buildcheck <<'FIXTURE'
           source base
@@ -525,6 +588,15 @@ jobs:
           fi
           phase=$1
           export SIAAS_TEST_DISPOSABLE_ACCOUNT=yes
+          if [[ $phase == live ]];then
+            phase=first-settings
+            quiet timeout 65 node "$qa/status.mjs"
+            private "$profile/rc9-authorization.sqlite" 600
+            test ! -e "$profile/rc9-listener.key"
+            test ! -e "$profile/rc9-control.key"
+            test -z "$(ss -H -ltn 'sport = :8976')"
+            phase=live
+          fi
           if [[ $phase == live ]];then bash "$qa/generate";fi
           quiet timeout 150 node --import tsx tests/ubuntu-native.mjs "$qa/siaas" "$phase"
           bound
@@ -568,6 +640,7 @@ jobs:
           as_user mkdir temp
           as_user xvfb-run -a bash desktop first
       - name: Compare staged resources, installed server, native files and ASAR
+        id: payload
         shell: bash
         run: |
           set -euo pipefail
@@ -584,6 +657,7 @@ jobs:
           }
           as_user bash buildcheck
       - name: Exercise transactional faults and read-only Bearer isolation
+        if: "!cancelled() && steps.payload.outcome == 'success'"
         shell: bash
         run: |
           set -euo pipefail
@@ -592,6 +666,8 @@ jobs:
           }
           as_user bash run faults
       - name: Verify installed controller, DPoP, recovery and detached start
+        id: lifecycle
+        if: "!cancelled() && steps.payload.outcome == 'success'"
         shell: bash
         run: |
           set -euo pipefail
@@ -600,6 +676,7 @@ jobs:
           }
           as_user bash run live
       - name: Check access boundaries as a second UID
+        if: "!cancelled() && steps.lifecycle.outcome == 'success'"
         shell: bash
         run: |
           sudo -H -u rcother env -i HOME=/home/rcother PATH=/usr/bin:/bin python3 - <<'PY'
@@ -616,6 +693,7 @@ jobs:
           print('PASS independent user denied traversal and read or write access')
           PY
       - name: Resume in a fresh shell, disable, cold restart and verify shutdown
+        if: "!cancelled() && steps.lifecycle.outcome == 'success'"
         shell: bash
         run: |
           set -euo pipefail
