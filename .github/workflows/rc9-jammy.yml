@@ -73,7 +73,10 @@ jobs:
           mkdir -p personal/node_modules/esbuild
           tar -xzf "$RUNNER_TEMP/esbuild.tgz" --strip-components=1 --no-same-owner -C personal/node_modules/esbuild
           (cd personal && npm run release:source && npm run release:verify-source)
-          cp -r personal/dist-source "$qa/assets"
+          (cd personal/dist-source && sha256sum SHA256SUMS.txt *source.zip && echo "d500525965c130211f13a181c0baf67635b9408d459e209f321af3150b96eb49  SHA256SUMS.txt" | sha256sum -c && sha256sum -c --strict SHA256SUMS.txt)
+          mv personal/dist-source "$RUNNER_TEMP/utc"
+          (cd personal && export TZ=Europe/Rome && npm run release:source && npm run release:verify-source)
+          cp -r personal/dist-source "$qa/assets" 
           (cd "$qa/assets" && test "$(ls -A | wc -l)" = 12 && echo "056463f2a090ed7356f91d04d8dbcee4d8368160a99a499cfb96fde2994f2b3f  SHA256SUMS.txt" | sha256sum -c && sha256sum --strict -c SHA256SUMS.txt)
           python3 - "$qa" <<'PY'
           import sys,zipfile,hashlib,pathlib
@@ -82,6 +85,22 @@ jobs:
           names=[i.filename for i in z.infolist() if not i.is_dir()]
           assert len(names)==len(set(names))==878
           for n in names: assert z.read(n)==(pathlib.Path('personal')/n).read_bytes()
+          import os
+          utc=zipfile.ZipFile(next(pathlib.Path(os.environ['RUNNER_TEMP']+'/utc').glob('*source.zip')))
+          assert utc.namelist()==z.namelist() and len(z.infolist())==992 and utc.comment==z.comment
+          a,b=pathlib.Path(utc.filename).read_bytes(),pathlib.Path(z.filename).read_bytes()
+          assert len(a)==len(b)
+          deltas={i for i in range(len(a)) if a[i]!=b[i]}
+          pos=utc.start_dir
+          expected=set()
+          for x,y in zip(utc.infolist(),z.infolist()):
+           assert x.date_time==(2026,12,20,21,3,0) and y.date_time==(2026,12,20,22,3,0)
+           assert x.extra==y.extra and x.external_attr==y.external_attr and utc.read(x)==z.read(y)
+           assert a[pos:pos+4]==b'PK\x01\x02'
+           expected.update([x.header_offset+11,pos+13])
+           pos+=46+len(x.filename.encode())+len(x.extra)+len(x.comment)
+          assert deltas==expected and len(deltas)==1984
+          print('PASS UTC vs Rome only DOS hour bytes differ across 992 headers and directory rows')
           print('PASS 12 assets and 878 exact source files')
           PY
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$RUNNER_TEMP/go.tgz"
