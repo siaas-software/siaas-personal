@@ -75,6 +75,14 @@ test("strict native grant, proof binding, replay inputs, expiry and no Bearer do
     expires_in: 300,
   };
   assert.equal(issued(p, valid).token_type, "DPoP");
+  for (const n of [0, 128])
+    assert.equal(
+      issued(p, { ...valid, siaas_refresh_remaining: n })
+        .siaas_refresh_remaining,
+      n,
+    );
+  for (const n of [-1, 0.5, 129])
+    assert.throws(() => issued(p, { ...valid, siaas_refresh_remaining: n }));
   for (const bad of [
     { iss: iss + "/" },
     { resource: iss },

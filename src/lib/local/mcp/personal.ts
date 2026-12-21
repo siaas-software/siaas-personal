@@ -109,6 +109,7 @@ export async function personal(
     "tools/call",
   ];
   let step = 0,
+    capacityRejected = false,
     dispatched = false,
     write = false,
     capability: string | undefined;
@@ -159,6 +160,18 @@ export async function personal(
         return;
       }
       if (!("id" in msg) || msg.id == null) throw Error();
+      // Only the pinned server's exact pre-dispatch refusal is conclusive.
+      // An empty 429 can instead come from the short-term request budget.
+      if (
+        call &&
+        dispatched &&
+        reply.status === 429 &&
+        reply.mime === "application/json" &&
+        reply.body === '{"error":"capacity"}'
+      ) {
+        capacityRejected = true;
+        throw new Denied();
+      }
       const response = envelope(reply, id);
       if (init) checkVersion(response.result.protocolVersion);
       this.onmessage?.({ ...response, id: msg.id });
@@ -226,6 +239,7 @@ export async function personal(
     }
     return { protocol, name: tool.name, value };
   } catch (e) {
+    if (capacityRejected) return { error: "capacity" };
     return {
       error: dispatched
         ? "uncertain"

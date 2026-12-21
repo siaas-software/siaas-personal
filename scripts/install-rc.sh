@@ -5,7 +5,7 @@ umask 077
 fail() { printf 'SIAAS: %s\n' "$*" >&2; exit 1; }
 for tool in curl tar unzip; do command -v "$tool" >/dev/null || fail "Install $tool using your operating system package manager, then retry."; done
 if command -v sha256sum >/dev/null; then hash() { sha256sum "$1" | cut -d ' ' -f1; }; elif command -v shasum >/dev/null; then hash() { shasum -a 256 "$1" | cut -d ' ' -f1; }; else fail 'SHA-256 verification requires sha256sum or shasum.'; fi
-[[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'RC9 Bash requires Linux x64.'
+[[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || fail 'RC9.1 Bash requires Linux x64.'
 # Read the fixed OS identity as data; never source os-release or accept an override.
 awk -F= '
   $1 == "ID" { ids++; id=$2; if (NF != 2) bad=1 }
@@ -15,10 +15,10 @@ awk -F= '
         (id != "ubuntu" && id != "\"ubuntu\"") ||
         (version != "22.04" && version != "\"22.04\"")) exit 1
   }
-' /etc/os-release || fail 'RC9 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.'
+' /etc/os-release || fail 'RC9.1 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.'
 platform=linux
 arch=x64
-[[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.9.1 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC9 installer without path overrides.'
+[[ "$SIAAS_RELEASE_TAG" == v1.1.0-rc.9.1 && -z "${SIAAS_INSTALL_DIR:-}" && -z "${SIAAS_DATA_DIR:-}" ]] || fail 'Use the matching RC9.1 installer without path overrides.'
 install_root="$HOME/.siaas-personal-1.1.0-rc.9.1"
 if [[ $# == 1 && $1 == --choose-instance ]]; then
   printf '%s' 'Instance / Istanza [1 Primary / Principale, 2 Secondary / Secondaria]: ' >/dev/tty
@@ -38,7 +38,7 @@ if (( $# )); then
   esac
 fi
 [[ "$HOME" == "$(getent passwd "$(id -u)" | cut -d: -f6)" ]] || fail 'Use the original account home.'
-[[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -L "$install_root" && ! -L "$install_root/.downloads" && ( ! -e "$install_root" || -f "$install_root/.install.json" ) ]] || fail 'Unrecognized or linked RC9 root. Preserve existing files.'
+[[ "$(cd "$HOME" && pwd -P)" == "$HOME" && ! -L "$install_root" && ! -L "$install_root/.downloads" && ( ! -e "$install_root" || -f "$install_root/.install.json" ) ]] || fail 'Unrecognized or linked RC9.1 root. Preserve existing files.'
 case "$install_root" in /*) ;; *) fail 'SIAAS_INSTALL_DIR must be an absolute path.';; esac
 stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
 get() { curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-redirs 5 --connect-timeout 20 --max-time 180 "$1" -o "$2"; }
@@ -57,7 +57,7 @@ awk -F '\t' '
   NF != 11 || $2 != "x64" || ($1 != "win32" && $1 != "linux") || seen[$1]++ {exit 1}
   $1 == "linux" {sub(/^[^\t]*\t[^\t]*\t/, ""); print}
   END {if (NR != 2 || !seen["linux"] || !seen["win32"]) exit 1}
-' "$stage/all.tsv" > "$stage/manifest.tsv" || fail 'Invalid RC9 platform list.'
+' "$stage/all.tsv" > "$stage/manifest.tsv" || fail 'Invalid RC9.1 platform list.'
 [[ "$(wc -l < "$stage/manifest.tsv" | tr -d ' ')" == 1 ]] || fail 'No downloadable public release is available, or the network is unavailable. Verify the requested prerelease tag and retry.'
 IFS=$'\t' read -r version name size source_hash source_url node_version node_name node_hash node_url < "$stage/manifest.tsv" || fail 'Invalid download manifest.'
 semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'

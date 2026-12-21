@@ -286,6 +286,18 @@ test("pinned JSON peer, live permission withdrawal, protocol faults, interruptio
       }
       assert.equal(msg.method, "tools/call");
       calls++;
+      if (mode === "capacity" || mode === "empty429" || mode === "other429") {
+        res
+          .writeHead(429)
+          .end(
+            mode === "capacity"
+              ? '{"error":"capacity"}'
+              : mode === "other429"
+                ? '{"error":"other"}'
+                : "",
+          );
+        return;
+      }
       if (mode === "abort") {
         res.write("{");
         setImmediate(() => res.destroy());
@@ -387,7 +399,14 @@ test("pinned JSON peer, live permission withdrawal, protocol faults, interruptio
   mode = "nonce";
   assert.deepEqual(await call(), { error: "uncertain" });
   assert.equal(calls, 3);
+  for (mode of ["capacity", "empty429", "other429"]) {
+    const before: number = calls;
+    assert.deepEqual(await call(), {
+      error: mode === "capacity" ? "capacity" : "uncertain",
+    });
+    assert.equal(calls, before + 1);
+  }
   mode = "timeout";
   assert.deepEqual(await call(), { error: "disconnected" });
-  assert.equal(calls, 3);
+  assert.equal(calls, 6);
 });

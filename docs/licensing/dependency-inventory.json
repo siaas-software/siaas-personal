@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "label": "SIAAS Personal 1.1.0-rc.9.1 (managed Linux x64 selection)",
-  "lockSha256": "2c6c3e059faad425166c5242f2fc6f75a0e26f28fe728b0240843d7574ff19b1",
+  "lockSha256": "887f3233c05247bce94a9143a6c5c5e2f18d56015f90c2ab5e854a1c2a68f190",
   "limitations": "Includes all locked platform alternatives. Installed text is inspected only at matching versions. Native subcomponents, model weights and dynamic Python dependencies require separate inventories. No legal clearance is implied.",
   "counts": {
     "(MIT AND Zlib)": 1,
@@ -11766,14 +11766,14 @@
     },
     {
       "name": "papaparse",
-      "version": "5.5.3",
+      "version": "5.7.2",
       "path": "node_modules/papaparse",
       "direct": true,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/papaparse/-/papaparse-5.5.3.tgz",
-      "integrity": "sha512-5QvjGxYVjxO59MGU2lHVYpRWBBtKHnlIAcSe1uNFCkkptUh63NFRj0FJQm7nR67puEruUci/ZkjmEFrjCAyP4A==",
+      "source": "https://registry.npmjs.org/papaparse/-/papaparse-5.7.2.tgz",
+      "integrity": "sha512-yRPSoKeuvndaxIyK7YYBQ0ZA9OvF7DkDIH4PYB5Ro7lUi3nB8hQhqELHlJ1DwyrTa25jORyhyiG0OsN1RbBdhA==",
       "upstream": {
         "type": "git",
         "url": "git+https://github.com/mholt/PapaParse.git"

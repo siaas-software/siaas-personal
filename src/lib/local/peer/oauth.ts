@@ -19,9 +19,11 @@ export const requestedScopes = z
       list.every((s) => z.enum(scopes).safeParse(s).success)
     );
   });
+const remaining = z.number().int().min(0).max(128).optional();
 export const grant = z.strictObject({
   id: fingerprint.optional(),
   refresh: fingerprint,
+  refreshRemaining: remaining,
   until: z.number().int().positive(),
 });
 export const record = z.strictObject({
@@ -122,7 +124,7 @@ export function issued(p: Peer, response: unknown) {
       siaas_instance: z.literal(p.target.instance),
       siaas_peer: z.literal(p.peer),
       siaas_until: z.number().int().positive(),
-      siaas_refresh_remaining: z.number().int().min(0).optional(),
+      siaas_refresh_remaining: remaining,
     })
     .parse(response);
   if (

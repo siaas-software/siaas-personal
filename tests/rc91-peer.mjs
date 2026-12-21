@@ -216,8 +216,24 @@ try {
       !readFileSync(join(source.directory, "rc9-peer.sqlite")).includes(secret),
     );
   }
+  assert.equal(authorized.trust.refreshRemaining, undefined);
+  // Seed the warning boundary in the disposable fixture, without a load run.
+  const seed = new DatabaseSync(
+    join(dest.directory, "rc9-authorization.sqlite"),
+  );
+  try {
+    seed
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3967)
+      INSERT INTO spent SELECT 'fixture-'||i,?,? FROM n`,
+      )
+      .run(client, authorized.trust.until);
+  } finally {
+    seed.close();
+  }
   const refresh = () => a.peer("peerRefresh", { thumb });
   await Promise.all([refresh(), refresh(), refresh()]);
+  assert.equal((await a.peer("peerStatus")).trust.refreshRemaining, 128);
   const observer = new DatabaseSync(
     join(dest.directory, "rc9-authorization.sqlite"),
     { readOnly: true },
@@ -227,7 +243,7 @@ try {
       observer
         .prepare("SELECT count(*) n FROM spent WHERE client=?")
         .get(client).n,
-      1,
+      3968,
     );
   } finally {
     observer.close();
@@ -259,6 +275,7 @@ try {
   assert.equal((await once(child, "exit"))[0], 0);
   a = source.open();
   assert.notEqual(source.store.read().grant.refresh, rotated.grant.refresh);
+  assert.equal((await a.peer("peerStatus")).trust.refreshRemaining, 127);
   await b.admin("restart");
   await refresh();
   const grant = source.store.read();

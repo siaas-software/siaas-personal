@@ -66,7 +66,7 @@ test(
     const row = (p) => p + "\tx64" + "\tx".repeat(9) + "\n";
     assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "../bad"]), /Unknown instance/);
     assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "primary", "--instance", "secondary"]), /Expected --instance/);
-    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "secondary"]), /Invalid RC9 platform list/);
+    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "secondary"]), /Invalid RC9[.]1 platform list/);
     const both = row("linux") + row("win32");
     for (const rows of [
       row("linux"),
@@ -74,7 +74,7 @@ test(
       both + row("darwin"),
       both.replace("x64", "arm64"),
     ])
-      assert.match(run("Linux", "x86_64", rows), /Invalid RC9 platform list/);
+      assert.match(run("Linux", "x86_64", rows), /Invalid RC9[.]1 platform list/);
     assert.match(
       run("Linux", "x86_64", both),
       /Invalid release\/runtime version/,

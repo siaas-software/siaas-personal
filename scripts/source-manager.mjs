@@ -43,7 +43,7 @@ const newer = (a, b) => compareVersions(a, b) > 0;
 async function install() {
   emit(
     "checking",
-    proof ? "Checking RC9. Ensure at least 10 GB free disk space." : "Checking the public stable release. Ensure at least 10 GB free disk space.",
+    proof ? "Checking RC9.1. Ensure at least 10 GB free disk space." : "Checking the public stable release. Ensure at least 10 GB free disk space.",
   );
   const args = process.argv;
   const manifestFile = args.includes("--manifest")
@@ -137,7 +137,7 @@ async function install() {
       policy.bind(proof, next);
       policy.verify(root, next.profile);
       launcher(next);
-      emit("completed", "Activated isolated RC9");
+      emit("completed", "Activated isolated RC9.1");
       if (!cliInstallOnly) await launch(next);
       else
         console.log(

@@ -78,6 +78,7 @@ export function peerController(db: LocalDatabase) {
             client: p.client,
             scope: p.scope,
             until: p.grant?.until,
+            refreshRemaining: p.grant?.refreshRemaining,
           }
         : null,
     };
@@ -172,6 +173,7 @@ export function peerController(db: LocalDatabase) {
             id: p.grant.id ?? token(),
             refresh: result.refresh_token,
             until: result.siaas_until,
+            refreshRemaining: result.siaas_refresh_remaining,
           };
           store.save(p);
           exchanging = false;
@@ -235,6 +237,7 @@ export function peerController(db: LocalDatabase) {
       id: code ? token() : (p.grant?.id ?? token()),
       refresh: result.refresh_token,
       until: result.siaas_until,
+      refreshRemaining: result.siaas_refresh_remaining,
     };
     store.save(next);
     await ping(next, result.access_token, signal);

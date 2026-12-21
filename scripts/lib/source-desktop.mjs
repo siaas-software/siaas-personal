@@ -17,7 +17,7 @@ export function executable(path) {
   if (!existsSync(base))
     throw Error(
       path.includes(policy.leaf)
-        ? "Incomplete RC9 installation. Preserve the directory for manual recovery."
+        ? "Incomplete RC9.1 installation. Preserve the directory for manual recovery."
         : "The installed application is incomplete. Rerun the installer.",
     );
   const isolated = path.includes(policy.leaf);

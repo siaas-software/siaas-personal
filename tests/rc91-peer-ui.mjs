@@ -1,5 +1,7 @@
 // Sandboxed Chromium, two production Next backends, disposable profile receipts.
 // Destination administration and clipboard outcomes are scripted.
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -127,6 +129,25 @@ try {
           .getByRole("checkbox", { name: "assistants.execute", exact: true })
           .check();
       }
+      // Seed only these throwaway profiles. No saturation campaign.
+      const seed = (fn) => {
+        const db = new DatabaseSync(
+          join(b.db.directory, "rc9-authorization.sqlite"),
+        );
+        try {
+          fn(db);
+        } finally {
+          db.close();
+        }
+      };
+      seed((db) =>
+        db
+          .prepare(
+            `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3968)
+        INSERT INTO spent SELECT 'ui-'||i,?,? FROM n`,
+          )
+          .run(client, Date.now() + 3600000),
+      );
       await button("Request consent", "Richiedi consenso").click();
       let consent = false;
       for (let i = 0; i < 120; i++) {
@@ -151,12 +172,18 @@ try {
           t("DPoP authentication verified", "Autenticazione DPoP verificata"),
         )
         .waitFor();
+      const warning = t(
+        "Remaining refreshes at last check",
+        "Rinnovi disponibili all’ultima verifica",
+      );
+      await panel.getByText(warning + ": 128.", { exact: false }).waitFor();
       await button("Refresh and verify", "Rinnova e verifica").click();
       await panel
         .getByText(
           t("Grant renewed and verified", "Consenso rinnovato e verificato"),
         )
         .waitFor();
+      await panel.getByText(warning + ": 127.", { exact: false }).waitFor();
       assert(!(await admin(a, "status")).settings.enabled);
       await page.goto(a.origin + "/?lang=" + lang + "&project=" + a.project.id);
       await button("Project actions", "Azioni progetto").click();
@@ -253,6 +280,19 @@ try {
       await project.fill(b.outside.project_id);
       await approve();
       await remote.getByText(/Permission denied|Permesso negato/).waitFor();
+      seed((db) => db.exec("UPDATE admission SET calls=100000 WHERE id=1"));
+      await discover.click();
+      await remote.getByText(/2025-11-25/).waitFor();
+      await operations.selectOption("projects.list");
+      await approve();
+      await remote
+        .getByText(/Request refused before execution|Richiesta rifiutata prima/)
+        .waitFor();
+      console.log(
+        "PASS",
+        lang,
+        "refresh warning on grant and rotation, pre-dispatch rejection",
+      );
       await admin(b, "stop");
       await discover.click();
       await remote.getByText(/Disconnected|Disconnesso/).waitFor();

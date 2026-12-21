@@ -234,6 +234,16 @@ export function PersonalOperations({
         signal,
       );
       if (!r.value) {
+        if (r.error === "capacity") {
+          reset();
+          note(
+            t(
+              "Request refused before execution. The destination profile has reached its call limit. Do not retry.",
+              "Richiesta rifiutata prima dell’esecuzione. Il profilo di destinazione ha esaurito le chiamate disponibili. Non riprovare.",
+            ),
+          );
+          return;
+        }
         if (r.error === "invalid_input") {
           note(t("Check the input", "Controlla i dati"));
           return;

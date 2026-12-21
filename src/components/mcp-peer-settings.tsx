@@ -63,6 +63,7 @@ type State = {
     client?: string;
     scope?: string;
     until?: number;
+    refreshRemaining?: number;
   };
 };
 type Confirmation = { title: string; detail: string; run: () => void };
@@ -477,6 +478,14 @@ export function PeerSettings({
                         "Verifica che sia ancora attivo.",
                       )}
                     </p>
+                    {peer.refreshRemaining !== undefined && (
+                      <p role="alert" className="mcp-note">
+                        {t(
+                          `Remaining refreshes at last check: ${peer.refreshRemaining}. When exhausted, stop and wait for capacity to become available.`,
+                          `Rinnovi disponibili all’ultima verifica: ${peer.refreshRemaining}. Se esauriti, attendi che tornino disponibili.`,
+                        )}
+                      </p>
+                    )}
                     <div className="mcp-line">
                       <Button
                         disabled={busy}
