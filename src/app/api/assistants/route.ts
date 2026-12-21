@@ -1,34 +1,16 @@
-import { verifyLocalChatModel } from "@/lib/ollama";
-import { localWorkspace, fail, jsonBody } from "@/lib/http";
-import { isDesktop } from "@/lib/runtime";
-import { assistantSchema, desktopAssistantSchema } from "@/lib/validation";
-import { z } from "zod";
-
+import { desktopApplication } from "@/lib/local/application";
+import { localWorkspace, fail, jsonBody, uuid } from "@/lib/http";
+import { desktopAssistantSchema } from "@/lib/validation";
 export async function POST(req: Request) {
   try {
-    const { db, tenantId } = await localWorkspace(req);
+    const { db } = await localWorkspace(req);
     const body = await jsonBody(req);
-    const project_id = z.string().uuid().parse(body.project_id);
-    const input = (
-      isDesktop() ? desktopAssistantSchema : assistantSchema
-    ).parse(body);
-    const { data: project, error: projectError } = await db
-      .from("projects")
-      .select("id")
-      .eq("id", project_id)
-      .eq("tenant_id", tenantId)
-      .maybeSingle();
-    if (projectError || !project) throw new Error("Progetto non valido.");
-
-    if (isDesktop() && input.model_id)
-      await verifyLocalChatModel(input.model_id);
-    const { data, error } = await db
-      .from("assistants")
-      .insert({ ...input, tenant_id: tenantId, project_id })
-      .select()
-      .single();
-    if (error) throw error;
-    return Response.json(data, { status: 201 });
+    const project = uuid.parse(body?.project_id);
+    const fields = desktopAssistantSchema.parse(body);
+    return Response.json(
+      await desktopApplication(db, req).createAssistant({ project, fields }),
+      { status: 201 },
+    );
   } catch (error) {
     return fail(error);
   }

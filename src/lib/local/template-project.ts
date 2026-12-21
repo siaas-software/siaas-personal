@@ -9,10 +9,12 @@ export function importLocalTemplate(
   input: unknown,
   projectId?: string,
   templateId?: string,
+  revalidate?: () => void,
 ) {
   const config = templateProjectSchema.parse(input);
   if (requestsRetiredMedia(config)) throw new Error("Unsupported media template.");
   const result = db.transaction(() => {
+    revalidate?.();
     const existing = projectId ? db.get("projects", projectId) : null;
     if (projectId && !existing) throw new Error("Project not found.");
     if (

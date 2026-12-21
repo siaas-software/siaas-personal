@@ -21,6 +21,8 @@ test("managed compiler refuses unavailable or changed inputs and disables both r
     "scripts/build-desktop.mjs",
     "scripts/build-policy.mjs",
     "scripts/lib/installer-io.mjs",
+    "scripts/lib/server-files.mjs",
+    "scripts/lib/headless-notices.mjs",
     "node_modules/next/dist/compiled/glob/glob.js",
     "node_modules/next/dist/compiled/glob/package.json",
     "scripts/build-structured-parser.mjs",

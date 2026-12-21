@@ -65,10 +65,10 @@ test("schema 4 migrates on open and child traces must stay within their parent s
   let db = new LocalDatabase(dir);
   try {
     const project = db.put("projects", { tenant_id: LOCAL_USER_ID, name: "Existing" });
-    db.sql.exec("DROP TABLE execution_events; PRAGMA user_version=4");
+    db.sql.exec("DROP TABLE execution_events; DROP TABLE application_events; PRAGMA user_version=4");
     db.close();
     db = new LocalDatabase(dir);
-    assert.equal(db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
+    assert.equal(db.sql.prepare("PRAGMA user_version").get()?.user_version, 16);
     assert.equal(db.get("projects", project.id)?.name, "Existing");
     const store = new ExecutionEventStore(db);
     const root = {

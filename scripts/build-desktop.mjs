@@ -1,3 +1,5 @@
+import { pruneTrace, relocateServer, verifyServerFiles } from "./lib/server-files.mjs";
+import { verifyHeadlessNotices } from "./lib/headless-notices.mjs";
 import { disableCompilerDownloads, verifyCompiler } from "./check-rc7-compiler.mjs";
 import { buildStructuredParser } from "./build-structured-parser.mjs";
 import { assertNoImageRuntime, checkBuildRoot, checkOutput, runBuild } from "./build-policy.mjs";
@@ -21,24 +23,16 @@ rmSync(".next", { recursive: true, force: true });
 // Keep local credentials and Vercel OIDC tokens out of the standalone bundle.
 await runBuild(["node_modules/next/dist/bin/next", "build"], env);
 checkOutput(".next");
-for (const file of [
-  ".env",
-  ".env.local",
-  ".env.production",
-  ".env.production.local",
-])
-  rmSync(join(".next/standalone", file), { force: true });
-// File tracing can collect previous release artifacts on repeated local builds.
-// Remove only the generated app-root copies; dependency dist directories are required.
-for (const directory of ["dist", "dist-source"])
-  rmSync(join(".next/standalone", directory), { recursive: true, force: true });
+pruneTrace(".next/standalone");
+relocateServer(".next/standalone");
 cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });
 if (existsSync("public"))
   cpSync("public", ".next/standalone/public", { recursive: true });
-console.log("RC8 desktop build prepared for a verified installation.");
+console.log("RC9 desktop build prepared for a verified installation.");
 
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();
+await import("./build-headless.mjs");
 
 // Tracing keeps some packages as directories and inlines others into chunks.
 // Preserve upstream notices for installed production dependencies in either form.
@@ -91,3 +85,5 @@ move(server, bound, () => {
 });
 writeFileSync(join(standalone, "server.js"),
   'import("./rc71.cjs").then(({default: policy}) => { policy.service(); return import("./server-bound.js"); });\n');
+verifyServerFiles(standalone);
+verifyHeadlessNotices(standalone);

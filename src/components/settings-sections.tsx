@@ -10,7 +10,12 @@ export function SettingsLayout({
 }: {
   italian: boolean;
   footer?: ReactNode;
-  sections: { id: string; label: string; content: ReactNode }[];
+  sections: {
+    id: string;
+    label: string;
+    activeOnly?: boolean;
+    content: ReactNode;
+  }[];
 }) {
   const [active, setActive] = useState(sections[0].id);
   return (
@@ -48,7 +53,7 @@ export function SettingsLayout({
             }}
             hidden={active !== s.id}
           >
-            {s.content}
+            {(!s.activeOnly || active === s.id) && s.content}
           </div>
         ))}
         {footer}

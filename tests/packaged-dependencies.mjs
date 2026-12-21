@@ -1,3 +1,6 @@
+import { verifyServerFiles } from "../scripts/lib/server-files.mjs";
+import { verifyHeadlessNotices, packageRoots } from "../scripts/lib/headless-notices.mjs";
+import { build } from "esbuild";
 // Inspect the actual staged or unpacked resources; never launch the desktop.
 import assert from 'node:assert/strict';
 import asar from '@electron/asar';
@@ -51,6 +54,28 @@ for (const path of expected) {
 for (const icon of ['icon.png', 'icon.ico', 'icon.icns', 'icon-provenance.json']) {
   assert.deepEqual(await readFile(join(root,'branding',icon)), await readFile(join('build',icon)), icon);
 }
+const review = new Set(["glob","exceljs","archiver","archiver-utils","zip-stream","@electron/asar","@electron/universal","app-builder-lib","dmg-builder","electron-builder","electron-builder-squirrel-windows","electron-winstaller","temp","rimraf","node-gyp"]);
+const server = join(root,"server");
+// Compare against this build's standalone entry, independently of staging.
+const bound = await readFile(".next/standalone/server-bound.js");
+const entry = await readFile(join(server, "server.js"));
+const guardPrefix = Buffer.from('import rc71Guard from "./rc71-packaged.cjs";\nrc71Guard.start(import.meta.url);\n');
+assert(entry.equals(Buffer.concat([guardPrefix, bound])), "Packaged server entry mismatch");
+assert((await readFile(join(server,"rc71-packaged.cjs"))).equals(
+  await readFile("scripts/lib/rc71-packaged.cjs")), "Packaged guard mismatch");
+console.log(JSON.stringify({
+  boundSha256: createHash("sha256").update(bound).digest("hex"),
+  serverSha256: createHash("sha256").update(entry).digest("hex"),
+}));
+verifyServerFiles(server,true);
+const rebuilt = await build({entryPoints:["scripts/installed-headless.ts"],bundle:true,format:"cjs",platform:"node",target:"node24",legalComments:"eof",write:false,metafile:true});
+assert.deepEqual(Buffer.from(rebuilt.outputFiles[0].contents),await readFile(join(server,"headless.cjs")));
+const {packages,sha256}=verifyHeadlessNotices(server);
+assert.deepEqual(packages.map(p=>p.path),packageRoots(rebuilt.metafile.inputs));
+const parser=JSON.parse(await readFile(join(server,"scripts/structured-licenses/manifest.json")));
+for(const p of [...packages,...parser]) assert(!review.has(p.name) || (p.name==="exceljs" && parser.includes(p)),p.name);
+for(const name of review) assert(!helper.includes(Buffer.from("node_modules/"+name+"/")),name);
+console.log(JSON.stringify({headless:packages.length,sha256,parser:parser.length,review:[...review]}));
 const vulnerable=[];
 async function scan(dir){
  for(const ent of await readdir(dir,{withFileTypes:true})){
@@ -60,16 +85,26 @@ async function scan(dir){
   else if(ent.name==='package.json'){
    const pkg=JSON.parse(await readFile(path,'utf8'));
    assert.doesNotMatch(pkg.name ?? "", /^(?:sharp|@img\/sharp-.*|libvips)$/i, path);
-   if(['tar','glob','node-gyp','app-builder-lib'].includes(pkg.name))vulnerable.push([pkg.name,pkg.version??null,path.slice(root.length+1).replaceAll('\\','/')]);
+   if(pkg.name==="exceljs"){
+     assert.equal(pkg.version,"4.4.0");
+     const traced = await readdir(join(path,'..'),{recursive:true});
+     assert(!traced.some(f=>f.replaceAll('\\','/').startsWith('lib/stream/')));
+   } else if(pkg.name==='tar'||review.has(pkg.name))vulnerable.push([pkg.name,pkg.version??null,path.slice(root.length+1).replaceAll('\\','/')]);
   }
  }
 }
 await scan(root);
+for(const file of ["server/server.js","server/.next/required-server-files.json"]) {
+ const config=await readFile(join(root,file),"utf8");
+ assert(!config.includes(JSON.stringify(process.cwd())),file);
+}
 let compiledTarDigest = null;
 if (process.argv.includes('--managed')) {
  // Check the installed archive in its actual host path. Include both positive
  // entries and the absence of tooling, node_modules and the raw helper.
  const archive = join(root, 'app.asar');
+ assert.deepEqual(asar.extractFile(archive,"THIRD_PARTY_NOTICES.md"),await readFile("THIRD_PARTY_NOTICES.md"));
+ for (const name of review) assert(!asar.extractFile(archive,"desktop/main.cjs").includes(Buffer.from("node_modules/"+name+"/")),name);
  const files = asar.listPackage(archive).map(path => path.replaceAll('\\','/').replace(/^\//,''))
    .filter(path => !asar.statFile(archive, path).files).sort();
  assert.deepEqual(files, [

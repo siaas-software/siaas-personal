@@ -1,9 +1,9 @@
+import { desktopApplication } from "@/lib/local/application";
 import { z } from "zod";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
 import { isDesktop } from "@/lib/runtime";
 import { localDatabase } from "@/lib/local/database";
 import {
-  registerWebSource,
   setWebSourceEnabled,
   WebKnowledgeError,
 } from "@/lib/local/web-knowledge";
@@ -50,7 +50,16 @@ export async function POST(req: Request) {
     }
     const doc =
       input.action === "add"
-        ? registerWebSource(db, input.assistant_id, input.url)
+        ? db.get(
+            "documents",
+            (
+              await desktopApplication(db, req).addURL({
+                project: db.get("assistants", input.assistant_id)?.project_id,
+                assistant: input.assistant_id,
+                url: input.url,
+              })
+            ).id,
+          )
         : db.get("documents", input.document_id);
     if (!doc?.source_url || doc.assistant_id !== input.assistant_id)
       throw new HttpError(404, "Web source not found for this assistant.");

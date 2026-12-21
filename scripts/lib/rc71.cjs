@@ -1,13 +1,13 @@
-// RC8 only. Direct recovery has its own authenticated admission before binding.
+// RC9 only. Direct recovery has its own authenticated admission before binding.
 const fs = require("node:fs");
 const { join, dirname, resolve, basename, isAbsolute } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
-const version = "1.1.0-rc.8",
+const version = "1.1.0-rc.9",
   runtimeVersion = "24.24.0";
 const leaf = ".siaas-personal-" + version;
 const reject = () => {
   throw Error(
-    "RC8 requires a fresh, private installation and its bound profile. Explicit recovery required.",
+    "RC9 requires a fresh, private installation and its bound profile. Explicit recovery required.",
   );
 };
 // This is an RC desktop support boundary, not a sandbox bypass.
@@ -29,7 +29,7 @@ function requireLinuxDesktop() {
   try {
     admitted = process.arch === "x64" && ubuntu2204(fs.readFileSync("/etc/os-release", "utf8"));
   } catch { /* Missing or unreadable identity is not supported. */ }
-  if (!admitted) throw Error("RC8 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.");
+  if (!admitted) throw Error("RC9 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.");
 }
 function present(path) {
   try {
@@ -158,6 +158,24 @@ function runtime(root, item) {
   identity(r.node, true);
   identity(r.npm, true);
 }
+// Bind the exact packaged service to the existing current/owner receipt.
+// Both installer paths call this before publishing either half of the pair.
+function seal(root, item) {
+  const dist = join(root, "versions", item.folder, "dist");
+  identity(dist);
+  const folders = fs.readdirSync(dist, { withFileTypes: true })
+    .filter(e => e.isDirectory() && /^[a-z0-9-]*unpacked$/.test(e.name));
+  if (folders.length !== 1) reject();
+  const directory = folders[0].name;
+  const entry = join(dist, directory, "resources", "server", "headless.cjs");
+  identity(entry, true);
+  const length = fs.statSync(entry).size;
+  if (!length || length > 16 * 1024 * 1024) reject();
+  item.headless = {
+    version: 1, directory,
+    sha256: createHash("sha256").update(fs.readFileSync(entry)).digest("hex"),
+  };
+}
 function bind(proof, item, transaction) {
   const { root } = proof,
     profile = join(root, "profile");
@@ -216,7 +234,7 @@ function verify(root, profile) {
     item.tag !== "v" + version ||
     item.previous ||
     item.profile !== profile ||
-    !/^1\.1\.0-rc\.8-[0-9]+$/.test(item.folder)
+    !/^1\.1\.0-rc\.9-[0-9]+$/.test(item.folder)
   )
     reject();
   if (item.cliManaged) {
@@ -275,6 +293,7 @@ module.exports = {
   directRoot,
   claim,
   pending,
+  seal,
   bind,
   verify,
   runtime,

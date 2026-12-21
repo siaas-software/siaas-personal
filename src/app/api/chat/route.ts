@@ -1,3 +1,4 @@
+import { desktopApplication } from "@/lib/local/application";
 import {
   abandonExecution,
   assertExecution,
@@ -8,10 +9,7 @@ import { z } from "zod";
 import { localWorkspace, fail, HttpError, jsonBody, uuid } from "@/lib/http";
 import { rejectRetiredCommand, localIntent } from "@/lib/local/chat-router";
 import { getAction } from "@/lib/local/actions";
-import {
-  executeAssistantTask,
-  type AssistantExecutionEvent,
-} from "@/lib/local/assistant-execution";
+import type { AssistantExecutionEvent } from "@/lib/local/assistant-execution";
 import { OllamaError } from "@/lib/ollama";
 import type { Assistant, Source } from "@/lib/catalog";
 
@@ -159,8 +157,7 @@ export async function POST(req: Request) {
             let sources: Source[] = [];
             let savedAt = Date.now();
             try {
-              const result = await executeAssistantTask({
-                db,
+              const result = await desktopApplication(db, req).execute({
                 assistant: assistant as Assistant,
                 question,
                 action,

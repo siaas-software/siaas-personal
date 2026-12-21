@@ -1,3 +1,5 @@
+import { claimProfile } from "./profile-owner";
+import { migrateApplicationAudit } from "./application-policy";
 import { duplicateRequest, migrateExecutionCheckpoints, reconcileExecutions, reserveExecution } from "./execution-recovery";
 import { installApprovalRevisionTriggers } from "./approval-revision";
 import { LEXICAL_PROFILE } from "../catalog";
@@ -170,7 +172,7 @@ export class LocalDatabase {
       this.sql = new DatabaseSync(join(directory, "siaas.sqlite"), { readOnly: true });
       try {
         this.sql.exec("PRAGMA busy_timeout=5000");
-        if (this.sql.prepare("PRAGMA user_version").get()?.user_version !== 15)
+        if (![15, 16].includes(Number(this.sql.prepare("PRAGMA user_version").get()?.user_version)))
           throw new Error("Recovery inspection requires an initialized profile.");
       } catch (error) {
         this.sql.close();
@@ -186,7 +188,7 @@ export class LocalDatabase {
     const version = this.sql.prepare("PRAGMA user_version").get() as {
       user_version: number;
     };
-    if (version.user_version > 15)
+    if (version.user_version > 16)
       throw new Error(
         "Database creato da una versione più recente di SIAAS Personal.",
       );
@@ -327,6 +329,7 @@ export class LocalDatabase {
     if (version.user_version < 13) migrateSessionSnapshots(this);
     if (version.user_version < 14) migrateRecallGrants(this);
     if (version.user_version < 15) migrateExecutionCheckpoints(this);
+    if (version.user_version < 16) migrateApplicationAudit(this);
     reconcileExecutions(this);
     this.migrateFiles();
     removeEmptyLegacyDirectories(
@@ -1071,9 +1074,19 @@ class LocalQuery<T = Row[]> implements PromiseLike<Result<T>> {
 }
 const globalLocal = globalThis as typeof globalThis & {
   siaasLocal?: LocalDatabase;
+  releaseProfile?: () => void;
 };
 export function localDatabase() {
-  return (globalLocal.siaasLocal ??= new LocalDatabase());
+  if (globalLocal.siaasLocal) return globalLocal.siaasLocal;
+  const directory = dataDirectory();
+  const release = claimProfile(directory);
+  try {
+    globalLocal.releaseProfile = release;
+    return (globalLocal.siaasLocal = new LocalDatabase(directory));
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 // Implements the small query/storage surface consumed by our existing routes.
 // The query and storage surface operates entirely on local SQLite and files.

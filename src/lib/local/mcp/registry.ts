@@ -196,21 +196,25 @@ export function assignMcp(
   name: string,
   digest: string,
   enabled: boolean,
+  guard?:()=>void,
 ) {
   const server = row(db, p, id);
   db.transaction(() => {
     const assistant = db.get("assistants", a);
     if (assistant?.tenant_id !== LOCAL_USER_ID || assistant.project_id !== p)
       throw new ActionError(404, "Assistant unavailable.");
+    guard?.();
     const capability = token(id, name);
     const grants = { ...assistant.mcp_assignments };
     const references = { ...assistant.mcp_references };
-    if (enabled) {
+    if (enabled || guard) {
       const tool = connections
         .get(key(db, id))
         ?.session?.tools.find((t) => t.name === name);
       if (!tool || toolDigest(tool) !== digest)
         throw new ActionError(409, "Review the current tool first.");
+    }
+    if(enabled){
       if (
         !Object.hasOwn(grants, capability) &&
         Object.keys(grants).length >= 64

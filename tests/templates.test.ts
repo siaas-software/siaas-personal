@@ -180,6 +180,7 @@ test("retired studios cannot be imported or reseeded, and stored user data survi
       CREATE TABLE media_files(bytes BLOB);
       INSERT INTO media_files VALUES (x'ABCD');
       CREATE TRIGGER clear_moved_media AFTER UPDATE ON assistants BEGIN DELETE FROM media_files; END;
+      DROP TABLE application_events;
       PRAGMA user_version=11;
     `);
     db.close();
@@ -188,7 +189,7 @@ test("retired studios cannot be imported or reseeded, and stored user data survi
     assert(!db.sql.prepare("SELECT name FROM sqlite_master WHERE name='clear_moved_media'").get());
     assert.equal((await listTemplates(db, LOCAL_USER_ID)).length,9);
     assert.equal(db.rows("project_templates").length,11);
-  } finally { db.close(); rmSync(path,{recursive:true,force:true}); }
+  } finally { if (db.sql.isOpen) db.close(); rmSync(path,{recursive:true,force:true}); }
 });
 
 test("retired Action references and permissions fail closed without reserving unrelated names", () => {

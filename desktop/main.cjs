@@ -30,8 +30,8 @@ if (!app.isPackaged || app.getVersion()!==policy.version ||
 policy.identity(process.execPath,true);
 app.setPath("userData", userDataDirectory);
 app.setPath("sessionData", userDataDirectory);
-app.setName("SIAAS Personal RC8");
-if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop.rc8");
+app.setName("SIAAS Personal RC9");
+if (process.platform === "win32") app.setAppUserModelId("it.siaas.desktop.rc9");
 let backend,
   win,
   shuttingDown = false;

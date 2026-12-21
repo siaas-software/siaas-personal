@@ -343,14 +343,14 @@ test("project restart preserves completed delegation, interrupts successor and n
 
 test("14 to 15 DDL rollback, restart integrity and owned deletion", (t) => {
   const f = fixture(t);
-  f.db.sql.exec(`DROP TABLE execution_checkpoints; PRAGMA user_version=14;
+  f.db.sql.exec(`DROP TABLE execution_checkpoints; DROP TABLE application_events; PRAGMA user_version=14;
     CREATE TABLE execution_lease(blocked TEXT)`);
   assert.throws(() => migrateExecutionCheckpoints(f.db), /execution_lease/);
   assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 14);
   assert(!f.db.sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='execution_checkpoints'").get());
   f.db.sql.exec("DROP TABLE execution_lease");
   f.reopen();
-  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 15);
+  assert.equal(f.db.sql.prepare("PRAGMA user_version").get()?.user_version, 16);
   assert.equal(replaySafety.reconcile, "idempotent");
   f.start();
   f.db.sql.prepare("DELETE FROM conversations WHERE id=?").run(f.sessionId);

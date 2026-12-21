@@ -1,3 +1,4 @@
+import { desktopApplication } from "@/lib/local/application";
 import { retiredActionDigests } from "@/lib/templates";
 import { z } from "zod";
 import { fail, HttpError, jsonBody, localWorkspace, uuid } from "@/lib/http";
@@ -16,12 +17,23 @@ async function context(req: Request, params: Params["params"]) {
 export async function GET(req: Request, { params }: Params) {
   try {
     const { db, project } = await context(req, params);
-    const requested: {name:string;digest:string}[] = project.requested_tools?.actions ?? [];
+    const requested: { name: string; digest: string }[] =
+      project.requested_tools?.actions ?? [];
     const local = listActions(db);
-    const suggestions = requested.filter(ref => !retiredActionDigests.has(ref.digest)).map(ref => ({name:ref.name, id:local.find(a=>a.name===ref.name && actionReference(a).digest===ref.digest)?.id ?? null}));
+    const suggestions = requested
+      .filter((ref) => !retiredActionDigests.has(ref.digest))
+      .map((ref) => ({
+        name: ref.name,
+        id:
+          local.find(
+            (a) =>
+              a.name === ref.name && actionReference(a).digest === ref.digest,
+          )?.id ?? null,
+      }));
     const available = listActions(db).map(({ id, name }) => ({ id, name }));
     return Response.json({
-      suggestions, available,
+      suggestions,
+      available,
       selected: available
         .filter((a) => project.action_ids?.includes(a.id))
         .map((a) => a.id),
@@ -37,19 +49,12 @@ export async function PUT(req: Request, { params }: Params) {
       .strict()
       .parse(await jsonBody(req, 16000));
     const { db, project } = await context(req, params);
-    db.transaction(() => {
-      const current = db.get("projects", project.id);
-      if (!current || current.tenant_id !== project.tenant_id)
-        throw new HttpError(404, "Project not found.");
-      const available = new Set(listActions(db).map((a) => a.id));
-      if (
-        new Set(ids).size !== ids.length ||
-        ids.some((id) => !available.has(id))
-      )
-        throw new HttpError(400, "Invalid project Actions.");
-      db.put("projects", { ...current, action_ids: ids }, true);
-    });
-    return Response.json({ selected: ids });
+    return Response.json(
+      await desktopApplication(db, req).selectActions({
+        project: project.id,
+        ids,
+      }),
+    );
   } catch (e) {
     return fail(e);
   }
