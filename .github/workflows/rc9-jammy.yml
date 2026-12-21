@@ -57,6 +57,21 @@ jobs:
           export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
           test "$(node -v)" = v24.24.0
           test "$(npm -v)" = 11.21.3
+          # Source notice verification imports esbuild without invoking its binary.
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const pin=JSON.parse(fs.readFileSync('personal/package-lock.json')).packages['node_modules/esbuild']
+          assert.equal(pin.resolved,'https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz')
+          const r=await fetch(pin.resolved,{redirect:'error',signal:AbortSignal.timeout(60000)})
+          assert.equal(r.status,200)
+          const b=Buffer.from(await r.arrayBuffer())
+          assert.equal('sha512-'+createHash('sha512').update(b).digest('base64'),pin.integrity)
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/esbuild.tgz',b,{flag:'wx'})
+          JS
+          mkdir -p personal/node_modules/esbuild
+          tar -xzf "$RUNNER_TEMP/esbuild.tgz" --strip-components=1 --no-same-owner -C personal/node_modules/esbuild
           (cd personal && npm run release:source && npm run release:verify-source)
           cp -r personal/dist-source "$qa/assets"
           (cd "$qa/assets" && test "$(ls -A | wc -l)" = 12 && echo "056463f2a090ed7356f91d04d8dbcee4d8368160a99a499cfb96fde2994f2b3f  SHA256SUMS.txt" | sha256sum -c && sha256sum --strict -c SHA256SUMS.txt)
