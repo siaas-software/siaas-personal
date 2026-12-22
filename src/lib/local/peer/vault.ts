@@ -91,7 +91,7 @@ export function vault(directory: string, installation: string) {
     const sql = privateStore(directory, "peer", true);
     try {
       sql.exec(
-        "PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS peer(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,box BLOB NOT NULL) STRICT",
+        "PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS peer(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,box BLOB NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS peer_keys(owner TEXT NOT NULL, thumb_hash TEXT PRIMARY KEY, destination TEXT NOT NULL, live INTEGER NOT NULL CHECK(live IN (0,1))) STRICT",
       );
       return fn(sql);
     } finally {
@@ -132,7 +132,7 @@ export function vault(directory: string, installation: string) {
         }
       });
     },
-    save(value: unknown, create = false) {
+    save<T extends { thumb: string; peer: string }>(value: T, create = false) {
       run((sql) => {
         if (!!row(sql) === create) throw Error();
         const key = create ? randomBytes(32) : readKey(file);
@@ -150,9 +150,18 @@ export function vault(directory: string, installation: string) {
             cipher.update(JSON.stringify(value)),
             cipher.final(),
           ]);
+          // A local forget must not erase the evidence needed to find an
+          // outstanding registration during offline installation maintenance.
+          // Keep only digests of public identifiers, never the proof key.
+          sql.exec("BEGIN IMMEDIATE");
+          if (!!row(sql) === create) throw Error();
+          sql
+            .prepare("INSERT OR REPLACE INTO peer_keys VALUES(?,?,?,1)")
+            .run(owner, digest(value.thumb), value.peer);
           sql
             .prepare("INSERT OR REPLACE INTO peer VALUES(1,?,?)")
             .run(owner, Buffer.concat([iv, cipher.getAuthTag(), body]));
+          sql.exec("COMMIT");
         } finally {
           key.fill(0);
         }
@@ -172,7 +181,9 @@ export function vault(directory: string, installation: string) {
             throw Error();
           unlinkSync(file);
         }
-        sql.exec("DELETE FROM peer");
+        sql.exec(
+          "BEGIN IMMEDIATE; UPDATE peer_keys SET live=0; DELETE FROM peer; COMMIT",
+        );
       });
     },
   };

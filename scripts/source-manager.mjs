@@ -205,6 +205,17 @@ try {
 }
 async function main() {
   const argv = process.argv.slice(3);
+  if (action === "retire") {
+    try {
+      const { retire } = await import("./lib/retirement.mjs");
+      const result = await retire(argv);
+      console.log(JSON.stringify(result));
+      if (result.phase !== "retired" && argv.length > 3) process.exitCode = 2;
+      return;
+    } catch {
+      throw Error("Retirement unavailable. Preserve both installations. Check identity, ownership, shutdown and destination revocation before resuming.");
+    }
+  }
   const index = argv.indexOf("--manifest");
   const input =
     index < 0

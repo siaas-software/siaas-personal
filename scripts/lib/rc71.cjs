@@ -235,6 +235,7 @@ function bind(proof, item, transaction) {
   const bound = {
     ...proof,
     instance: slot(root),
+    lifecycleId: provisionLifecycle(proof),
     account: account(root, profile),
     profileId,
     runtimeId: identity(item.runtime.node, true),
@@ -255,7 +256,76 @@ function bind(proof, item, transaction) {
     reject();
   write(join(root, "current.json"), item);
 }
+// A read transaction is a process lease. Retirement holds the exclusive
+// SQLite lock across commits. A crash releases locks, never the committed fence.
+const lifecycleFile = (root) => join(root, ".rc91-lifecycle.sqlite");
+function lifecycle(root, fileId) {
+  const file = lifecycleFile(root);
+  if (!fileId || identity(file, true) !== fileId ||
+      (process.getuid && (fs.statSync(file).mode & 0o077))) reject();
+  for (const suffix of ["-wal", "-shm", "-journal"]) {
+    if (!present(file + suffix)) continue;
+    if (suffix !== "-journal") reject();
+    identity(file + suffix, true);
+  }
+  const db = new (process.getBuiltinModule("node:sqlite").DatabaseSync)(file);
+  try {
+    db.exec("PRAGMA busy_timeout=0; PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL");
+    if (identity(file, true) !== fileId ||
+        db.prepare("PRAGMA journal_mode").get().journal_mode !== "delete") reject();
+    return db;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+function provisionLifecycle(proof) {
+  const path = lifecycleFile(proof.root);
+  if (!present(path))
+    fs.writeFileSync(path, "", { flag: "wx", mode: 0o600 });
+  const id = identity(path, true);
+  const db = lifecycle(proof.root, id);
+  try {
+    db.exec("BEGIN EXCLUSIVE");
+    if (!db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()) {
+      if (present(join(proof.root, "profile", ".rc71-owner.json"))) reject();
+      db.exec("CREATE TABLE lifecycle(id INTEGER PRIMARY KEY CHECK(id=1),installation TEXT NOT NULL,phase TEXT NOT NULL,plan TEXT,confirmation TEXT) STRICT");
+      db.prepare("INSERT INTO lifecycle VALUES(1,?,'active',NULL,NULL)").run(proof.id);
+    }
+    active(db, proof.id);
+    db.exec("COMMIT");
+    return id;
+  } finally {
+    db.close();
+  }
+}
+function active(db, installation) {
+  const row = db.prepare("SELECT * FROM lifecycle WHERE id=1").get();
+  if (row?.installation !== installation || row.phase !== "active" ||
+      row.plan !== null || row.confirmation !== null) reject();
+}
+function admit(root, item) {
+  const db = lifecycle(root, item.binding.lifecycleId);
+  try {
+    db.exec("BEGIN");
+    active(db, item.binding.id);
+    return db;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
 function verify(root, profile) {
+  const item = inspect(root, profile);
+  admit(root, item).close();
+  return item;
+}
+let processLease;
+function hold(root, item) {
+  if (!processLease) processLease = admit(root, item);
+  else active(processLease, item.binding.id);
+}
+function inspect(root, profile) {
   rootPath(root);
   if (profile !== join(root, "profile")) reject();
   const item = record(join(root, "current.json"));
@@ -337,6 +407,7 @@ function service() {
     process.env.SIAAS_INSTALLATION_ID !== item.binding.id
   )
     reject();
+  hold(root, item);
   return profile;
 }
 module.exports = {
@@ -353,7 +424,7 @@ module.exports = {
   pending,
   seal,
   bind,
-  verify,
+  verify, inspect, lifecycle, admit, hold,
   runtime,
   service,
   reject,

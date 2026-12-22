@@ -113,13 +113,14 @@ export function createSourceDesktop({ root, installed, folder }) {
       policy.identity(executable(folder(item)), true);
     };
     recheck();
+    const admission = item.binding ? policy.admit(root, item) : null;
     let locked = false,
       releaseLock = true;
-    if (item.cliManaged === 1) {
-      mkdirSync(join(root, ".operation-lock"));
-      locked = true;
-    }
     try {
+      if (item.cliManaged === 1) {
+        mkdirSync(join(root, ".operation-lock"));
+        locked = true;
+      }
       await verifyRuntime(item.runtime, item.runtime?.version);
       recheck();
       const manager = join(folder(item), "scripts", "source-manager.mjs");
@@ -160,6 +161,7 @@ export function createSourceDesktop({ root, installed, folder }) {
         releaseLock = true;
       } else child.unref();
     } finally {
+      admission?.close();
       if (locked && releaseLock)
         rmSync(join(root, ".operation-lock"), { recursive: true });
     }

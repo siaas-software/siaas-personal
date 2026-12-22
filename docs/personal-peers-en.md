@@ -27,3 +27,18 @@ siaas start personal --headless --instance secondary
 siaas restart personal --instance secondary
 siaas stop personal --instance secondary
 ```
+
+## Permanently retire one installation
+
+For fresh RC9.1 installations with the retirement ledger only. Applies to a direct primary or secondary, or an Ubuntu CLI-managed primary. Retirement disables this installation permanently and reserves the slot. Software, profile data, backups, history and receipts stay in place. Verify your backup first. Do not copy a profile between slots.
+
+1. As the installing user identify A and the surviving B. Match each installation UUID against the original receipt and `binding.id` in the account home's `.siaas-personal-1.1.0-rc.9.1/current.json` or `.siaas-personal-1.1.0-rc.9.1-secondary/current.json`. Check pending work and reconcile uncertain results at the destination. Do not replay them. Deny pending prompts. Explicitly approve stopping A, stop its listener and quit A, or use the authenticated CLI stop above with A's explicit slot. Wait for exit. Leave B under its own owner's control.
+2. From the matching verified Personal source directory use Node 24.24.0 with no installation or profile environment overrides. Replace SLOT with `primary` or `secondary` and UUID with A's exact ID. Run the first command alone. Check the activation, both IDs, affected registrations, loss of A's grants and trust changes. Only if you approve every effect, replace DIGEST with the displayed `confirmation` and run the second command.
+
+```sh
+node scripts/source-manager.mjs retire 1.1.0-rc.9.1 SLOT UUID
+node scripts/source-manager.mjs retire 1.1.0-rc.9.1 SLOT UUID --confirm DIGEST
+```
+
+3. After `disabled`, A has removed the listed B → A registrations. B's owner must independently revoke each listed A → B client in B's MCP Server settings and remove B's local trust in A if indicated. Keep B available with the original certificate and listener for outgoing proof. The manager never starts B or changes B's settings. Repeat the same confirmed command to finish.
+4. Only `retired` is complete. Exit 2 means pending. On interruption inspect with the first command, then resume with the original confirmation. Exit 1 means verification or maintenance failed. Preserve both roots and seek review on mismatch, changed certificate, unavailable proof or uncertain ownership. Never remove locks, restore an activation, uninstall generically or delete directories.

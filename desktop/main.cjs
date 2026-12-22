@@ -32,6 +32,7 @@ if (!app.isPackaged || app.getVersion()!==policy.version ||
   policy.reject();
 policy.activation(installation.binding.root, installation);
 policy.identity(process.execPath,true);
+policy.hold(installation.binding.root, installation);
 app.setPath("userData", userDataDirectory);
 app.setPath("sessionData", userDataDirectory);
 const secondary = installation.binding.instance === "secondary";

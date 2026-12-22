@@ -219,6 +219,7 @@ export async function installDirect(state, manifest, prepared, emit) {
   const db = acquire(root, fresh);
   try {
     const lockId = identity(join(root, ".install-lock"), true);
+    if (present(current)) policy.verify(root, join(root, "profile"));
     const j = journal(root, manifest, fresh);
     const { proof, created } = j.data;
     const id = version + "-" + created,

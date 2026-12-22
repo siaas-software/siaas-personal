@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 
-export async function desktop(secondary = false) {
+export async function desktop(secondary = false, sibling) {
   const local = async (path) => {
     const mod = await import(pathToFileURL(resolve(path)).href);
     return mod.default ?? mod;
@@ -20,7 +20,7 @@ export async function desktop(secondary = false) {
   const { LocalDatabase } = await local("src/lib/local/database.ts");
   const { ExecutionEventStore } = await local("src/lib/local/execution-events.ts");
   const { LOCAL_USER_ID: tenant_id } = await local("src/lib/runtime.ts");
-  const dir = mkdtempSync(join(tmpdir(), "siaas-rc8-"));
+  const dir = sibling?.dir ?? mkdtempSync(join(tmpdir(), "siaas-rc8-"));
   const env = fixtureEnv(dir, secondary);
   const db = new LocalDatabase(env.SIAAS_DATA_DIR);
   const events = new ExecutionEventStore(db);
@@ -207,7 +207,7 @@ export async function desktop(secondary = false) {
     await stop();
     await disconnect();
     db.close();
-    rmSync(dir, { recursive: true, force: true });
+    if (!sibling) rmSync(dir, { recursive: true, force: true });
   }
   return {
     dir,

@@ -431,3 +431,25 @@ for (const kind of [
     },
   );
 }
+cases("retired direct activation cannot be repaired or launched by retry", ({
+  root, home, ok, run, calls, journal, current,
+}) => {
+  ok();
+  const item = policy.record(current);
+  const receipts = [current, journal, join(item.profile, ".rc71-owner.json")];
+  const before = receipts.map(sum);
+  function retire(...args) {
+    const r = spawnSync(process.execPath, [
+      "--import", join(home, "test.mjs"), resolve("scripts/source-manager.mjs"),
+      "retire", version, "primary", item.binding.id, ...args,
+    ], { encoding: "utf8", env: { HOME: home, PATH: process.env.PATH } });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  }
+  assert.equal(retire("--confirm", retire().confirmation).phase, "retired");
+  assert.equal(run().status, 1);
+  assert(!existsSync(join(root, "launch-rc.sh")));
+  assert(existsSync(join(root, ".install-lock")));
+  assert.deepEqual(receipts.map(sum), before);
+  assert.deepEqual(calls(), once);
+});
