@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  createHash,
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+} from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -44,6 +49,12 @@ function wrap(bytes: Buffer, seal: boolean) {
   return Buffer.from(result.stdout.toString(), "base64");
 }
 function readKey(path: string) {
+  return checkedKey(path, (bytes) => wrap(bytes, false));
+}
+function checkedKey<T>(
+  path: string,
+  use: (bytes: Buffer, fileId: string) => T,
+) {
   const before = lstatSync(path, { bigint: true });
   if (!before.isFile() || realpathSync.native(path) !== path) throw Error();
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
@@ -59,7 +70,7 @@ function readKey(path: string) {
         (st.uid !== BigInt(process.getuid()) || st.mode & 0o077n))
     )
       throw Error();
-    return wrap(readFileSync(fd), false);
+    return use(readFileSync(fd), [st.dev, st.ino].join(":"));
   } finally {
     closeSync(fd);
   }
@@ -93,6 +104,9 @@ export function vault(directory: string, installation: string) {
       sql.exec(
         "PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS peer(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,box BLOB NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS peer_keys(owner TEXT NOT NULL, thumb_hash TEXT PRIMARY KEY, destination TEXT NOT NULL, live INTEGER NOT NULL CHECK(live IN (0,1))) STRICT",
       );
+      sql.exec(
+        "PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS peer_removal(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,thumb_hash TEXT,key_id TEXT) STRICT",
+      );
       return fn(sql);
     } finally {
       sql.close();
@@ -103,9 +117,64 @@ export function vault(directory: string, installation: string) {
     if (r && r.owner !== owner) throw Error();
     return r;
   }
+  type Store = ReturnType<typeof privateStore>;
+  function keyId() {
+    if (!lstatSync(file, { throwIfNoEntry: false })) return null;
+    return checkedKey(file, (bytes, fileId) => {
+      try {
+        return [fileId, createHash("sha256").update(bytes).digest("hex")].join(
+          ":",
+        );
+      } finally {
+        bytes.fill(0);
+      }
+    });
+  }
+  function intent(sql: Store) {
+    return sql
+      .prepare("SELECT owner,thumb_hash,key_id FROM peer_removal WHERE id=1")
+      .get();
+  }
+  function exclude(sql: Store) {
+    if (sql.prepare("PRAGMA journal_mode").get()?.journal_mode !== "delete")
+      throw Error();
+    sql.exec("BEGIN EXCLUSIVE");
+  }
+  function finish(sql: Store, expected?: string | null) {
+    if (!intent(sql)) return false;
+    exclude(sql);
+    const pending = intent(sql);
+    if (
+      !pending ||
+      pending.owner !== owner ||
+      (expected !== undefined &&
+        pending.thumb_hash !== (expected === null ? null : digest(expected))) ||
+      row(sql) ||
+      sql.prepare("SELECT 1 FROM peer_keys WHERE live=1").get()
+    )
+      throw Error();
+    const id = keyId();
+    if (id !== null) {
+      if (id !== pending.key_id) throw Error();
+      unlinkSync(file);
+    }
+    if (
+      keyId() !== null ||
+      sql.prepare("DELETE FROM peer_removal WHERE id=1 AND owner=?").run(owner)
+        .changes !== 1
+    )
+      throw Error();
+    sql.exec("COMMIT");
+    return true;
+  }
   return {
+    resumeForget(thumb: string | null) {
+      return run((sql) => finish(sql, thumb));
+    },
     read(): unknown {
       return run((sql) => {
+        // Ordinary status after restart reconciles a committed decision only.
+        finish(sql);
         const r = row(sql);
         if (!r) {
           if (lstatSync(file, { throwIfNoEntry: false })) throw Error();
@@ -134,7 +203,8 @@ export function vault(directory: string, installation: string) {
     },
     save<T extends { thumb: string; peer: string }>(value: T, create = false) {
       run((sql) => {
-        if (!!row(sql) === create) throw Error();
+        sql.exec("BEGIN IMMEDIATE");
+        if (intent(sql) || !!row(sql) === create) throw Error();
         const key = create ? randomBytes(32) : readKey(file);
         try {
           if (create)
@@ -153,8 +223,6 @@ export function vault(directory: string, installation: string) {
           // A local forget must not erase the evidence needed to find an
           // outstanding registration during offline installation maintenance.
           // Keep only digests of public identifiers, never the proof key.
-          sql.exec("BEGIN IMMEDIATE");
-          if (!!row(sql) === create) throw Error();
           sql
             .prepare("INSERT OR REPLACE INTO peer_keys VALUES(?,?,?,1)")
             .run(owner, digest(value.thumb), value.peer);
@@ -167,23 +235,31 @@ export function vault(directory: string, installation: string) {
         }
       });
     },
-    forget() {
+    forget(thumb: string | null) {
       run((sql) => {
-        row(sql);
-        const st = lstatSync(file, { throwIfNoEntry: false });
-        if (st) {
-          if (
-            !st.isFile() ||
-            st.nlink !== 1 ||
-            realpathSync.native(file) !== file ||
-            (process.getuid && st.uid !== process.getuid())
-          )
-            throw Error();
-          unlinkSync(file);
-        }
-        sql.exec(
-          "BEGIN IMMEDIATE; UPDATE peer_keys SET live=0; DELETE FROM peer; COMMIT",
-        );
+        // A competing retirement reader must fail this decision before
+        // either the usable box or its key can be lost.
+        exclude(sql);
+        if (intent(sql)) throw Error();
+        const current = row(sql);
+        const live = sql
+          .prepare("SELECT owner,thumb_hash FROM peer_keys WHERE live=1")
+          .all();
+        if (live.length > 1 || live.some((k) => k.owner !== owner))
+          throw Error();
+        const target = thumb === null ? null : digest(thumb);
+        if (target !== null && (!current || live[0]?.thumb_hash !== target))
+          throw Error();
+        sql
+          .prepare("INSERT INTO peer_removal VALUES(1,?,?,?)")
+          .run(owner, target, keyId());
+        sql
+          .prepare("UPDATE peer_keys SET live=0 WHERE owner=? AND live=1")
+          .run(owner);
+        sql.prepare("DELETE FROM peer WHERE id=1 AND owner=?").run(owner);
+        sql.exec("COMMIT");
+        // A crash on either side of unlink leaves the same durable intent.
+        finish(sql, thumb);
       });
     },
   };

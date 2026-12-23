@@ -1,5 +1,6 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
+  unlinkSync,
   copyFileSync,
   chmodSync,
   mkdirSync,
@@ -9,7 +10,7 @@ import {
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { fixtureEnv } from "../rc71-profile.mjs";
+import { fixtureEnv, directJournal } from "../rc71-profile.mjs";
 import { createSourceDesktop } from "../../scripts/lib/source-desktop.mjs";
 import policy from "../../scripts/lib/rc71.cjs";
 const sha = (x) => createHash("sha256").update(x).digest("hex");
@@ -32,6 +33,8 @@ export function installation(
   }
   item.runtime.binarySha256 = sha(readFileSync(item.runtime.node));
   if (managed) {
+    for (const name of [".install.json", ".install-key"])
+      unlinkSync(join(root, name));
     const attempt = "a".repeat(64);
     Object.assign(item, { attempt, instanceProtocol: 1, cliManaged: 1 });
     put(
@@ -82,23 +85,7 @@ export function installation(
   put("current.json", JSON.stringify(item));
   put("profile/.rc71-owner.json", JSON.stringify({ ...item.binding, digest }));
   if (!managed) {
-    const key = randomBytes(32);
-    const data = {
-      schema: 1,
-      proof: item.binding,
-      phase: "done",
-      receipt: digest,
-    };
-    put(
-      ".install.json",
-      JSON.stringify({
-        data,
-        mac: createHmac("sha256", key)
-          .update(JSON.stringify(data))
-          .digest("hex"),
-      }),
-    );
-    put(".install-key", key);
+    directJournal(root, item);
     put(".install-lock", "");
   }
   const desktop = createSourceDesktop({
@@ -113,6 +100,12 @@ export function installation(
     // Redirect OS home and inject process termination only in the test child.
     const code = `
  import os from 'node:os';
+ import fs from 'node:fs';
+ const unlink=fs.unlinkSync;
+ fs.unlinkSync=path=>{
+   unlink(path);
+   if(path===${JSON.stringify(desktop.launcherFile())} && ${JSON.stringify(crash)}==="launcher") process.kill(process.pid,'SIGKILL');
+ };
  import {syncBuiltinESMExports} from 'node:module';
  import {DatabaseSync} from 'node:sqlite';
  const info=os.userInfo();

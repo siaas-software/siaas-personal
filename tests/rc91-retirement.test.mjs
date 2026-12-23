@@ -5,6 +5,8 @@ import {
   readFileSync,
   writeFileSync,
   mkdtempSync,
+  mkdirSync,
+  chmodSync,
   rmSync,
   renameSync,
   copyFileSync,
@@ -12,7 +14,7 @@ import {
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import policy from "../scripts/lib/rc71.cjs";
 import { installation } from "./fixtures/rc91-retirement.mjs";
@@ -156,4 +158,92 @@ test("interrupted intent rejects substituted launcher, stale receipt, conflictin
   assert.throws(() => policy.verify(a.root, a.profile));
   assert(existsSync(a.launcher));
   assert(existsSync(lock));
+});
+test("F2 shared and packaged entry require completed activation and refuse every fence", (t) => {
+  const a = installation(home(t));
+  const dist = join(
+    a.root,
+    "versions",
+    a.item.folder,
+    "dist",
+    "linux-unpacked",
+    "resources",
+  );
+  const runtime = join(dist, "runtime", "node");
+  mkdirSync(join(dist, "runtime"));
+  copyFileSync(process.execPath, runtime);
+  chmodSync(runtime, 0o700);
+  for (const name of ["rc71.cjs", "rc71-packaged.cjs"])
+    copyFileSync(join("scripts", "lib", name), join(dist, "server", name));
+  const entry = join(dist, "server", "server.js");
+  writeFileSync(
+    entry,
+    "require('./rc71-packaged.cjs').start(require('node:url').pathToFileURL(__filename).href)",
+  );
+  function probe(status) {
+    const env = { ...process.env, ...a.env };
+    const direct = spawnSync(
+      process.execPath,
+      ["-e", "require('./scripts/lib/rc71.cjs').service()"],
+      { env },
+    );
+    const packaged = spawnSync(runtime, [entry], { env });
+    // Run the desktop entry up to its first setPath. Only the Electron shell
+    // and synthetic host identity are substituted in this child.
+    const shell = spawnSync(
+      runtime,
+      [
+        "-e",
+        `
+      const mod=require("node:module"), load=mod._load;
+      const fs=require("node:fs"), read=fs.readFileSync;
+      fs.readFileSync=(p,...args)=>p==="/etc/os-release"?"ID=ubuntu\\nVERSION_ID=22.04":read(p,...args);
+      const os=require("node:os"),info=os.userInfo(),profile=process.env.SIAAS_DATA_DIR;
+      os.userInfo=()=>({...info,homedir:require("node:path").dirname(process.env.SIAAS_INSTALL_DIR)});
+      delete process.env.SIAAS_DATA_DIR;
+      mod._load=function(name,...args){
+        if(name==="electron")return {app:{commandLine:{getSwitchValue:()=>profile},
+          isPackaged:true,getVersion:()=>"1.1.0-rc.9.1",setPath:()=>process.exit(0)}};
+        return load.call(this,name,...args);
+      };
+      require("./desktop/main.cjs");`,
+      ],
+      { env },
+    );
+    assert.equal(shell.status, status, shell.stderr.toString());
+    assert.equal(direct.status, status, direct.stderr.toString());
+    assert.equal(packaged.status, status, packaged.stderr.toString());
+  }
+  const file = join(a.root, ".install.json");
+  const original = readFileSync(file);
+  const key = readFileSync(join(a.root, ".install-key"));
+  probe(0);
+  renameSync(file, file + ".saved");
+  probe(1);
+  renameSync(file + ".saved", file);
+  for (const change of ["ready", "stale", "wrong-id", "invalid-mac"]) {
+    const { data } = JSON.parse(original);
+    if (change === "ready") data.phase = "ready";
+    if (change === "stale") data.receipt = "0".repeat(64);
+    if (change === "wrong-id") data.proof.id = randomUUID();
+    const mac =
+      change === "invalid-mac"
+        ? "0".repeat(64)
+        : createHmac("sha256", key).update(JSON.stringify(data)).digest("hex");
+    writeFileSync(file, JSON.stringify({ data, mac }));
+    probe(1);
+  }
+  writeFileSync(file, original);
+  probe(0);
+  const token = a.invoke().confirmation;
+  for (const phase of [
+    "intent",
+    "disabled",
+    "verified",
+    "cleared",
+    "retired",
+  ]) {
+    a.invoke(token, 0, phase);
+    probe(1);
+  }
 });

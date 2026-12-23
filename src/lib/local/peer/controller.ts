@@ -99,6 +99,10 @@ export function peerController(db: LocalDatabase) {
   let cached: { refresh: string; token: string; expires: number } | undefined;
   let rotating: string | undefined;
   async function execute(cmd: z.infer<typeof command>, signal: AbortSignal) {
+    if (cmd.action === "peerForget" && store.resumeForget(cmd.thumb)) {
+      cached = undefined;
+      return summary();
+    }
     if (cmd.action === "peerForget" && cmd.thumb === null) {
       // A damaged record can only be removed by explicit recovery.
       let damaged = false;
@@ -109,7 +113,7 @@ export function peerController(db: LocalDatabase) {
       }
       if (!damaged) throw Error();
       cached = undefined;
-      store.forget();
+      store.forget(cmd.thumb);
       return summary();
     }
     const p = await load();
@@ -141,7 +145,7 @@ export function peerController(db: LocalDatabase) {
       throw Error();
     if (cmd.action === "peerForget") {
       cached = undefined;
-      store.forget();
+      store.forget(cmd.thumb);
       return summary();
     }
     if (cmd.action === "peerDiscover" || cmd.action === "peerCall") {

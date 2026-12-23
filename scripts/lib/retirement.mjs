@@ -133,7 +133,8 @@ function inventory(item) {
   const [main, auth, peer] = contents(item);
   const keys = [],
     clients = [];
-  let endpoint;
+  let endpoint,
+    removing = false;
   if (auth || peer) {
     if (!main) reject();
     const owner = profileBinding(item);
@@ -194,6 +195,15 @@ function inventory(item) {
       const sql = database(join(item.profile, "rc9-peer.sqlite"));
       try {
         sql.exec("BEGIN");
+        // An owner may still need to reconcile a committed trust removal.
+        if (
+          sql
+            .prepare(
+              "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='peer_removal'",
+            )
+            .get()
+        )
+          removing = !!sql.prepare("SELECT 1 FROM peer_removal").get();
         const rows = sql
           .prepare(
             "SELECT owner,thumb_hash,destination,live FROM peer_keys ORDER BY thumb_hash LIMIT 4097",
@@ -226,7 +236,7 @@ function inventory(item) {
       }
     }
   }
-  return { keys, clients, endpoint };
+  return { keys, clients, endpoint, removing };
 }
 function listener(endpoint) {
   // Liveness only. Revocation proof is the verified destination store below.
@@ -269,6 +279,7 @@ function wrappingKey(item) {
 }
 function planFor(item, seal, launcher) {
   const local = inventory(item);
+  if (local.removing) reject();
   const wrapping = wrappingKey(item);
   if (!!wrapping !== local.keys.some((k) => k.live)) reject();
   const other = rootFor(
@@ -447,26 +458,57 @@ function hasOwner(profile) {
     db.close();
   }
 }
-async function destination(plan, clear) {
+const pendingProof = (reason, ids = []) => ({
+  pending: reason,
+  revokeInDestinationSettings: ids,
+});
+async function destination(plan, finish) {
   const b = plan.peer;
   if (!b) {
-    clear();
-    return true;
+    finish();
+    return;
   }
+  let committing = false;
+  try {
+    return await withDestination(plan, b, () => {
+      committing = true;
+      finish();
+    });
+  } catch (e) {
+    // Refuse ambiguous identities. Distinguish temporary proof outages
+    // from failures of the local state transition or its commit.
+    if (
+      !committing &&
+      (e.errcode === 5 || ["ENOENT", "EACCES", "EBUSY"].includes(e.code))
+    )
+      return pendingProof("destination-unavailable");
+    throw e;
+  }
+}
+async function withDestination(plan, b, finish) {
   const root = rootFor(b.slot);
+  if (!present(root)) return pendingProof("destination-unavailable");
   const { item, seal } = activation(root);
   if (seal !== b.seal || item.binding.id !== b.id) reject();
-  same(contents(item), b.stores);
+  const stores = contents(item);
+  if (stores.some((id, i) => !id && b.stores[i]))
+    return pendingProof("destination-unavailable");
+  same(stores, b.stores);
   const lease = policy.admit(root, item);
   try {
-    if (!hasOwner(item.profile)) return false;
+    if (!hasOwner(item.profile)) return pendingProof("destination-offline");
     const remote = inventory(item);
     if (b.to.length) {
-      if (!remote.endpoint?.enabled) return false;
+      if (!remote.endpoint?.enabled)
+        return pendingProof("listener-unavailable");
       if (b.to.some((k) => k.destination !== remote.endpoint.name)) reject();
-      await listener(remote.endpoint);
+      try {
+        await listener(remote.endpoint);
+      } catch {
+        return pendingProof("listener-unavailable");
+      }
     }
-    // Pin the final destination snapshot through the local clear. A read
+    // Pin the final destination snapshot through the retirement commit. A read
     // transaction in rollback-journal mode prevents a concurrent commit.
     const readers = [];
     try {
@@ -483,19 +525,22 @@ async function destination(plan, clear) {
       if (activation(root).seal !== seal) reject();
       same(contents(item), b.stores);
       same(current.endpoint, remote.endpoint);
-      if (!hasOwner(item.profile)) return false;
-      if (
-        linked(plan.keys, current.clients).length ||
-        current.clients.some((c) => b.outgoing.some((o) => o.id === c.id)) ||
-        current.keys.some((k) => k.live)
-      )
-        return false;
+      if (!hasOwner(item.profile)) return pendingProof("destination-offline");
+      const outstanding = current.clients
+        .filter(
+          (c) =>
+            plan.keys.some((k) => k.key === c.key) ||
+            b.outgoing.some((o) => o.id === c.id),
+        )
+        .map((c) => c.id);
+      if (outstanding.length) return pendingProof("registration", outstanding);
+      if (current.removing || current.keys.some((k) => k.live))
+        return pendingProof("destination-trust");
       same(
         current.keys,
         b.from.map((k) => ({ ...k, live: 0 })),
       );
-      clear();
-      return true;
+      finish();
     } finally {
       for (const r of readers) r.close();
     }
@@ -612,7 +657,12 @@ export async function retire(argv) {
       same(contents(item), plan.stores);
       const key = wrappingKey(item);
       if (["cleared", "retired"].includes(phase)) {
-        if (key || inventory(item).keys.some((k) => k.live)) reject();
+        const current = inventory(item);
+        if (key || current.removing) reject();
+        same(
+          current.keys,
+          plan.keys.map((k) => ({ ...k, live: 0 })),
+        );
       } else if (key || phase !== "verified") same(key, plan.wrapping);
       if (["active", "intent", "disabled"].includes(phase))
         same(inventory(item).keys, plan.keys);
@@ -668,22 +718,21 @@ export async function retire(argv) {
       advance("disabled");
     }
     disabled(item, plan);
-    if (phase === "disabled" || phase === "verified") {
-      if (
-        !(await destination(plan, () => {
-          if (phase === "disabled") advance("verified");
-          forget(item, plan, check);
-          advance("cleared");
-        }))
-      )
-        return result();
-    }
-    if (phase === "cleared") {
+    // A resumed clear has no authority to finish on historical proof.
+    // Keep sibling admission and both destination readers through COMMIT.
+    const pending = await destination(plan, () => {
+      if (phase === "disabled") advance("verified");
+      if (phase === "verified") {
+        forget(item, plan, check);
+        advance("cleared");
+      }
+      if (phase !== "cleared") reject();
       check();
       if (present(path)) unlinkSync(path);
       if (present(path)) reject();
       advance("retired");
-    }
+    });
+    if (pending) return { ...result(), ...pending };
     return result();
   } finally {
     for (const h of handles.reverse()) h.close();

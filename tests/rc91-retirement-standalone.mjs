@@ -9,11 +9,11 @@ import { exchange } from "../src/lib/local/peer/oauth.ts";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, renameSync } from "node:fs";
 const a = await desktop(),
   b = await desktop(true, a);
 const first = installation(a.dir, false, true, true),
-  second = installation(a.dir, true);
+  second = installation(a.dir, true, false, true);
 const route = "/api/local/mcp-server";
 const admin = (f, action, data = {}, expected = 200) =>
   f.get(route, { action, ...data }, expected);
@@ -127,6 +127,20 @@ try {
   console.log(
     "PASS offline pending, reverse revocation at A, trust preserved, cold backend denied",
   );
+  second.control("status", "stopped");
+  const journal = join(second.root, ".install.json");
+  renameSync(journal, journal + ".saved");
+  try {
+    second.control("start", "unavailable");
+    await assert.rejects(b.start());
+    await b.stop();
+  } finally {
+    renameSync(journal + ".saved", journal);
+  }
+  second.control("status", "stopped");
+  console.log(
+    "PASS F2 missing direct activation refuses compiled backend and headless admission",
+  );
   second.invoke(second.invoke().confirmation, 1);
   assert.equal(second.invoke().phase, "active");
   console.log(
@@ -152,7 +166,42 @@ try {
   first.invoke(token, 0, "peer");
   assert.equal(first.invoke().phase, "verified");
   assert(existsSync(key));
-  assert.equal(first.invoke(token).phase, "retired");
+  for (const boundary of ["cleared", "launcher"]) {
+    first.invoke(token, 0, boundary);
+    assert.equal(first.invoke().phase, "cleared");
+    assert(!existsSync(key));
+    const { id: late } = await admin(b, "register", {
+      client: { ...extra, thumb },
+    });
+    await b.stop();
+    const offline = first.invoke(token, 2);
+    assert.equal(offline.phase, "cleared");
+    assert.equal(offline.pending, "destination-offline");
+    await b.start();
+    await admin(b, "start");
+    const blocker = new DatabaseSync(join(second.profile, "rc9-peer.sqlite"));
+    try {
+      blocker.exec("BEGIN EXCLUSIVE");
+      assert.equal(first.invoke(token, 2).pending, "destination-unavailable");
+    } finally {
+      blocker.close();
+    }
+    const pending = first.invoke(token, 2);
+    assert.equal(pending.phase, "cleared");
+    assert.equal(pending.pending, "registration");
+    assert.deepEqual(pending.revokeInDestinationSettings, [late]);
+    assert.deepEqual(
+      new Set((await admin(b, "status")).clients.map((c) => c.id)),
+      new Set([third, late]),
+    );
+    assert.equal(existsSync(first.launcher), boundary === "cleared");
+    await admin(b, "revoke", { id: late });
+  }
+  console.log(
+    "PASS F1 offline and fresh same-key IDs pending before and after launcher unlink",
+  );
+  const receipt = first.invoke(token);
+  assert.equal(receipt.phase, "retired");
   assert(!existsSync(key));
   assert.deepEqual(history(), spent);
   assert.equal(first.invoke(token).phase, "retired");
@@ -173,6 +222,8 @@ try {
   console.log(
     "PASS wrong-ID success refused, revoked refresh rejected, re-registration blocks resume, history and survivor preserved",
   );
+  await b.stop();
+  assert.deepEqual(first.invoke(token), receipt);
 } finally {
   await b.close();
   await a.close();

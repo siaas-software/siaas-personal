@@ -453,3 +453,17 @@ cases("retired direct activation cannot be repaired or launched by retry", ({
   assert.deepEqual(receipts.map(sum), before);
   assert.deepEqual(calls(), once);
 });
+cases("F2 service refuses ready after current.json publication, then accepts completed retry", ({run, ok, journal, current, root}) => {
+  const interrupted=run("current.json");
+  assert.equal(interrupted.status,89,interrupted.stderr);
+  const item=policy.record(current);
+  const probe=()=>spawnSync(process.execPath,["-e","require('./scripts/lib/rc71.cjs').service()"],{env:{
+    SIAAS_INSTALL_DIR:root,SIAAS_DATA_DIR:item.profile,SIAAS_INSTALLATION_ID:item.binding.id
+  }}).status;
+  assert.equal(policy.record(journal).data.phase,"ready");
+  assert.doesNotThrow(()=>policy.verify(root,item.profile));
+  assert.equal(probe(),1);
+  ok();
+  assert.equal(policy.record(journal).data.phase,"done");
+  assert.equal(probe(),0);
+});

@@ -407,6 +407,9 @@ function service() {
     process.env.SIAAS_INSTALLATION_ID !== item.binding.id
   )
     reject();
+  // Installer recovery can verify a binding before its final journal commit.
+  // Service admission must also witness that commit.
+  activation(root, item);
   hold(root, item);
   return profile;
 }
