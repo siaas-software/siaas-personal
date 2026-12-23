@@ -28,7 +28,7 @@ relocateServer(".next/standalone");
 cpSync(".next/static", ".next/standalone/.next/static", { recursive: true });
 if (existsSync("public"))
   cpSync("public", ".next/standalone/public", { recursive: true });
-console.log("RC9 desktop build prepared for a verified installation.");
+console.log("RC9.1 desktop build prepared for a verified installation.");
 
 // Bundle the isolated parser with its pure-JavaScript dependencies for source installs.
 await buildStructuredParser();

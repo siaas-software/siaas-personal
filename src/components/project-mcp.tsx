@@ -1,4 +1,5 @@
 "use client";
+import { PersonalOperations } from "./personal-operations";
 import { Select } from "@fluentui/react-components";
 import { Button, Checkbox } from "@fluentui/react-components";
 import { AdvancedDisclosure, CapabilitySwitch } from "./settings-controls";
@@ -89,6 +90,11 @@ export function ProjectMcp({
   return (
     <fieldset className="ds-project-settings" disabled={busy}>
       <legend>{t("MCP connections", "Connessioni MCP")}</legend>
+      <PersonalOperations
+        key={projectId}
+        project={projectId}
+        italian={italian}
+      />
       <AdvancedDisclosure title={t("Add connection", "Aggiungi connessione")}>
         <form
           onSubmit={(e) => {

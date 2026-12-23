@@ -152,7 +152,7 @@ test('explicit RC versions validate while stable discovery rejects prereleases',
 
 test("RC maintenance revisions preserve numeric ordering and stable isolation", () => {
   const versions = ["1.1.0-rc.7", "1.1.0-rc.7.0", "1.1.0-rc.7.1",
-    "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.7.10", "1.1.0-rc.8", "1.1.0-rc.9", "1.1.0"];
+    "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.7.10", "1.1.0-rc.8", "1.1.0-rc.9", "1.1.0-rc.9.1", "1.1.0"];
   for (const [i, version] of versions.entries()) {
     assert(releaseVersion(version));
     for (const [j, other] of versions.entries()) assert.equal(compareVersions(version, other), Math.sign(i-j));
@@ -164,6 +164,7 @@ test("RC maintenance revisions preserve numeric ordering and stable isolation", 
 
 test("RC7.1 has exactly two planned targets, legacy sources keep six", async () => {
   const version = "1.1.0-rc.7.1";
+  assert.deepEqual(releaseTargets("1.1.0-rc.9.1"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.9"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.8"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.7.2.1"), ["win32-x64", "linux-x64"]);
@@ -183,9 +184,9 @@ test("RC7.1 has exactly two planned targets, legacy sources keep six", async () 
 });
 
 test("RC9 builder and isolated desktop launcher agree on application identity", async () => {
-  assert.equal(builder.appId, "it.siaas.desktop.rc9");
-  assert.equal(builder.productName, "SIAAS Personal RC9");
-  assert.equal(builder.linux.executableName, "siaas-rc9");
+  assert.equal(builder.appId, "it.siaas.desktop.rc91");
+  assert.equal(builder.productName, "SIAAS Personal RC9.1");
+  assert.equal(builder.linux.executableName, "siaas-rc91");
   const home = await mkdtemp(join(tmpdir(), "rc9-identity-"));
   try {
     const source = join(home, policy.leaf, "versions", "candidate");

@@ -43,7 +43,7 @@ const newer = (a, b) => compareVersions(a, b) > 0;
 async function install() {
   emit(
     "checking",
-    proof ? "Checking RC9. Ensure at least 10 GB free disk space." : "Checking the public stable release. Ensure at least 10 GB free disk space.",
+    proof ? `Checking SIAAS Personal ${policy.version} (${policy.slot(root)}). Ensure at least 10 GB free disk space.` : "Checking the public stable release. Ensure at least 10 GB free disk space.",
   );
   const args = process.argv;
   const manifestFile = args.includes("--manifest")
@@ -137,7 +137,7 @@ async function install() {
       policy.bind(proof, next);
       policy.verify(root, next.profile);
       launcher(next);
-      emit("completed", "Activated isolated RC9");
+      emit("completed", `Activated SIAAS Personal ${policy.version} (${policy.slot(root)})`);
       if (!cliInstallOnly) await launch(next);
       else
         console.log(
@@ -205,6 +205,17 @@ try {
 }
 async function main() {
   const argv = process.argv.slice(3);
+  if (action === "retire") {
+    try {
+      const { retire } = await import("./lib/retirement.mjs");
+      const result = await retire(argv);
+      console.log(JSON.stringify(result));
+      if (result.phase !== "retired" && argv.length > 3) process.exitCode = 2;
+      return;
+    } catch {
+      throw Error("Retirement unavailable. Preserve both installations. Check identity, ownership, shutdown and destination revocation before resuming.");
+    }
+  }
   const index = argv.indexOf("--manifest");
   const input =
     index < 0
@@ -214,7 +225,7 @@ async function main() {
     throw Error("CLI lifecycle native acceptance unavailable on this target.");
   const active = installed();
   if (
-    import.meta.filename.split(/[\\\/]/).includes(policy.leaf) &&
+    import.meta.filename.split(/[\\\/]/).some(part => part === policy.leaf || part === policy.secondaryLeaf) &&
     !import.meta.filename.startsWith(
       join(root, "versions") + (process.platform === "win32" ? "\\" : "/"),
     ) &&
@@ -223,10 +234,11 @@ async function main() {
     policy.reject();
   // Earlier isolated installations, including interrupted roots without a
   // binding, must never enter the legacy shared-profile lifecycle.
-  const isolated = ["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", policy.version];
+  const isolated = ["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9", policy.version];
   const reserved =
     root.split(/[\\/]/).some((part) =>
       isolated.some((v) => part.toLowerCase() === ".siaas-personal-" + v)) ||
+    root.split(/[\\/]/).some(part => part.toLowerCase() === policy.secondaryLeaf) ||
     isolated.includes(active?.version) ||
     isolated.includes(input?.version) ||
     active?.binding;
@@ -290,6 +302,10 @@ async function main() {
     return;
   }
   if (action === "launch") {
+    if (reserved) {
+      policy.directRoot(root);
+      if (argv.length) policy.reject();
+    }
     await launch(installed());
     return;
   }

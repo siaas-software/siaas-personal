@@ -2,7 +2,7 @@ import { options } from "./settings";
 import { provision, publicIdentity, serverIdentity } from "./certificate";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { privateStore } from "../profile-owner";
 import { requireDesktop } from "../application";
@@ -176,7 +176,7 @@ const grantRequest = z.strictObject({
   state: z.string().regex(/^[\x21-\x7e]{16,512}$/),
   dpop_jkt: fingerprint.optional(),
 });
-const base = { client_id: appId, resource: z.string() };
+const base = { client_id: appId, resource: z.string(), siaas_peer: fingerprint.optional() };
 const exchange = z.discriminatedUnion("grant_type", [
   z.strictObject({
     ...base,
@@ -225,7 +225,14 @@ type Session = {
 const rotationLimit = 4096;
 const retainedLimit = 32 * rotationLimit;
 const callLimit = 100000;
+// Stateless reservation avoids a cross-profile registry and races during enrollment.
+export function instancePort(secondary: boolean, port: number) {
+  return Number.isInteger(port) && port >= 1024 && port <= 65535 &&
+    secondary === (port >= 28000 && port <= 28999);
+}
 export class Security {
+  private readonly secondary: boolean;
+  private readonly profileBinding: string;
   private readonly sql;
   private pending = new Map<string, Consent>();
   private codes = new Map<string, Ticket>();
@@ -234,6 +241,7 @@ export class Security {
     private readonly directory: string,
     private interactive: boolean,
   ) {
+    this.secondary = basename(dirname(directory)) === ".siaas-personal-1.1.0-rc.9.1-secondary";
     const file = statSync(join(directory, "siaas.sqlite"), { bigint: true });
     const binding = digest(
       [
@@ -243,6 +251,7 @@ export class Security {
         process.env.SIAAS_INSTALLATION_ID ?? "",
       ].join("|"),
     );
+    this.profileBinding = binding;
     const sql = (this.sql = privateStore(
       directory,
       "authorization",
@@ -265,7 +274,7 @@ export class Security {
           .prepare("INSERT OR IGNORE INTO config VALUES(1,?,?)")
           .run(
             binding,
-            JSON.stringify({ enabled: false, host: "127.0.0.1", port: 8976 }),
+            JSON.stringify({ enabled: false, host: "127.0.0.1", port: this.secondary ? 28976 : 8976 }),
           );
       }
       if (
@@ -280,13 +289,15 @@ export class Security {
     }
   }
   config() {
-    return settings.parse(
+    const current = settings.parse(
       JSON.parse(
         String(
           this.sql.prepare("SELECT value FROM config WHERE id=1").get()?.value,
         ),
       ),
     );
+    if (!instancePort(this.secondary, current.port)) throw Error("Invalid instance port");
+    return current;
   }
   private certificate() {
     const row = this.sql.prepare("SELECT pem FROM identity WHERE id=1").get();
@@ -309,6 +320,13 @@ export class Security {
         )
         .get(Date.now()) !== undefined
     );
+  }
+  // Public, per-activation discriminator. No filesystem or local control identity.
+  get peerMetadata() {
+    return {
+      siaas_instance: this.secondary ? "secondary" : "primary",
+      siaas_peer: digest(JSON.stringify(["siaas-peer-v1", this.profileBinding, this.issuer, this.certificate()?.fingerprint])),
+    };
   }
   get issuer() {
     return "https://127.0.0.1:" + this.config().port;
@@ -418,6 +436,7 @@ export class Security {
         let result;
         this.sql.exec("BEGIN IMMEDIATE");
         try {
+          if (!instancePort(this.secondary, cmd.settings.port)) throw Error("Invalid instance port");
           const old = this.config();
           if (
             old.port !== cmd.settings.port &&
@@ -456,6 +475,8 @@ export class Security {
       }
       case "register": {
         const c = cmd.client;
+        if (!instancePort(this.secondary, Number(new URL(c.redirect).port)))
+          throw Error("Invalid instance callback");
         const seen = new Set<string>();
         for (const r of c.rights) {
           const key = JSON.stringify([
@@ -528,6 +549,7 @@ export class Security {
         : Array.from(this.access.values(), (s) => [s.client, s.expires]),
     );
     return {
+      instance: this.secondary ? "secondary" : "primary",
       settings: this.config(),
       damaged,
       certificate: certificate && { ...certificate, valid },
@@ -627,6 +649,7 @@ export class Security {
       c = await this.credential(id, jwt, "/token");
     signal.throwIfAborted();
     const binding = this.binding(id, c);
+    if (q.siaas_peer !== undefined && (c.mode === "bearer" || q.siaas_peer !== this.peerMetadata.siaas_peer)) throw Error();
     if (
       q.resource !== this.resource ||
       binding !== this.binding(id, this.client(id))
@@ -713,6 +736,10 @@ export class Security {
     );
     this.access.set(digest(access), { client: id, scope, expires, binding });
     return {
+      ...(q.siaas_peer !== undefined && c.mode !== "bearer" ? {
+        ...this.peerMetadata, iss:this.issuer, resource:this.resource,
+        siaas_jkt:c.thumb, siaas_until:until,
+      } : {}),
       access_token: access,
       token_type: c.mode === "bearer" ? "Bearer" : "DPoP",
       expires_in: Math.floor((expires - now) / 1000),
