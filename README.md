@@ -1,6 +1,16 @@
 # SIAAS Personal
 
-**Development branch · RC9.1 is unpublished.** See the local peer guides in [English](docs/personal-peers-en.md) and [Italian](docs/personal-peers-it.md). [RC8](https://github.com/siaas-software/siaas-personal/releases/tag/v1.1.0-rc.8) remains the public prerelease. RC9 was an internal baseline. The RC7.2 instructions below apply only to that earlier version.
+## Personal 1.1.0-rc.9.1 · Experimental prerelease
+
+Use a fresh profile and synthetic data. RC9 was internal. Keep RC8 and stable installations separate. Follow the [RC9.1 release notes](docs/releases/1.1.0-rc.9.1.md) and [installation checklist](docs/releases/1.1.0-rc.9.1-readiness.md). Use only authenticated assets for that exact version. Windows 11 x64 requires direct installation. Ubuntu 22.04 x64 also permits CLI 0.3.0 for the primary installation. The generic CLI bootstrap follows Latest.
+
+Use one desktop window at a time. Installed peer consent remains unverified. Read the experimental peer guides in [English](docs/personal-peers-en.md) or [Italian](docs/personal-peers-it.md) before considering any connection.
+
+**Italiano.** Usa profili nuovi e dati di prova. Tieni separate RC8 e stabile. Su Windows 11 x64 usa solo l’installazione diretta. Su Ubuntu 22.04 x64 puoi installare l’istanza principale anche tramite CLI 0.3.0. Usa una sola finestra alla volta. Il consenso tra istanze installate resta da verificare.
+
+## Earlier versions
+
+The RC7.2 commands below apply only to that version.
 
 **[RC7.2 is available for isolated testing](https://github.com/siaas-software/siaas-personal/releases/tag/v1.1.0-rc.7.2).** See the [release notes](docs/releases/1.1.0-rc.7.2.md). Use [CLI v0.2.3](https://github.com/siaas-software/siaas-cli/releases/tag/v0.2.3) to verify this release. Stable Latest remains v1.0.0.
 

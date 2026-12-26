@@ -1,6 +1,6 @@
 # Connect two Personal instances
 
-[Italiano](personal-peers-it.md) · Unpublished 1.1.0-rc.9.1 development preview. Use synthetic data only.
+[Italiano](personal-peers-it.md) · Experimental 1.1.0-rc.9.1 reference for synthetic data. Installed peer use, human consent and simultaneous windows are unverified. The grant flow below requires live owner controls. A headless destination cannot approve a new request. Stop if either control is unavailable.
 
 For one instance keep the primary installation. A secondary needs a separate installation and launcher. Check the profile and port in **Settings → MCP Server**. Do not copy or link profiles. A process with your account's privileges can access both.
 
@@ -19,7 +19,7 @@ Listener defaults are 8976 and 28976. Identify any process occupying a port. Dis
 
 **Stop** releases the listener. Disabling also invalidates grants. If shutdown is incomplete use **Retry stop**. **Refresh and verify** checks a saved grant. **Revoke grant** ends the remote grant. **Remove local trust** removes only local material. Revoke the client on the destination too. After certificate replacement verify trust and register a new client.
 
-Use the development CLI 0.3.0 executable from your test kit. Public 0.2.5 lacks these controls. Quit the selected desktop before starting headless. Use `primary` for the other slot or omit the selector to address primary. CLI commands cannot grant access. Provisioning via CLI is limited to the primary Ubuntu route.
+Use the verified CLI 0.3.0 executable for your platform. Public 0.2.5 lacks these controls. Quit the selected desktop before starting headless. Use `primary` for the other slot or omit the selector to address primary. CLI commands cannot grant access. Provisioning via CLI is limited to the primary Ubuntu route.
 
 ```sh
 siaas status personal --instance secondary --json

@@ -1,6 +1,6 @@
 # Collegare due istanze Personal
 
-[English](personal-peers-en.md) · Anteprima di sviluppo 1.1.0-rc.9.1, non pubblicata. Usa solo dati di prova.
+[English](personal-peers-en.md) · Guida sperimentale 1.1.0-rc.9.1 per dati di prova. Collegamento tra installazioni, consenso umano e finestre simultanee restano da verificare. La procedura richiede i controlli attivi di entrambi i proprietari. Una destinazione headless non può approvare nuove richieste. Se manca un controllo, fermati.
 
 ## Scegli il profilo
 
@@ -21,7 +21,7 @@ Le porte predefinite sono 8976 e 28976. Se una porta è occupata, identifica il 
 
 **Arresta** ferma il server. Disabilitarlo invalida anche i consensi. Se compare **Arresto incompleto**, usa **Riprova arresto**. **Rinnova e verifica** controlla un consenso salvato. **Revoca consenso** termina il consenso remoto. **Rimuovi fiducia locale** cancella solo la relazione locale. Revoca il client anche sulla destinazione. Dopo la sostituzione del certificato verifica di nuovo l’impronta e registra un nuovo client.
 
-La CLI di sviluppo 0.3.0 controlla il ciclo di vita, senza concedere permessi. La 0.2.5 pubblicata non offre questi comandi. Chiudi il desktop del profilo prima dell’avvio headless. Usa l’eseguibile di prova, con `--instance primary` o `--instance secondary`. Vedi gli [esempi](personal-peers-en.md#lifecycle).
+La CLI 0.3.0 verificata per la tua piattaforma controlla il ciclo di vita, senza concedere permessi. La 0.2.5 pubblicata non offre questi comandi. Chiudi il desktop del profilo prima dell’avvio headless. Usa l’eseguibile di prova, con `--instance primary` o `--instance secondary`. Vedi gli [esempi](personal-peers-en.md#lifecycle).
 
 ## Ritirare definitivamente una sola installazione
 
