@@ -52,6 +52,12 @@ function checkedHash(path:string, expected: ReturnType<typeof lstatSync>){
   }finally{closeSync(fd);}
 }
 
+// Refuse private WP01 installation trees, including the other slot and
+// its backups. Comparing a path must never require opening the sibling.
+export function privateInstallation(path: string) {
+  return path.split(sep).some(part => /^\.siaas-personal-1\.1\.0-rc\.9\.1(?:-secondary)?$/i.test(part));
+}
+
 export function scanFolder(
   db: LocalDatabase,
   path: string,
@@ -70,7 +76,7 @@ export function scanFolder(
     );
   }
   const data = realpathSync(db.directory);
-  if (inside(data, root))
+  if (inside(data, root) || privateInstallation(root))
     throw new KnowledgeError(
       "Scegli una cartella esterna all’archivio gestito da SIAAS Personal.",
     );

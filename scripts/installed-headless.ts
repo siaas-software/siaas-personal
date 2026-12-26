@@ -20,7 +20,7 @@ import { claimProfile } from "../src/lib/local/profile-owner";
 
 const nonce = () => randomBytes(32).toString("hex");
 const mac = (key: Buffer, value: string) =>
-  createHmac("sha256", key).update(value).digest("hex");
+  createHmac("sha256", key).update(JSON.stringify([process.env.SIAAS_INSTALLATION_ID, value])).digest("hex");
 const valid = (s: string) => /^[a-f0-9]{64}$/.test(s);
 function matches(a: string, b: string) {
   return valid(a) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -59,6 +59,7 @@ function verifyInstallation(directory: string) {
   const root = process.env.SIAAS_INSTALL_DIR!;
   policy.directRoot(root);
   const item = policy.verify(root, directory);
+  policy.activation(root, item);
   if (
     item.headless?.version !== 1 ||
     process.execPath !== item.runtime.node ||
@@ -147,6 +148,7 @@ async function main() {
     throw Error();
   const directory = dataDirectory();
   verifyInstallation(directory);
+  Object.assign(process.env, policy.scratch(process.env.SIAAS_INSTALL_DIR!));
   const file = join(directory, "rc9-control.key");
   if (action !== "start") return control(action, directory, file);
   if (!settings(directory)) return report("disabled");

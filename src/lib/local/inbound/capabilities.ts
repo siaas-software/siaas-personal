@@ -25,7 +25,7 @@ const readForList = new Map(
 export function operationScope(name: string | null) {
   return name && (readForList.get(name) ?? name);
 }
-function inputSchema(operation: Scope) {
+export function inputSchema(operation: Scope) {
   const schema = automatedInputs[operation];
   if (operation.endsWith(".read")) return schema;
   return schema.extend(
@@ -34,6 +34,10 @@ function inputSchema(operation: Scope) {
       : { requestId: appId, expectedRevision: z.number().int().nonnegative() },
   );
 }
+export const listSchema = z.strictObject({
+  project: automatedInputs["projects.read"].shape.project.optional(),
+  offset: z.number().int().min(0).max(1024).optional(),
+});
 const content = (value: unknown) => [
   { type: "text" as const, text: JSON.stringify(value) },
 ];
@@ -118,11 +122,7 @@ export async function dispatch(
         server.registerTool(
           name,
           {
-            inputSchema: z.strictObject({
-              project:
-                automatedInputs["projects.read"].shape.project.optional(),
-              offset: z.number().int().min(0).max(1024).optional(),
-            }),
+            inputSchema: listSchema,
           },
           async ({ offset, project }) => {
             try {

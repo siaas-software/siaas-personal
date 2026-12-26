@@ -8,11 +8,11 @@ import {
   Switch,
 } from "@fluentui/react-components";
 import {
-  CopyRegular,
   ArrowDownloadRegular,
   ArrowSyncRegular,
   AddRegular,
 } from "@fluentui/react-icons";
+import { PublicValue, PeerSettings } from "./mcp-peer-settings";
 import { SettingsRow, SettingsSection } from "./settings-controls";
 import {
   administer,
@@ -32,7 +32,7 @@ export default function McpServerSettings({
   const context = { projects, assistants, t };
   const [data, setData] = useState<Status>(),
     [editing, setEditing] = useState(false),
-    [busy, setBusy] = useState(false);
+    [changing, setBusy] = useState(false);
   const [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [port, setPort] = useState<string>();
@@ -111,20 +111,6 @@ export default function McpServerSettings({
       setBusy(false);
     }
   }
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setMessage(t("Copied", "Copiato"));
-      setError("");
-    } catch {
-      setError(
-        t(
-          "Clipboard unavailable. Select and copy the text manually.",
-          "Appunti non disponibili. Seleziona e copia il testo manualmente.",
-        ),
-      );
-    }
-  }
   if (!data)
     return (
       <section className="panel settings-panel">
@@ -139,6 +125,9 @@ export default function McpServerSettings({
       </section>
     );
   const { settings, certificate: cert, running, clients, pending } = data;
+  const busy = changing || !!data.shutdownPending;
+  const secondary = data.instance === "secondary";
+  const range = secondary ? "28000–28999" : "1024–27999 / 29000–65535";
   const { enabled } = settings;
   const endpoint = "https://" + settings.host + ":" + settings.port + "/mcp";
   const valid = cert?.valid && cert.expires > Date.now();
@@ -152,15 +141,29 @@ export default function McpServerSettings({
       ),
     );
   const toggle = () =>
-    change("configure", { settings: { ...settings, enabled: !enabled } });
+    change(
+      "configure",
+      { settings: { ...settings, enabled: !enabled } },
+      enabled
+        ? t(
+            "Server disabled. Grants invalidated.",
+            "Server disabilitato. Consensi invalidati.",
+          )
+        : t(
+            "Enabled. Choose Start when ready.",
+            "Abilitato. Scegli Avvia quando vuoi.",
+          ),
+    );
   const enabledLabel = t("Enable MCP Server", "Abilita server MCP");
-  const state = !enabled
-    ? t("Disabled", "Disabilitato")
-    : !valid
-      ? t("Certificate error", "Errore certificato")
-      : running
-        ? t("Running", "In esecuzione")
-        : t("Stopped", "Arrestato");
+  const state = data.shutdownPending
+    ? t("Stop incomplete", "Arresto incompleto")
+    : !enabled
+      ? t("Disabled", "Disabilitato")
+      : !valid
+        ? t("Certificate error", "Errore certificato")
+        : running
+          ? t("Running", "In esecuzione")
+          : t("Stopped", "Arrestato");
   const warning = t(
     "Stop the server and invalidate all grants? Clients will need fresh consent.",
     "Arrestare il server e invalidare tutte le autorizzazioni? I client dovranno ottenere un nuovo consenso.",
@@ -171,24 +174,17 @@ export default function McpServerSettings({
       new Blob([cert.pem], { type: "application/x-pem-file" }),
     );
     const link = document.createElement("a");
-    link.download = "siaas-personal-public.pem";
+    link.download =
+      "siaas-personal-" + data.instance + "-" + settings.port + ".pem";
     link.href = url;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
   const connection = (value: string, label: string) => (
-    <div className="mcp-line">
-      <code>{value}</code>
-      <Button
-        aria-label={label}
-        title={label}
-        icon={<CopyRegular />}
-        onClick={() => copy(value)}
-      />
-    </div>
+    <PublicValue key={value} t={t} value={value} label={label} />
   );
   return (
-    <section className="panel settings-panel mcp-settings" aria-busy={busy}>
+    <section className="panel settings-panel mcp-settings" aria-busy={changing}>
       <div className="mcp-line mcp-heading">
         <h2>{t("MCP Server", "Server MCP")}</h2>
         <Badge
@@ -204,11 +200,161 @@ export default function McpServerSettings({
           {state}
         </Badge>
       </div>
+      <div className="mcp-identity">
+        <div>
+          <small>{t("Current profile", "Profilo in uso")}</small>
+          <strong>
+            {secondary
+              ? t("Secondary instance", "Istanza secondaria")
+              : t("Primary instance", "Istanza principale")}
+          </strong>
+        </div>
+        <div>
+          <small>{t("Local port", "Porta locale")}</small>
+          <strong>{settings.port}</strong>
+        </div>
+        <div>
+          <small>{t("Owner", "Gestione")}</small>
+          <strong>Desktop</strong>
+        </div>
+      </div>
+      <details>
+        <summary>{t("Manage instances", "Gestisci istanze")}</summary>
+        <p className="settings-hint">
+          {t(
+            "Each installation opens its own profile. Use the other launcher to switch. Close this desktop before starting the same profile from the CLI.",
+            "Ogni installazione apre il proprio profilo. Per cambiare, avvia l’altra installazione. Chiudi questa finestra prima di avviare lo stesso profilo dalla CLI.",
+          )}
+        </p>
+        <code>siaas status personal --instance {data.instance}</code>
+      </details>
+      <div role="status" className="mcp-pending">
+        {pending.length > 0 &&
+          t("Review incoming requests", "Controlla le richieste in arrivo")}
+      </div>
+      {pending.length > 0 && (
+        <SettingsSection
+          title={t("Authorization requests", "Richieste di autorizzazione")}
+        >
+          {pending.map((req) => {
+            const client = clients.find((c) => c.id === req.client);
+            if (!client) return null;
+            return (
+              <div key={req.id} className="mcp-note mcp-stack">
+                <strong>
+                  {client.name} · {client.mode === "bearer" ? "Bearer" : "DPoP"}
+                </strong>
+                <span>{t("Public client ID", "ID client pubblico")}</span>
+                <code>{client.id}</code>
+                <span>
+                  {t("Exact OAuth callback", "Callback OAuth esatto")}
+                </span>
+                <code>{client.redirect}</code>
+                {client.mode !== "bearer" && (
+                  <>
+                    <span>
+                      {t(
+                        "DPoP public key thumbprint",
+                        "Impronta chiave pubblica DPoP",
+                      )}
+                    </span>
+                    <code>{client.thumb}</code>
+                  </>
+                )}
+                <strong>
+                  {t("Requested permissions", "Permessi richiesti")} ·{" "}
+                  {req.scope}
+                </strong>
+                {client.rights
+                  .filter((r) => req.scope.split(" ").includes(r.operation))
+                  .map((r, i) => (
+                    <span key={i}>
+                      {describe(r, context)} · {r.project} {r.assistant}
+                    </span>
+                  ))}
+                <span>
+                  {t(
+                    "Approve only a connection you just requested. This replaces any previous grant.",
+                    "Approva solo la connessione appena richiesta. Il consenso sostituisce quello precedente.",
+                  )}
+                </span>
+                <div className="mcp-line">
+                  {[false, true].map((allow) => (
+                    <Button
+                      key={String(allow)}
+                      appearance={allow ? "primary" : "secondary"}
+                      disabled={busy || !valid}
+                      onClick={() =>
+                        change(
+                          "consent",
+                          { id: req.id, allow },
+                          allow
+                            ? t("Consent granted", "Consenso concesso")
+                            : t("Request refused", "Richiesta rifiutata"),
+                        )
+                      }
+                    >
+                      {allow ? t("Approve", "Approva") : t("Refuse", "Rifiuta")}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </SettingsSection>
+      )}
+      <PeerSettings t={t} confirm={setConfirm} />
+      {data.shutdownPending && (
+        <div role="alert" className="mcp-note">
+          <p>
+            {t(
+              "Requests are blocked. Complete the stop before restarting or changing settings.",
+              "Richieste bloccate. Completa l’arresto prima di riavviare o modificare le impostazioni.",
+            )}
+          </p>
+          <Button
+            disabled={changing}
+            onClick={() =>
+              change("stop", {}, t("Server stopped", "Server arrestato"))
+            }
+          >
+            {t("Retry stop", "Riprova arresto")}
+          </Button>
+        </div>
+      )}
+      <h3>{t("Receive connections", "Ricevi connessioni")}</h3>
       <p className="settings-hint">
-        {t(
-          "Let approved clients connect to Personal on this device. Outgoing MCP connections stay in project settings.",
-          "Consenti ai client approvati di collegarsi a Personal su questo dispositivo. Le connessioni MCP in uscita restano nelle impostazioni del progetto.",
-        )}
+        {data.shutdownPending
+          ? null
+          : data.damaged
+            ? t(
+                "Recover the certificate before starting.",
+                "Ripristina il certificato prima dell’avvio.",
+              )
+            : !cert
+              ? t(
+                  "First create a certificate below. Then enable the server and choose Start.",
+                  "Crea il certificato qui sotto. Poi abilita il server e scegli Avvia.",
+                )
+              : !valid
+                ? t(
+                    "Disable the server before renewing the certificate.",
+                    "Disabilita il server prima di rinnovare il certificato.",
+                  )
+                : !enabled
+                  ? t(
+                      "Enable the server only to receive requests on this device.",
+                      "Abilita il server solo per ricevere richieste su questo dispositivo.",
+                    )
+                  : !running
+                    ? t(
+                        "Start the server to accept local requests. If the port is occupied, check the other process before retrying.",
+                        "Avvia il server per ricevere richieste locali. Se la porta è occupata, controlla l’altro processo prima di riprovare.",
+                      )
+                    : t(
+                        "Stopping keeps registrations. Disabling also invalidates grants.",
+                        "L’arresto conserva le registrazioni. La disabilitazione invalida anche i consensi.",
+                      )}
       </p>
       {error && (
         <p role="alert" className="mcp-note">
@@ -242,13 +388,26 @@ export default function McpServerSettings({
             <Button
               appearance={running ? "secondary" : "primary"}
               disabled={busy || (!running && !valid)}
-              onClick={() => change(running ? "stop" : "start")}
+              onClick={() =>
+                change(
+                  running ? "stop" : "start",
+                  {},
+                  running
+                    ? t("Server stopped", "Server arrestato")
+                    : t("Server started", "Server avviato"),
+                )
+              }
             >
               {running ? t("Stop", "Arresta") : t("Start", "Avvia")}
             </Button>
           )}
           {running && valid && (
-            <Button disabled={busy} onClick={() => change("restart")}>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                change("restart", {}, t("Server restarted", "Server riavviato"))
+              }
+            >
               {t("Restart", "Riavvia")}
             </Button>
           )}
@@ -264,7 +423,7 @@ export default function McpServerSettings({
       </SettingsRow>
       <SettingsRow
         label={t("Connection endpoint", "Indirizzo di connessione")}
-        hint={"MCP · " + data.revisions.join(" / ")}
+        hint={t("Only on this computer", "Solo su questo computer")}
       >
         {connection(endpoint, t("Copy endpoint", "Copia indirizzo"))}
       </SettingsRow>
@@ -275,6 +434,7 @@ export default function McpServerSettings({
             "Impostazioni avanzate di connessione",
           )}
         </summary>
+        <p className="settings-hint">MCP · {data.revisions.join(" / ")}</p>
         <p className="settings-hint">
           {t(
             "Disable the server before changing port. Use a different port from all client callbacks.",
@@ -282,6 +442,10 @@ export default function McpServerSettings({
           )}
         </p>
         <div className="mcp-line">
+          <p className="settings-hint">
+            {t("Listener and callback ports", "Porte di ascolto e callback")} ·{" "}
+            {range}
+          </p>
           <Field label={t("Port", "Porta")}>
             <Input
               type="number"
@@ -298,6 +462,7 @@ export default function McpServerSettings({
               enabled ||
               !port ||
               !Number.isInteger(+port) ||
+              secondary !== (+port >= 28000 && +port <= 28999) ||
               +port < 1024 ||
               +port > 65535 ||
               +port === settings.port
@@ -319,6 +484,15 @@ export default function McpServerSettings({
           · {data.calls} / 100000
         </p>
       </details>
+      {data.calls >= 99000 && data.calls < 100000 && (
+        <p role="alert">
+          {t(
+            "Calls remaining for this profile",
+            "Chiamate residue per questo profilo",
+          )}{" "}
+          · {100000 - data.calls}
+        </p>
+      )}
       {data.calls >= 100000 && (
         <p role="alert">
           {t(
@@ -427,60 +601,6 @@ export default function McpServerSettings({
           </>
         )}
       </SettingsSection>
-      {pending.length > 0 && (
-        <SettingsSection
-          title={t("Authorization requests", "Richieste di autorizzazione")}
-        >
-          {pending.map((req) => {
-            const client = clients.find((c) => c.id === req.client);
-            if (!client) return null;
-            return (
-              <div key={req.id} className="mcp-note mcp-stack">
-                <strong>
-                  {client.name} · {client.mode === "bearer" ? "Bearer" : "DPoP"}
-                </strong>
-                <code>{client.id}</code>
-                <code>{client.redirect}</code>
-                {client.mode !== "bearer" && <code>{client.thumb}</code>}
-                <span>{req.scope}</span>
-                {client.rights
-                  .filter((r) => req.scope.split(" ").includes(r.operation))
-                  .map((r, i) => (
-                    <span key={i}>
-                      {describe(r, context)} · {r.project} {r.assistant}
-                    </span>
-                  ))}
-                <span>
-                  {t(
-                    "Approve only a connection you just requested. This replaces any previous grant.",
-                    "Approva solo la connessione appena richiesta. Il consenso sostituisce quello precedente.",
-                  )}
-                </span>
-                <div className="mcp-line">
-                  {[false, true].map((allow) => (
-                    <Button
-                      key={String(allow)}
-                      appearance={allow ? "primary" : "secondary"}
-                      disabled={busy || !valid}
-                      onClick={() =>
-                        change(
-                          "consent",
-                          { id: req.id, allow },
-                          allow
-                            ? t("Consent granted", "Consenso concesso")
-                            : t("Request refused", "Richiesta rifiutata"),
-                        )
-                      }
-                    >
-                      {allow ? t("Approve", "Approva") : t("Refuse", "Rifiuta")}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </SettingsSection>
-      )}
       <SettingsSection title={t("Registered clients", "Client registrati")}>
         {!clients.length && (
           <p className="settings-hint">
@@ -509,7 +629,7 @@ export default function McpServerSettings({
                       : t("Consent required", "Consenso richiesto")}
               </span>
               <Button
-                disabled={busy}
+                disabled={changing}
                 onClick={() =>
                   setConfirm({
                     title: t("Revoke client", "Revoca client"),
@@ -526,6 +646,7 @@ export default function McpServerSettings({
                 {t("Revoke", "Revoca")}
               </Button>
             </div>
+            <strong>{t("Public client ID", "ID client pubblico")}</strong>
             {connection(
               c.id,
               t("Copy client ID", "Copia ID client") + " · " + c.name,
@@ -537,7 +658,17 @@ export default function McpServerSettings({
               </summary>
               <div className="mcp-stack">
                 <code>{c.redirect}</code>
-                {c.mode !== "bearer" && <code>{c.thumb}</code>}
+                {c.mode !== "bearer" && (
+                  <>
+                    <span>
+                      {t(
+                        "DPoP public key thumbprint",
+                        "Impronta chiave pubblica DPoP",
+                      )}
+                    </span>
+                    <code>{c.thumb}</code>
+                  </>
+                )}
                 {c.accessUntil && (
                   <span>
                     {t("Access until", "Accesso fino al")} ·{" "}
@@ -575,6 +706,8 @@ export default function McpServerSettings({
         ))}
         {editing && enabled && valid ? (
           <Enrollment
+            key={cert.fingerprint + settings.port}
+            fingerprint={cert.fingerprint}
             context={context}
             port={settings.port}
             busy={busy}
@@ -600,6 +733,7 @@ export default function McpServerSettings({
           </Button>
         )}
       </SettingsSection>
+
       <dialog
         className="modal mcp-dialog"
         ref={dialog}

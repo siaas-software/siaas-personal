@@ -9,7 +9,7 @@ function verifyPackage(root, item, entry, executable) {
   const relative = resources.slice(dist.length + 1).split(sep);
   const suffix =
     process.platform === "darwin"
-      ? ["SIAAS Personal RC9.app", "Contents", "Resources"]
+      ? ["SIAAS Personal RC9.1.app", "Contents", "Resources"]
       : ["resources"];
   if (
     !resources.startsWith(dist + sep) ||

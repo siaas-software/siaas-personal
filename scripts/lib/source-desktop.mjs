@@ -17,21 +17,21 @@ export function executable(path) {
   if (!existsSync(base))
     throw Error(
       path.includes(policy.leaf)
-        ? "Incomplete RC9 installation. Preserve the directory for manual recovery."
+        ? `Incomplete SIAAS Personal ${policy.version} (${path.split(/[\\/]/).includes(policy.secondaryLeaf) ? "secondary" : "primary"}) installation. Preserve the directory for manual recovery.`
         : "The installed application is incomplete. Rerun the installer.",
     );
   const isolated = path.includes(policy.leaf);
   const suffix =
     process.platform === "win32"
       ? isolated
-        ? "SIAAS Personal RC9.exe"
+        ? "SIAAS Personal RC9.1.exe"
         : "SIAAS Personal.exe"
       : process.platform === "darwin"
         ? isolated
-          ? "SIAAS Personal RC9.app/Contents/MacOS/SIAAS Personal RC9"
+          ? "SIAAS Personal RC9.1.app/Contents/MacOS/SIAAS Personal RC9.1"
           : "SIAAS Personal.app/Contents/MacOS/SIAAS Personal"
         : isolated
-          ? "siaas-rc9"
+          ? "siaas-rc91"
           : "siaas";
   const match = readdirSync(base, { withFileTypes: true })
     .filter((e) => e.isDirectory())
@@ -109,16 +109,18 @@ export function createSourceDesktop({ root, installed, folder }) {
         JSON.stringify(item)
       )
         policy.reject();
+      policy.activation(root, item);
       policy.identity(executable(folder(item)), true);
     };
     recheck();
+    const admission = item.binding ? policy.admit(root, item) : null;
     let locked = false,
       releaseLock = true;
-    if (item.cliManaged === 1) {
-      mkdirSync(join(root, ".operation-lock"));
-      locked = true;
-    }
     try {
+      if (item.cliManaged === 1) {
+        mkdirSync(join(root, ".operation-lock"));
+        locked = true;
+      }
       await verifyRuntime(item.runtime, item.runtime?.version);
       recheck();
       const manager = join(folder(item), "scripts", "source-manager.mjs");
@@ -130,6 +132,7 @@ export function createSourceDesktop({ root, installed, folder }) {
           stdio: "ignore",
           env: {
             ...runtimeEnv(item.runtime.node),
+            ...(item.binding ? policy.scratch(root) : {}),
             SIAAS_INSTALL_DIR: root,
             SIAAS_SOURCE_MANAGER: manager,
             ...(item.binding ? { SIAAS_INSTALLATION_ID: item.binding.id } : {}),
@@ -158,6 +161,7 @@ export function createSourceDesktop({ root, installed, folder }) {
         releaseLock = true;
       } else child.unref();
     } finally {
+      admission?.close();
       if (locked && releaseLock)
         rmSync(join(root, ".operation-lock"), { recursive: true });
     }

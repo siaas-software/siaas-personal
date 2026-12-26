@@ -4,11 +4,11 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { runInNewContext } = require("node:vm");
 
-function startIdentity(profile = "", platform = "linux", admitted = true) {
-  const events = [];
+function startIdentity(profile = "", platform = "linux", admitted = true, events = [], refuseLease = false) {
+  const verified = { binding: { root: "/install", id: "owned" }, folder: "current" };
   const app = {
     isPackaged: true,
-    getVersion: () => "1.1.0-rc.9",
+    getVersion: () => "1.1.0-rc.9.1",
     commandLine: { getSwitchValue: () => profile },
     getPath: (name) => {
       assert.equal(name, "appData");
@@ -26,17 +26,25 @@ function startIdentity(profile = "", platform = "linux", admitted = true) {
       process: {
         platform,
         env: { SIAAS_INSTALL_DIR: "/install", SIAAS_INSTALLATION_ID: "owned" },
-        execPath: "/install/versions/current/dist/siaas-rc9",
+        execPath: "/install/versions/current/dist/siaas-rc91",
       },
       require: (name) => {
         if (name === "../scripts/lib/rc71.cjs")
           return {
-            version: "1.1.0-rc.9",
+            version: "1.1.0-rc.9.1",
             requireLinuxDesktop: () => { if (!admitted) throw Error("unsupported desktop"); },
-            identity: () => {},
+            activation: () => {}, directRoot: () => {}, present: () => true, identity: () => {},
             verify: (root, path) => {
               if (path !== "/isolated-profile") throw Error("unbound");
-              return { binding: { root, id: "owned" }, folder: "current" };
+              assert.equal(root, verified.binding.root);
+              events.push(["verify", root]);
+              return verified;
+            },
+            hold: (root, item) => {
+              assert.strictEqual(item, verified);
+              assert.equal(root, verified.binding.root);
+              events.push(["hold", root, item.binding.id]);
+              if (refuseLease) throw Error("lease refused");
             },
           };
         if (name === "electron") return { app };
@@ -57,21 +65,43 @@ test("no implicit stable profile or unverified override", () => {
 
 test("an explicit Electron profile stays isolated from existing user data", () => {
   assert.deepEqual(startIdentity("/isolated-profile"), [
+    ["verify", "/install"],
+    ["hold", "/install", "owned"],
     ["userData", "/isolated-profile"],
     ["sessionData", "/isolated-profile"],
-    ["name", "SIAAS Personal RC9"],
+    ["logs", "/isolated-profile/logs"],
+    ["crashDumps", "/isolated-profile/crashDumps"],
+    ["name", "SIAAS Personal RC9.1"],
   ]);
 });
 
 test("Windows uses the packaged application identity without changing the data profile", () => {
   assert.deepEqual(startIdentity("/isolated-profile", "win32"), [
+    ["verify", "/install"],
+    ["hold", "/install", "owned"],
     ["userData", "/isolated-profile"],
     ["sessionData", "/isolated-profile"],
-    ["name", "SIAAS Personal RC9"],
-    ["appId", "it.siaas.desktop.rc9"],
+    ["logs", "/isolated-profile/logs"],
+    ["crashDumps", "/isolated-profile/crashDumps"],
+    ["name", "SIAAS Personal RC9.1"],
+    ["appId", "it.siaas.desktop.rc91"],
   ]);
 });
 
 test("desktop admission runs before profile selection", () => {
   assert.throws(() => startIdentity("", "linux", false), /unsupported desktop/);
 });
+
+for (const platform of ["linux", "win32"]) {
+  test(`lease refusal leaves the ${platform} profile untouched`, () => {
+    const events = [];
+    assert.throws(
+      () => startIdentity("/isolated-profile", platform, true, events, true),
+      /lease refused/,
+    );
+    assert.deepEqual(events, [
+      ["verify", "/install"],
+      ["hold", "/install", "owned"],
+    ]);
+  });
+}

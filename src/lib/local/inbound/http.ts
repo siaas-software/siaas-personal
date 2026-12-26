@@ -96,6 +96,7 @@ async function handle(
       });
     if (url === "/.well-known/oauth-authorization-server")
       return json(200, {
+        ...auth.peerMetadata,
         issuer,
         authorization_endpoint: issuer + "/authorize",
         token_endpoint: issuer + "/token",

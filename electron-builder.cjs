@@ -1,6 +1,6 @@
 module.exports = {
-  appId: "it.siaas.desktop.rc9",
-  productName: "SIAAS Personal RC9",
+  appId: "it.siaas.desktop.rc91",
+  productName: "SIAAS Personal RC9.1",
   copyright: "Copyright © 2026 Davide Abbatiello",
   directories: { app: ".desktop/app", output: "dist", buildResources: "build" },
   files: [
@@ -39,7 +39,7 @@ module.exports = {
     category: "Office",
     syncDesktopName: true,
     icon: "build/icon.png",
-    executableName: "siaas-rc9",
+    executableName: "siaas-rc91",
     maintainer: "Davide Abbatiello",
   },
 };

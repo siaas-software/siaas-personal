@@ -21,14 +21,14 @@ import policy from "../scripts/lib/rc71.cjs";
 const { version, leaf, runtimeVersion } = policy;
 const sum = (path) =>
   createHash("sha256").update(readFileSync(path)).digest("hex");
-const cases = (name, fn) =>
+const cases = (name, fn, target = leaf) =>
   test(
     name,
     { skip: process.platform !== "linux" || process.arch !== "x64" },
     (t) => {
       const home = mkdtempSync(join(tmpdir(), "install test-"));
       t.after(() => rmSync(home, { recursive: true, force: true }));
-      const root = join(home, leaf),
+      const root = join(home, target),
         prepared = join(home, "input"),
         src = join(home, "app"),
         log = join(home, "calls"),
@@ -84,7 +84,7 @@ const cases = (name, fn) =>
  const r="dist/unpacked/resources/";
  fs.mkdirSync(r+"server",{recursive:true});fs.mkdirSync(r+"runtime");
  step("package");
- fs.writeFileSync("dist/unpacked/siaas-rc9","#!/bin/sh\\nexit 0\\n",{mode:0o755});
+ fs.writeFileSync("dist/unpacked/siaas-rc91","#!/bin/sh\\nexit 0\\n",{mode:0o755});
  fs.writeFileSync(r+"app.asar","fixture");
  fs.writeFileSync(r+"server/headless.cjs","fixture");
  fs.writeFileSync(r+"server/server.js","fixture");
@@ -192,15 +192,23 @@ const cases = (name, fn) =>
       assert.equal(readFileSync(previous, "utf8"), "keep");
     },
   );
+cases("secondary installer binds its own launcher and receipt", ({root,ok,current}) => {
+  assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]1 [(]secondary[)]/);
+  const item = policy.verify(root, join(root, "profile"));
+  assert.equal(item.binding.instance, "secondary");
+  assert(readFileSync(join(root, "launch-rc.sh"), "utf8").includes(root));
+  assert.equal(policy.record(current).binding.id, item.binding.id);
+  assert(!existsSync(join(dirname(root),leaf)));
+}, policy.secondaryLeaf);
 const once = ["ci", "desktop:build", "desktop:prepare", "package"];
 cases(
   "clean isolated side-by-side installation, repeat and owned cleanup",
   ({ root, ok, calls, current, put, run }) => {
-    ok();
+    assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]1 [(]primary[)]/);
     const before = sum(current);
     put(join(root, "profile", "keep"), "owned");
     put(join(root, "stage-foreign", "keep"), "foreign");
-    ok();
+    assert.match(ok(), /1[.]1[.]0-rc[.]9[.]1 [(]primary[)] is already installed/);
     assert.equal(sum(current), before);
     assert.deepEqual(calls(), once);
     assert.deepEqual(
@@ -213,7 +221,7 @@ cases(
         root,
         "versions",
         policy.record(current).folder,
-        "dist/unpacked/siaas-rc9",
+        "dist/unpacked/siaas-rc91",
       ),
       "mutated",
     );
@@ -423,3 +431,39 @@ for (const kind of [
     },
   );
 }
+cases("retired direct activation cannot be repaired or launched by retry", ({
+  root, home, ok, run, calls, journal, current,
+}) => {
+  ok();
+  const item = policy.record(current);
+  const receipts = [current, journal, join(item.profile, ".rc71-owner.json")];
+  const before = receipts.map(sum);
+  function retire(...args) {
+    const r = spawnSync(process.execPath, [
+      "--import", join(home, "test.mjs"), resolve("scripts/source-manager.mjs"),
+      "retire", version, "primary", item.binding.id, ...args,
+    ], { encoding: "utf8", env: { HOME: home, PATH: process.env.PATH } });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  }
+  assert.equal(retire("--confirm", retire().confirmation).phase, "retired");
+  assert.equal(run().status, 1);
+  assert(!existsSync(join(root, "launch-rc.sh")));
+  assert(existsSync(join(root, ".install-lock")));
+  assert.deepEqual(receipts.map(sum), before);
+  assert.deepEqual(calls(), once);
+});
+cases("F2 service refuses ready after current.json publication, then accepts completed retry", ({run, ok, journal, current, root}) => {
+  const interrupted=run("current.json");
+  assert.equal(interrupted.status,89,interrupted.stderr);
+  const item=policy.record(current);
+  const probe=()=>spawnSync(process.execPath,["-e","require('./scripts/lib/rc71.cjs').service()"],{env:{
+    SIAAS_INSTALL_DIR:root,SIAAS_DATA_DIR:item.profile,SIAAS_INSTALLATION_ID:item.binding.id
+  }}).status;
+  assert.equal(policy.record(journal).data.phase,"ready");
+  assert.doesNotThrow(()=>policy.verify(root,item.profile));
+  assert.equal(probe(),1);
+  ok();
+  assert.equal(policy.record(journal).data.phase,"done");
+  assert.equal(probe(),0);
+});

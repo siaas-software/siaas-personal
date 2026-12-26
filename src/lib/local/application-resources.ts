@@ -21,7 +21,7 @@ import { FILE_EXTENSIONS, MAX_FILE_BYTES } from "../catalog";
 import { LOCAL_USER_ID } from "../runtime";
 import { deny, type Effect, type Picked } from "./application-policy";
 import type { LocalDatabase } from "./database";
-import { connectFolder, fingerprint, saveImportedFile } from "./knowledge";
+import { connectFolder, fingerprint, privateInstallation, saveImportedFile } from "./knowledge";
 function inside(root: string, path: string) {
   const child = relative(root, path);
   return child !== ".." && !child.startsWith(".." + sep) && !isAbsolute(child);
@@ -49,6 +49,7 @@ function verify(db: LocalDatabase, p: Picked) {
     realpathSync(root) !== root ||
     realpathSync(path) !== path ||
     !inside(root, path) ||
+    privateInstallation(path) ||
     inside(profile, path) ||
     inside(path, profile)
   )

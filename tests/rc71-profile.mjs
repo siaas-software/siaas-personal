@@ -3,13 +3,13 @@
 import policy from "../scripts/lib/rc71.cjs";
 import { mkdirSync, writeFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { runtimePaths } from "../scripts/lib/managed-runtime.mjs";
 const fixtures = new Map();
-export function fixtureEnv(home) {
-  if (fixtures.has(home)) return fixtures.get(home);
-  const root = join(realpathSync(home), policy.leaf),
+export function fixtureEnv(home, secondary = false) {
+  const root = join(realpathSync(home), secondary ? policy.secondaryLeaf : policy.leaf),
     profile = join(root, "profile");
+  if (fixtures.has(root)) return fixtures.get(root);
   mkdirSync(root, { mode: 0o700 });
   const proof = {
     root,
@@ -33,11 +33,23 @@ export function fixtureEnv(home) {
     profile,
     runtime,
   });
+  directJournal(root, policy.record(join(root, "current.json")));
   const env = {
     SIAAS_INSTALL_DIR: root,
     SIAAS_INSTALLATION_ID: proof.id,
     SIAAS_DATA_DIR: profile,
   };
-  fixtures.set(home, env);
+  fixtures.set(root, env);
   return env;
+}
+
+export function directJournal(root, item) {
+  const key = randomBytes(32);
+  const data = {
+    schema: 1, proof: item.binding, phase: "done",
+    receipt: createHash("sha256").update(JSON.stringify(item)).digest("hex"),
+  };
+  const mac = createHmac("sha256", key).update(JSON.stringify(data)).digest("hex");
+  writeFileSync(join(root, ".install-key"), key, {mode: 0o600});
+  writeFileSync(join(root, ".install.json"), JSON.stringify({data, mac}), {mode: 0o600});
 }

@@ -42,7 +42,7 @@ const hex = /^[a-f0-9]{64}$/;
 function requireSafe(ok) {
   if (!ok)
     throw Error(
-      "RC9 checkpoint or files do not match. Stop, preserve the directory and logs, and request manual review. Do not remove locks or profiles.",
+      "RC9.1 checkpoint or files do not match. Stop, preserve the directory and logs, and request manual review. Do not remove locks or profiles.",
     );
 }
 
@@ -219,6 +219,7 @@ export async function installDirect(state, manifest, prepared, emit) {
   const db = acquire(root, fresh);
   try {
     const lockId = identity(join(root, ".install-lock"), true);
+    if (present(current)) policy.verify(root, join(root, "profile"));
     const j = journal(root, manifest, fresh);
     const { proof, created } = j.data;
     const id = version + "-" + created,
@@ -335,7 +336,7 @@ export async function installDirect(state, manifest, prepared, emit) {
       clean();
       emit(
         "completed",
-        "RC9 is already installed. Use the existing launcher.",
+        `SIAAS Personal ${version} (${policy.slot(root)}) is already installed. Use the existing launcher.`,
       );
       return;
     }
@@ -633,7 +634,7 @@ export async function installDirect(state, manifest, prepared, emit) {
     checkRegistration(item);
     j.save({ phase: "done", receipt: fileHash(current).toString("hex") });
     clean();
-    emit("completed", "Activated isolated RC9");
+    emit("completed", `Activated SIAAS Personal ${policy.version} (${policy.slot(root)})`);
     await launch(item);
   } finally {
     db.close();

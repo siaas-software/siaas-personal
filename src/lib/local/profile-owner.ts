@@ -5,7 +5,7 @@ import { join } from "node:path";
 // Use the verified installation directory, never a caller-selected filename.
 export function privateStore(
   directory: string,
-  name: "owner" | "authorization",
+  name: "owner" | "authorization" | "peer",
   create: boolean,
 ) {
   const file = join(directory, "rc9-" + name + ".sqlite");

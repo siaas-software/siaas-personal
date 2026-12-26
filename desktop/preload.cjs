@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 // Narrow actions; folder opening accepts directories only. The main process also verifies sender/frame.
 contextBridge.exposeInMainWorld("siaasDesktop", {
+  copyConnection: (value) => ipcRenderer.invoke("siaas:copy-connection", value),
   chooseKnowledgeFolder: () =>
     ipcRenderer.invoke("siaas:choose-knowledge-folder"),
   openKnowledgeFolder: (path) =>

@@ -25,9 +25,9 @@ test(
     const installer = join(home, "install-rc.sh");
     // Test-only copy supplies synthetic OS identity; production reads the fixed path.
     writeFileSync(installer, readFileSync("scripts/install-rc.sh", "utf8").replace("/etc/os-release", '"'+identity+'"'));
-    const run = (OS, CPU, TSV = "", osRelease = admitted) => {
+    const run = (OS, CPU, TSV = "", osRelease = admitted, args = []) => {
       writeFileSync(identity, osRelease);
-      const result = spawnSync("bash", [installer], {
+      const result = spawnSync("bash", [installer, ...args], {
         encoding: "utf8",
         timeout: 5000,
         env: {
@@ -36,11 +36,11 @@ test(
           CPU,
           TSV,
           PATH: home + ":/usr/bin:/bin",
-          SIAAS_RELEASE_TAG: "v1.1.0-rc.9",
+          SIAAS_RELEASE_TAG: "v1.1.0-rc.9.1",
         },
       });
       assert.equal(result.status, 1, result.stderr);
-      assert(!existsSync(join(home, ".siaas-personal-1.1.0-rc.9")));
+      assert(!existsSync(join(home, ".siaas-personal-1.1.0-rc.9.1")));
       return result.stderr;
     };
     for (const [os, arch] of [
@@ -61,7 +61,12 @@ test(
     }
     assert.equal(policy.ubuntu2204(admitted), true);
     assert(!existsSync(join(home, "fetched")));
+    assert.match(run("Linux", "x86_64"), /original account home/);
+    script("getent", 'echo "fixture:x:1000:1000::${HOME}:/bin/bash"');
     const row = (p) => p + "\tx64" + "\tx".repeat(9) + "\n";
+    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "../bad"]), /Unknown instance/);
+    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "primary", "--instance", "secondary"]), /Expected --instance/);
+    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "secondary"]), /Invalid RC9[.]1 platform list/);
     const both = row("linux") + row("win32");
     for (const rows of [
       row("linux"),
@@ -69,7 +74,7 @@ test(
       both + row("darwin"),
       both.replace("x64", "arm64"),
     ])
-      assert.match(run("Linux", "x86_64", rows), /Invalid RC9 platform list/);
+      assert.match(run("Linux", "x86_64", rows), /Invalid RC9[.]1 platform list/);
     assert.match(
       run("Linux", "x86_64", both),
       /Invalid release\/runtime version/,

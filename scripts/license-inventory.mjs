@@ -21,7 +21,7 @@ const label = arg("--label", "reviewed checkout");
 const bytes = readFileSync(lockPath),
   lock = JSON.parse(bytes);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
-if (lock.version === "1.1.0-rc.9") checkSupplements(modules, lock);
+if (["1.1.0-rc.9", "1.1.0-rc.9.1"].includes(lock.version)) checkSupplements(modules, lock);
 const direct = new Set(
   Object.keys({
     ...lock.packages[""].dependencies,
@@ -54,7 +54,7 @@ const packages = Object.entries(lock.packages)
     if (
       extra &&
       p.integrity === extra.integrity &&
-      lock.version === "1.1.0-rc.9"
+      ["1.1.0-rc.9", "1.1.0-rc.9.1"].includes(lock.version)
     )
       licenses.push(extra);
     licenses.sort((a, b) => a.file.localeCompare(b.file, "en"));

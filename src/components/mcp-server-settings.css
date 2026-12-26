@@ -98,3 +98,42 @@
     gap: var(--s2);
   }
 }
+.mcp-settings .mcp-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s5);
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+  border: 1px solid var(--line);
+  padding: var(--s3);
+  border-radius: var(--radius);
+  margin-top: var(--s3);
+}
+.mcp-identity > div {
+  display: grid;
+  gap: var(--s1);
+}
+.mcp-settings .mcp-peer {
+  border-block: 1px solid var(--line);
+  padding-block: var(--s2);
+  margin-bottom: var(--s3);
+}
+.mcp-settings .mcp-phase {
+  display: inline-block;
+  margin-inline-start: var(--s2);
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 2px var(--s2);
+}
+.mcp-settings .mcp-note > code {
+  display: block;
+  margin-bottom: var(--s2);
+}
+.mcp-pending:not(:empty) {
+  font-weight: 600;
+  color: var(--primary);
+  margin-top: var(--s2);
+}
