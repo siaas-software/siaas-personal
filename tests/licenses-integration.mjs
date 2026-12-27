@@ -1,6 +1,7 @@
 import { fixtureEnv } from "./rc71-profile.mjs";
 // Run after npm run desktop:build. Only temporary server/profile data is used.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -31,6 +32,11 @@ for (const file of files) {
 const main = await readFile("desktop/main.cjs", "utf8");
 const handlers = {},
   opened = [];
+const win = new EventEmitter();
+win.webContents = {
+  setWindowOpenHandler: (fn) => (handlers.popup = fn),
+  on: (event, fn) => (handlers[event] = fn),
+};
 vm.runInNewContext(
   main.slice(
     main.indexOf("  const allowed = new Set("),
@@ -40,14 +46,15 @@ vm.runInNewContext(
     URL,
     origin: "http://127.0.0.1:12345",
     shell: { openExternal: (url) => opened.push(url) },
-    win: {
-      webContents: {
-        setWindowOpenHandler: (fn) => (handlers.popup = fn),
-        on: (event, fn) => (handlers[event] = fn),
-      },
-    },
+    win,
   },
 );
+// BrowserWindow must keep its title across successive document updates.
+for (const title of ["Licenses", "Third-party notices"]) {
+  const event = new Event("page-title-updated", { cancelable: true });
+  assert.equal(win.emit(event.type, event, title, true), true);
+  assert.equal(event.defaultPrevented, true);
+}
 for (const url of [
   "https://github.com/siaas-software/siaas-personal",
   "https://github.com/NandhaKishorM/laya",
