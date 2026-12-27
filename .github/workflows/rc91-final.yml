@@ -9,70 +9,30 @@ concurrency:
   group: rc91-final-39eba71d
   cancel-in-progress: false
 jobs:
-  direct:
+  server:
     if: github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
-    runs-on: ubuntu-22.04
+    runs-on: windows-2022
     timeout-minutes: 42
     env:
-      ROUTE: direct
+      ROUTE: server
       TZ: UTC
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: 39eba71d3391e472bfab22884099f40d56dc8a6e
-          path: personal
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: siaas-software/siaas-cli
-          ref: 315dcaa6c211641eb3b85df24078b5f8e72cf7b4
-          path: cli
-          persist-credentials: false
-      - name: Verify pinned source and distribution identities
-        shell: bash
+      - name: Exact x64 source and paired runtime
+        shell: pwsh
         run: |
-          set -euo pipefail
-          test "$(uname -m)" = x86_64
-          grep -Fx ID=ubuntu /etc/os-release
-          grep -Fx 'VERSION_ID="22.04"' /etc/os-release
-          if systemd-detect-virt -cq || grep -qi microsoft /proc/version; then exit 1;fi
-          for cmd in xvfb-run xauth python3 ss make g++ unzip;do command -v "$cmd";done
-          getconf GNU_LIBC_VERSION
-          git --version
-          test "$(df -Pk /home | awk 'END{print $4}')" -ge 10485760
-          test "$(git -C personal rev-parse HEAD HEAD^{tree})" = $'39eba71d3391e472bfab22884099f40d56dc8a6e\n03ba18fdc2061974eb7937bafaf4697fde3fadc4'
-          test "$(git -C cli rev-parse HEAD HEAD^{tree})" = $'315dcaa6c211641eb3b85df24078b5f8e72cf7b4\nb8c6939740a53cc8b8981bfdb82a4ccb2db1b91b'
-          for repo in personal cli;do git -C "$repo" rev-parse HEAD HEAD^{tree}; test -z "$(git -C "$repo" status --porcelain)";done
-          echo '887f3233c05247bce94a9143a6c5c5e2f18d56015f90c2ab5e854a1c2a68f190  personal/package-lock.json' | sha256sum -c
-          mkdir "$RUNNER_TEMP/qa"
-          qa=$RUNNER_TEMP/qa
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz -o "$RUNNER_TEMP/node.tgz"
-          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/node.tgz" | sha256sum -c
-          tar xzf "$RUNNER_TEMP/node.tgz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
-          test "$(node -v)" = v24.24.0
-          test "$(npm -v)" = 11.21.3
-          # Source notice verification imports esbuild without invoking its binary.
-          node --input-type=module <<'JS'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          const pin=JSON.parse(fs.readFileSync('personal/package-lock.json')).packages['node_modules/esbuild']
-          assert.equal(pin.resolved,'https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz')
-          const r=await fetch(pin.resolved,{redirect:'error',signal:AbortSignal.timeout(60000)})
-          assert.equal(r.status,200)
-          const b=Buffer.from(await r.arrayBuffer())
-          assert.equal('sha512-'+createHash('sha512').update(b).digest('base64'),pin.integrity)
-          fs.writeFileSync(process.env.RUNNER_TEMP+'/esbuild.tgz',b,{flag:'wx'})
-          JS
-          mkdir -p personal/node_modules/esbuild
-          tar -xzf "$RUNNER_TEMP/esbuild.tgz" --strip-components=1 --no-same-owner -C personal/node_modules/esbuild
-          (cd personal && export TZ=Europe/Rome && npm run release:source && npm run release:verify-source)
-          cp -r personal/dist-source "$qa/assets"
-          (cd "$qa/assets" && test "$(ls -A | wc -l)" = 12 && echo "a6d80d0be703f0d364afc6c94afaeba86c630ddb23ea91f45e69da28dbef7034  SHA256SUMS.txt" | sha256sum -c && sha256sum --strict -c SHA256SUMS.txt)
-          cd "$qa/assets"
-          sha256sum --strict -c - <<'HASHES'
+          $ErrorActionPreference='Stop'
+          $sys=Get-CimInstance Win32_OperatingSystem
+          if ($sys.ProductType -ne 3 -or $sys.BuildNumber -ne '20348' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {throw 'Expected Server 2022 AMD64'}
+          Write-Host "PASS Windows Server $($sys.BuildNumber) AMD64"
+          $homeQA='C:\rc91qa'
+          if(Test-Path $homeQA){throw 'unexpected work root'}
+          $null=mkdir $homeQA
+          @'
           fb6219bca66e6891877d2ecb146d23c81b033d6f2bcaea1cb13da05c1081bd54  READINESS.md
           e8e174b5c2ea6d436b6dd25aac0b096aab9fbc741b1d8dc9efb849789ea1c4d9  RELEASE_NOTES.md
           a6d80d0be703f0d364afc6c94afaeba86c630ddb23ea91f45e69da28dbef7034  SHA256SUMS.txt
@@ -85,311 +45,244 @@ jobs:
           153d315c5c2318f1ab0e52f54c215accb5c8f03d8dd440234085a84ff68f10ee  install-siaas.sh
           75016068676949e9331c47801a27a0873ee6e74efc252f3f4aaad35f8d45b8b5  rc-manifests.json
           7a513832c431ab361aef87cefede74623e344fc3b5ef1f7a8bb1d55cef8886be  rc-manifests.tsv
-          HASHES
-          cd "$GITHUB_WORKSPACE"
-          if [[ $ROUTE == cli ]];then
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$RUNNER_TEMP/go.tgz"
-          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $RUNNER_TEMP/go.tgz" | sha256sum -c
-          tar xzf "$RUNNER_TEMP/go.tgz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/go/bin:$PATH" GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOTELEMETRY=off GOENV=off CGO_ENABLED=0
-          go version
-          test "$(go env GOVERSION)" = go1.27.5
-          cd cli
-          if [[ $ROUTE == cli ]];then
-            # Reuse the six-target inventory already verified on this pair. Rebuild only Linux x64.
-            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/siaas" ./cmd/siaas
-            mkdir "$RUNNER_TEMP/adapter"
-            git archive HEAD | tar xf - -C "$RUNNER_TEMP/adapter"
-            cd "$RUNNER_TEMP/adapter"
-            cat > internal/personal/native_test.go <<'GO'
-          package personal
-          import("context";"testing";"fmt";"os";"path/filepath";"crypto/sha256";"bytes")
-          func TestJammy(t *testing.T){
-           if os.Getenv("USER")!="rcnine" || os.Getenv("HOME")!="/home/rcnine" || os.Getuid()==0 { t.Fatal("account") }
-           ctx:=context.Background()
-           dir:="/home/rcnine/qa/assets"
-           sha:="39eba71d3391e472bfab22884099f40d56dc8a6e"
-           c,content,rels:=fixtures(t,rc91Version)
-           clear(content)
-           r:=rels[0];r.Assets=nil
-           files,err:=os.ReadDir(dir);if err!=nil||len(files)!=12 {t.Fatal("inventory")}
-           for i,f:=range files{
-            data,e:=os.ReadFile(filepath.Join(dir,f.Name()));if e!=nil||!f.Type().IsRegular(){t.Fatal("member")}
-            a:=Asset{ID:int64(i+1),Name:f.Name(),URL:releaseBase+"download/"+r.Tag+"/"+f.Name(),Size:int64(len(data)),Digest:fmt.Sprintf("sha256:%x",sha256.Sum256(data))}
-            r.Assets=append(r.Assets,a);content[a.URL]=data
-           }
-           content[api+"/releases/tags/"+r.Tag]=encoded(r)
-           content[api+"/git/ref/tags/"+r.Tag]=[]byte(fmt.Sprintf(`{"ref":"refs/tags/%s","object":{"type":"commit","sha":"%s"}}`,r.Tag,sha))
-           report,e:=c.Audit(ctx,Selection{rc91Version,"candidate","linux","x64"})
-           if e!=nil||!report.SourceVerified||!report.Compatible||report.Commit!=sha||report.SourceSHA256!="a80f082e6992d32c821054fce64037e1a4b6eabea5ab3a4a4a395138bf0ce46c" {t.Fatal("pair")}
-           root,e:=ReleaseRoot("candidate",rc91Version);if e!=nil||root!="/home/rcnine/.siaas-personal-1.1.0-rc.9.1"{t.Fatal("root")}
-           client:=NewClient()
-           if e=client.Execute(ctx,"install",report,root,os.Stdout);e!=nil||report.Operation==nil||!report.RuntimeProvisioned{t.Fatal("installation",e)}
-           read:=func()[]byte{b,e:=os.ReadFile(filepath.Join(root,"current.json"));if e!=nil||verifyFresh(root,b,rc91Version)!=nil{t.Fatal("receipt")};return b}
-           before:=read()
-           for _,verb:=range []string{"install","update"}{if e=client.Execute(ctx,verb,report,root,os.Stdout);e==nil||report.Operation!=nil||!bytes.Equal(before,read()){t.Fatal("repeat")}}
+          '@ | Set-Content -Encoding utf8NoBOM -LiteralPath "C:\rc91qa\sums"
+          git config --local core.autocrlf false
+          git worktree add --detach "$homeQA\p" 39eba71d3391e472bfab22884099f40d56dc8a6e
+          if($LASTEXITCODE){throw 'checkout'}
+          Set-Location "$homeQA\p"
+          if((git rev-parse 'HEAD^{tree}') -ne '03ba18fdc2061974eb7937bafaf4697fde3fadc4' -or (git status --porcelain)){throw 'source'}
+          $zip='node-v24.24.0-win-x64.zip'
+          Invoke-WebRequest "https://nodejs.org/dist/v24.24.0/$zip" -OutFile "$homeQA\node.zip"
+          if((Get-FileHash "$homeQA\node.zip").Hash -ne '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'){throw 'node digest'}
+          tar.exe -xf "$homeQA\node.zip" -C $homeQA
+          if($LASTEXITCODE){throw 'runtime'}
+          $node="$homeQA\node-v24.24.0-win-x64\node.exe"
+          if((& $node -v) -ne 'v24.24.0'){throw 'runtime version'}
+          $env:TZ='CET-1'
+          & $node scripts/release-source.mjs
+          if($LASTEXITCODE){throw 'source preparation'}
+          $all=$true
+          foreach($line in (Get-Content "$homeQA\sums")){
+           $digest,$name=$line -split '  '
+           if((Get-FileHash "dist-source\$name").Hash -ne $digest){$all=$false;Write-Host "Mismatch $name"}
           }
-          GO
-            go test -c -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/install-test" ./internal/personal
-          else
-            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/siaas" ./cmd/siaas
-          fi
-          echo "fef0e28ea0cd80d318f129ae79b6171606df7a067ff410c72d9927e2e2c5aea5  $qa/siaas" | sha256sum -c
-          echo "PASS paired Linux executable"
-          fi
-      - name: Prepare owner and second UID
-        shell: bash
+          if($all){Write-Host 'PASS 12 checksums including exact release archive';New-Item "$homeQA\eligible" -ItemType File|Out-Null}
+      - name: Stage isolated checks
+        shell: pwsh
         run: |
-          set -eu
-          cd "$RUNNER_TEMP/qa"
-          cat > base <<'FIXTURE'
-          set -eEuo pipefail
-          trap 'echo "STOP $phase at line $LINENO" >&2' ERR
-          phase=identity
-          export qa=$HOME/qa root=$HOME/.siaas-personal-1.1.0-rc.9.1
-          export profile=$root/profile rt=$root/runtimes/node-v24.24.0-linux-x64
-          export PATH="$rt/bin:/usr/bin:/bin" TMPDIR="$qa/temp"
-          [[ $UID != 0 && $HOME == /home/rcnine && $HOME == "$(getent passwd "$UID"|cut -d: -f6)" && $(pwd -P) == "$qa" && $(stat -c %u:%a "$HOME") == "$UID:700" ]]
-          [[ $(id -Gn) == rcnine ]]
-          private(){
-            [[ "$(realpath -e "$1")" == "$1" && $(stat -c %u:%a "$1") == "$UID:$2" ]]
+          @'
+          import {vault} from './src/lib/local/peer/vault.ts'
+          import {provision} from './src/lib/local/inbound/certificate.ts'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {randomUUID} from 'node:crypto'
+          import {resolve} from 'node:path'
+          const dir=resolve('vault'),id=randomUUID(),entry={thumb:randomUUID(),peer:randomUUID()}
+          fs.writeFileSync(dir+'/siaas.sqlite','',{flag:'wx'})
+          provision(dir)
+          vault(dir,id).save(entry,true)
+          assert.deepEqual(vault(dir,id).read(),entry)
+          assert(fs.statSync(dir+'/rc91-peer.key').size>32)
+          '@ | Set-Content -Encoding utf8NoBOM -LiteralPath "C:\rc91qa\vault.mjs"
+          @'
+          $ErrorActionPreference='Stop'
+          $qa='C:\rc91qa'
+          $me=[Security.Principal.WindowsIdentity]::GetCurrent()
+          if(([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'standard account required'}
+          $base=[Environment]::GetFolderPath('UserProfile')
+          if($base -ne "C:\Users\$env:USERNAME"){throw 'profile'}
+          $env:USERPROFILE=$base
+          $env:LOCALAPPDATA=[Environment]::GetFolderPath('LocalApplicationData')
+          $env:APPDATA=[Environment]::GetFolderPath('ApplicationData')
+          $env:TEMP=$env:TMP="$base\AppData\Local\Temp"
+          $env:NEXT_TELEMETRY_DISABLED='1'
+          $env:PATH="$qa\node-v24.24.0-win-x64;$env:PATH"
+          $env:SIAAS_RELEASE_TAG='v1.1.0-rc.9.1'
+          $work="$base\qa"
+          $null=mkdir $work
+          Set-Location $work
+          $results="$qa\$env:USERNAME\result"
+          function Note([string]$line){Add-Content -LiteralPath $results -Value $line}
+          function Run([string]$label,[scriptblock]$test){
+           try{& $test *> "$work\$label.log";Note "PASS $label"}
+           catch{Note "OPEN $label line $($_.InvocationInfo.ScriptLineNumber) $($_.Exception.GetType().Name)"}
           }
-          bound(){
-            private "$root" 700
-            private "$profile" 700
-            private "$root/current.json" 600
-            private "$profile/.rc71-owner.json" 600
-            sha256sum --quiet -c "$qa/trust"
-            sha256sum --quiet -c "$qa/receipt"
-            dir=$root/versions/$(node -p "require('$root/current.json').folder")
-            export dir out=$dir/dist/linux-unpacked
-            export exe=$out/siaas-rc91 service=$out/resources/runtime/node
-            for f in "$profile"/*.key "$profile"/*.sqlite "$profile"/*.sqlite-{wal,shm};do
-              if [[ -e $f ]];then private "$f" 600;fi
-            done
+          function Own($f){
+           $acl=Get-Acl -LiteralPath $f
+           if($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $me.User){throw 'owner mismatch'}
+           foreach($r in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+            if($r.AccessControlType -eq 'Allow' -and $r.IdentityReference.Value -notin @($me.User.Value,'S-1-5-18','S-1-5-32-544') -and ($r.FileSystemRights -band 1)){throw 'additional reader'}
+           }
           }
-          quiet(){
-            local log="$qa/$phase.log"
-            if ! "$@" >"$log" 2>&1;then
-              grep -Eo 'ERR_[A-Z0-9_]+|\bE[A-Z]{3,}\b|Authenticated [0-9]+ locked package archives|[A-Za-z]+ budget|AssertionError|Error: (Missing locked archive|Archive integrity mismatch|fetch failed|Invalid archive cache entry|Isolated npm installation failed or terminated: .{1,5}|[A-Za-z ]{2,65})|[A-Za-z]+Error: [a-zA-Z ]{2,60}|FATAL ERROR: [a-zA-Z ]+|[a-zA-Z0-9-]+\.(mjs|go|ts|js|cjs):[0-9]+|npm error code [A-Z0-9_]+' "$log" | tail -22 || true
-              if [[ $phase == *-install ]];then
-                grep -E '^SIAAS: |^SIAAS_PROGRESS |^Checking the explicitly|^Downloading and verifying|^curl: |^ *native_test.go:[0-9]+:|^assets/install-rc.sh:|^tar: ' "$log" | sed -E 's#(/home|/tmp)/[^ ]+#<path>#g;s#[0-9a-zA-Z_-]{30,}#<value>#g' |cut -c1-195 |tail -14 || true
-                for f in .install.json .downloads .downloads/{source.zip,node.tar.gz}{,.part} runtimes runtimes/node-*/bin/node build-home current.json .cli-lock cli-owner.json cli-build.log;do
-                  for path in "$root"/$f;do if test -e "$path";then echo "Observed $f $(stat -c '%a %h' "$path")";fi;done
-                done
-                if test -e "$root/cli-build.log";then grep -E '^SIAAS: |^SIAAS_PROGRESS ' "$root/cli-build.log" |sed -E 's#(/home|/tmp)/[^ ]+#<path>#g'|tail -8 || true;fi
-              fi
-              echo "STOP $phase";return 1
-            fi
-            grep -E '^PASS [a-zA-Z0-9 @,._+/:()=-]+$|^Authenticated [0-9]+ locked package archives$' "$log" | head -32 || true
-            echo "PASS $phase"
+          Note 'PASS standard profile'
+          $root="$base\.siaas-personal-1.1.0-rc.9.1"
+          if($env:USERNAME -eq 'rcother'){
+           Run SecondSID {
+            foreach($n in 'rc9-listener.key','rc91-peer.key','rc9-peer.sqlite'){
+             try{$bytes=[IO.File]::ReadAllBytes("C:\Users\rcnine\qa\vault\$n");throw 'read permitted'}catch [System.UnauthorizedAccessException]{}
+            }
+           }
+           Run DPAPIDenial {
+            $bytes=[IO.File]::ReadAllBytes("$qa\rcnine\canary")
+            try{$plain=[Security.Cryptography.ProtectedData]::Unprotect($bytes,$null,'CurrentUser');throw 'accepted'}catch [Security.Cryptography.CryptographicException]{}
+           }
+           if(Test-Path "$qa\rcnine\complete"){
+            Run SecondSIDInstalled {
+             foreach($n in 'current.json','profile\siaas.sqlite'){
+              try{$bytes=[IO.File]::ReadAllBytes("C:\Users\rcnine\.siaas-personal-1.1.0-rc.9.1\$n");throw 'read permitted'}catch [System.UnauthorizedAccessException]{}
+             }
+            }
+           }
+           exit 0
           }
-          FIXTURE
-          cat > window.py <<'FIXTURE'
-          import ctypes as c
-          lib=c.CDLL('libX11.so.6')
-          lib.XOpenDisplay.restype=c.c_void_p
-          lib.XDefaultRootWindow.restype=c.c_ulong
-          d=c.c_void_p(lib.XOpenDisplay(None))
-          assert d
-          w=c.c_ulong
-          a,b,n,children=w(),w(),c.c_uint(),c.POINTER(w)()
-          assert lib.XQueryTree(d,w(lib.XDefaultRootWindow(d)),c.byref(a),c.byref(b),c.byref(children),c.byref(n))
-          for i in range(n.value):
-              name=c.c_char_p()
-              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas' in name.value.lower():
-                  raise SystemExit(0)
-          raise SystemExit(1)
-          FIXTURE
-          cat > capture.py <<'FIXTURE'
-          import os,json,pathlib,time,shutil
-          p=pathlib.Path
-          root=p.home()/'.siaas-personal-1.1.0-rc.9.1'
-          seen=set()
-          while True:
-              for stage in (p.home()/'qa/temp').glob('tmp.*'):
-                  for name in ['source.zip','node.tar.gz','node-v24.24.0-linux-x64','manifest.json']:
-                      path=stage/name
-                      if name in seen:continue
-                      try:
-                          st=path.lstat()
-                          print('Prepared',name,oct(st.st_mode & 0o777),st.st_nlink,st.st_uid==os.getuid(),path.resolve()==path,flush=True)
-                          seen.add(name)
-                      except OSError:pass
-              try: data=json.loads((root/'.install.json').read_text())['data']
-              except (OSError,ValueError,KeyError): time.sleep(.15);continue
-              if data['phase']=='prepared': break
-              if data['phase'] in ['packaged','ready','done']: raise RuntimeError('missed stage')
-              time.sleep(.1)
-          assert str(data['created']).isdigit()
-          src=root/('stage-1.1.0-rc.9.1-'+str(data['created']))/'source'
-          assert src.resolve()==src
-          shutil.copytree(src/'.desktop','project/.desktop',symlinks=True)
-          shutil.copyfile(src/'.next/standalone/server-bound.js','project/.next/standalone/server-bound.js')
-          print('PASS direct prepared-stage capture')
-          FIXTURE
-          cat > desktop <<'FIXTURE'
-          source base
-          live(){
-            for link in /proc/[0-9]*/exe;do
-              if [[ $(readlink "$link" 2>/dev/null || true) == "$service" ]];then return 0;fi
-            done
-            return 1
+          Note ("INFO policies "+(Get-ExecutionPolicy).ToString()+' '+(powershell.exe -NoProfile -NonInteractive -Command Get-ExecutionPolicy))
+          Run Supervisor {
+           Push-Location "$qa\p"
+           try{node --test tests/rc71-native-supervisor.mjs;if($LASTEXITCODE){throw 'supervisor'}}finally{Pop-Location}
           }
-          mode=$1
-          desktop(){
-            phase=desktop
-            for i in {1..70};do
-              if python3 window.py && test -s "$profile/siaas.sqlite" && live;then break;fi
-              sleep 1
-            done
-            sleep 4
-            python3 window.py
-            live
-            pid=$(pgrep -u "$UID" -o -f "^$exe --user-data-dir=")
-            test "$(readlink "/proc/$pid/exe")" = "$exe"
-            renderer=$(pgrep -u "$UID" -o -f "^$exe --type=renderer( |$)")
-            grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$renderer/status"
-            grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$renderer/status"
-            if grep -qaE -- '--(no-sandbox|disable-seccomp-filter-sandbox)' /proc/{"$renderer","$pid"}/cmdline;then exit 1;fi
-  
-            test -z "$(ss -H -ltn 'sport = :8976')"
-            echo 'PASS X11 window, sandboxed renderer, private server and listener off'
-            phase=desktop-exit
-            test "$(readlink "/proc/$pid/exe")" = "$exe"
-            kill -TERM "$pid"
-            for i in {1..30};do
-              if ! kill -0 "$pid" 2>/dev/null && ! live;then break;fi
-              sleep 1
-            done
-            if kill -0 "$pid" 2>/dev/null || live;then exit 1;fi
-            if [[ -n ${manager:-} ]];then wait "$manager";fi
-            bound
-            echo 'PASS desktop shutdown, receipt, trust and profile'
+          Run Junction {
+           $null=mkdir real
+           New-Item -ItemType Junction -Path linked -Target "$work\real"
+           node -e "const a=require('assert'),p=require('C:/rc91qa/p/scripts/lib/rc71.cjs'),j=require('path');p.identity(j.resolve('real'));a.throws(()=>p.identity(j.resolve('linked')))"
+           if($LASTEXITCODE){throw 'junction'}
           }
-          if [[ $1 == cold ]];then
-            bound
-            test "$(cat "$profile/synthetic-marker")" = retained
-            bash "$root/launch-rc.sh" >cold.log 2>&1 &
-            manager=$!
-            desktop
-            test "$(cat "$profile/synthetic-marker")" = retained
-            exit
-          fi
-          phase=preflight
-          unshare --user --map-root-user true
-          test -n "$DISPLAY"
-          test "$(df -Pk "$HOME" | awk 'END{print $4}')" -ge 10485760
-          test -z "$(find "$HOME" -maxdepth 1 -name '.siaas*' -print -quit)"
-          test -z "$(ss -H -ltn 'sport = :8976')"
-          umask 077
-          private "$TMPDIR" 700
-          mkdir bin project
-          sha256sum /etc/ssl/certs/ca-certificates.crt >trust
-          unzip -q assets/*source.zip -d project
-          mkdir -p project/.next/standalone
-          stat -c 'Path mode %a %F' "$HOME" "$qa" "$TMPDIR" "$qa/assets/"*source.zip
-          umask
-          if command -v getfacl >/dev/null;then getfacl -cp "$qa" "$TMPDIR" |grep -E '^(default:)?(user|group|other|mask)::' || true;fi
-          echo 'PASS clean standard user, display, user namespace, port and disk'
-          cat > bin/curl <<'STUB'
-          #!/bin/bash
-          set -eu
-          u=${@: -3:1}
-          case "$u" in
-          https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.9.1/rc-manifests.tsv|https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.9.1/SIAAS-Personal-1.1.0-rc.9.1-source.zip) cp "$HOME/qa/assets/${u##*/}" "${!#}";;
-          https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz|https://nodejs.org/dist/v24.24.0/SHASUMS256.txt) exec /usr/bin/curl "$@";;
-          *) exit 12;;
-          esac
-          STUB
-          chmod 700 bin/curl
-          if [[ $ROUTE == direct ]];then
-            python3 capture.py &
-            observer=$!
-            phase=direct-install
-            quiet env PATH="$qa/bin:/usr/bin:/bin" SIAAS_RELEASE_TAG=v1.1.0-rc.9.1 bash assets/install-rc.sh
-            wait "$observer"
-            node -e "require('node:assert').equal(require('$root/.install.json').data.phase,'done')"
-          else
-            phase=cli-install
-            quiet ./install-test -test.run '^TestJammy$' -test.v -test.timeout 24m
-            grep -Fq -- '--- PASS: TestJammy' cli-install.log
-          fi
-          phase=managed
-          echo "33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f  $rt/bin/node" | sha256sum -c
-          sha256sum "$root/current.json" >receipt
-          bound
-          if [[ $ROUTE == cli ]];then
-            cp -a "$dir/.desktop" project/
-            cp "$dir/.next/standalone/server-bound.js" project/.next/standalone/
-            bash "$root/launch-rc.sh" >launch.log 2>&1 &
-            manager=$!
-          fi
-          desktop
-          test ! -e "$profile/rc9-listener.key"
-          test ! -e "$profile/rc9-control.key"
-          echo retained > "$profile/synthetic-marker"
-          echo "PASS installation and profile"
-          FIXTURE
-
-          cat > secondary <<'SH'
-          source base
-          bound
-          root=$root-secondary
-          profile=$root/profile
-          rt=$root/runtimes/node-v24.24.0-linux-x64
-          phase=secondary-install
-          quiet env PATH="$qa/bin:/usr/bin:/bin" SIAAS_RELEASE_TAG=v1.1.0-rc.9.1 bash assets/install-rc.sh --instance secondary
-          sha256sum "$root/current.json" >receipt-secondary
-          sed 's/"$qa\/receipt"/"$qa\/receipt-secondary"/' base >base-secondary
-          # Use a fresh shell with the secondary identity and exact executable checks.
-          sed -i 's|^export qa=.*|&-secondary|' base-secondary
-          sed '/^if .*cold .*then$/,$d;s/^source base$/source base-secondary/' desktop >first-secondary
-          printf '\nbound\ndesktop\necho retained > "$profile/synthetic-marker"\n' >>first-secondary
-          bash first-secondary first
-          SH
-          cat > check <<'SH'
-          source base
-          bound
-          cd project
-          phase=verified-dependencies
-          cp -a "$root/build-home/verified-archives" "$qa/archives"
-          quiet node scripts/verified-ci.mjs "$rt/lib/node_modules/npm/bin/npm-cli.js" "$PWD" "$qa/archives"
-          echo "PASS verified archive set"
-          SH
-          cat > inventory <<'SH'
-          source base
-          bound
-          cd project
-          node tests/packaged-dependencies.mjs .desktop/resources
-          node tests/packaged-dependencies.mjs "$out/resources" --managed
-          node "$qa/inv.cjs" "$out/resources"
-          node -e 'require("assert").equal(typeof require("./node_modules/@next/swc-linux-x64-gnu").transformSync,"function")'
-          echo "PASS native compiler loaded"
-          SH
-          cat > pair <<'SH'
-          source base
-          bound
-          cd project
-          python3 "$qa/pair.py"
-          phase=consent
-          if ! timeout 240 node --import tsx tests/native.mjs >"$qa/pair.log" 2>&1;then
-            grep '^PASS ' "$qa/pair.log" || true
-            grep -Eo '(native|rc8-desktop)\.mjs:[0-9]+|ERR_[A-Z_]+|[0-9]{3} !== [0-9]{3}' "$qa/pair.log"|tail -8 || true
-            exit 1
-          fi
-          grep '^PASS ' "$qa/pair.log"
-          SH
-          cat > retire <<'SH'
-          source base
-          bound
-          node retire.cjs
-          sed 's/^source base$/source base-secondary/' desktop >survivor
-          bash survivor cold
-          test -e "$root-secondary/profile/siaas.sqlite"
-          echo "PASS secondary cold start after retirement"
-          SH
-          cat > probe.cjs <<'ENDQA'
+          Run DPAPICanary {
+           $b=[Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+           $c=[Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser')
+           if([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($c,$null,'CurrentUser')) -ne [Convert]::ToBase64String($b)){throw 'roundtrip'}
+           [IO.File]::WriteAllBytes("$qa\rcnine\canary",$c)
+          }
+          $assets="$qa\p\dist-source"
+          if(Test-Path "$qa\eligible"){
+           Run Installed {
+            function Invoke-RestMethod($Uri,$TimeoutSec){
+             if($Uri -cne "https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.9.1/rc-manifests.json"){throw 'URL'}
+             Get-Content "$assets\rc-manifests.json" -Raw|ConvertFrom-Json
+            }
+            function Invoke-WebRequest([switch]$UseBasicParsing,$Uri,$OutFile,$TimeoutSec){
+             if($Uri -ceq "https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.9.1/SIAAS-Personal-1.1.0-rc.9.1-source.zip"){Copy-Item "$assets\SIAAS-Personal-1.1.0-rc.9.1-source.zip" $OutFile}
+             elseif($Uri -ceq 'https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip'){Copy-Item "$qa\node.zip" $OutFile}
+             elseif($Uri -ceq 'https://nodejs.org/dist/v24.24.0/SHASUMS256.txt'){Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $OutFile -TimeoutSec 60}
+             else{throw 'URL'}
+            }
+            $capture=Start-Job -ScriptBlock {
+             param($root,$work)
+             for($k=0;$k -lt 2400;$k++){
+              try{
+               $v=(Get-Content "$root\.install.json" -Raw -ErrorAction Stop|ConvertFrom-Json).data
+               if($v.phase -eq 'prepared'){
+                Copy-Item "$root\stage-1.1.0-rc.9.1-$($v.created)\source\.next\standalone\server-bound.js" "$work\bound.js" -ErrorAction Stop
+                break
+               }
+              }catch{}
+              Start-Sleep -Milliseconds 400
+             }
+            } -ArgumentList $root,$work
+            & "$assets\install-rc.ps1" -Instance primary
+            if($LASTEXITCODE -or (Get-Content "$root\.install.json" -Raw|ConvertFrom-Json).data.phase -ne 'done'){throw 'installer'}
+            Own $root;Own "$root\profile";Own "$root\current.json"
+            $null=New-Item "$qa\rcnine\complete" -ItemType File
+           }
+          }
+          Run Source {
+           if(Test-Path "$qa\eligible"){tar.exe -xf "$assets\SIAAS-Personal-1.1.0-rc.9.1-source.zip"}
+           else{Copy-Item "$qa\p\*" . -Recurse -Exclude '.git','dist-source'}
+           if(!(Test-Path package-lock.json)){throw 'source'}
+           node scripts/verified-ci.mjs "$qa\node-v24.24.0-win-x64\node_modules\npm\bin\npm-cli.js" $work "$work\archives"
+           if($LASTEXITCODE){throw 'dependencies'}
+          }
+          Run Vault {
+           $null=mkdir vault
+           Copy-Item "$qa\vault.mjs" .
+           node --import tsx vault.mjs
+           if($LASTEXITCODE){throw 'vault'}
+           foreach($n in 'rc9-listener.key','rc91-peer.key','rc9-peer.sqlite'){Own "$work\vault\$n"}
+          }
+          if(Test-Path "$root\current.json"){
+           $item=Get-Content "$root\current.json" -Raw|ConvertFrom-Json
+           $dest="$root\versions\$($item.folder)"
+           $dist="$dest\dist\win-unpacked"
+           Run Notices {
+            $null=New-Item .next\standalone -ItemType Directory -Force
+            Copy-Item bound.js .next\standalone\server-bound.js
+            node tests/packaged-dependencies.mjs "$dist\resources" --managed
+            if($LASTEXITCODE){throw 'package'}
+           }
+           Run Inventory {node "$qa\inv.cjs" "$dist\resources";if($LASTEXITCODE){throw 'notices'}}
+           Run Lifecycle {
+            function CloseOwned {
+             $exe="$dist\SIAAS Personal RC9.1.exe"
+             $proc=$null
+             for($k=0;$k -lt 55;$k++){
+              $proc=@(Get-Process|Where-Object {$_.ProcessName -like 'SIAAS*' -and $_.Path -eq $exe -and $_.MainWindowHandle -ne 0})
+              if($proc.Count -eq 1 -and (Test-Path "$root\profile\siaas.sqlite")){break}
+              Start-Sleep 1
+             }
+             if($proc.Count -ne 1 -or !$proc[0].CloseMainWindow() -or !$proc[0].WaitForExit(30000)){throw 'owned window'}
+             Start-Sleep 4
+             Own "$root\profile\siaas.sqlite"
+            }
+            CloseOwned
+            $null=Start-Process "$root\launch-rc.cmd" -PassThru
+            CloseOwned
+           }
+           Run Retirement {
+            $params=@("$dest\scripts\source-manager.mjs",'retire','1.1.0-rc.9.1','primary',$item.binding.id)
+            $p=& $item.runtime.node @params|ConvertFrom-Json
+            if($p.installation -ne $item.binding.id -or $p.phase -ne 'active' -or $p.disableGrants.Count){throw 'preview'}
+            foreach($i in 1,2){$r=& $item.runtime.node @params --confirm $p.confirmation|ConvertFrom-Json;if($r.phase -ne 'retired'){throw 'retirement'}}
+            if((Test-Path "$root\launch-rc.cmd") -or !(Test-Path "$root\profile\siaas.sqlite")){throw 'fence'}
+           }
+          }else{
+           $dist="$work\probe-runtime"
+           Run Upstream {
+            $null=mkdir $dist
+            $file='electron-v44.12.2-win32-x64.zip'
+            Invoke-WebRequest "https://github.com/electron/electron/releases/download/v44.12.2/$file" -OutFile "$work\electron.zip"
+            if((Get-FileHash "$work\electron.zip").Hash -ne '32068f41ef9675b08358d9a0e90566eea3fdd5046ce259db0d7cce22fe83c821'){throw 'electron digest'}
+            tar.exe -xf "$work\electron.zip" -C $dist
+            $null=mkdir "$dist\resources\runtime"
+            Copy-Item "$qa\node-v24.24.0-win-x64\node.exe" "$dist\resources\runtime\node.exe"
+            Rename-Item "$dist\electron.exe" 'SIAAS Personal RC9.1.exe'
+           }
+          }
+          Run G1 {
+           node "$qa\probe.cjs" $dist "$qa\pins"
+           if($LASTEXITCODE){throw 'G1'}
+          }
+          foreach($n in 'G1','Inventory'){
+           if(Test-Path "$work\$n.log"){
+            Get-Content "$work\$n.log"|Where-Object {$_ -cmatch '^(PASS|FAIL) [a-zA-Z0-9 _.\-:,/]+$'}|ForEach-Object {Note $_}
+           }
+          }
+          '@ | Set-Content -Encoding utf8NoBOM -LiteralPath "C:\rc91qa\standard.ps1"
+          @'
+          const fs=require('node:fs'),path=require('node:path'),a=require('assert/strict')
+          const sha=x=>require('crypto').createHash('sha256').update(x).digest('hex'),read=x=>fs.readFileSync(x)
+          const root=process.argv[2],files=[],deps=[],notices=[],native=[]
+          for(const p of fs.readdirSync(root,{recursive:true}).sort()){
+           const f=path.join(root,p)
+           a(!fs.lstatSync(f).isSymbolicLink())
+           if(!fs.statSync(f).isFile())continue
+           const bytes=read(f),s=p.replaceAll('\\','/'),h=sha(bytes)
+           files.push([s,h])
+           if(/(^|\/)package\.json$/i.test(s)){const {name,version}=JSON.parse(bytes);a(name!=='plist');deps.push([s,name,version,h])}
+           if(/license|notice|copyright/i.test(s))notices.push([s,h])
+           if(/\.node$/.test(s))native.push([s,h])
+           a(!/(^|\/)plist\//i.test(s))
+          }
+          const asar=require(require.resolve('@electron/asar',{paths:[process.cwd()]})),file=path.join(root,'app.asar')
+          a(!asar.listPackage(file).some(x=>/node_modules|[/\\]plist[/\\]/.test(x)))
+          for(const k of ['LICENSE','THIRD_PARTY_NOTICES.md'])a.deepEqual(asar.extractFile(file,k),read(k))
+          for(const [k,h] of Object.entries({'parse':'622d22643bd671aad115aa951453360839e2383b592c08f299b4d7056fb0eaf7','build':'98d2caf11087fa10c765f9a0ec8f2eb7da577b6f293eba86f35711b0420e2255'}))a.equal(sha(read('node_modules/plist/lib/'+k+'.js')),h)
+          const lock=JSON.parse(read('package-lock.json')).packages
+          a.deepEqual(Object.keys(lock).filter(x=>x.endsWith('/plist')),['node_modules/plist'])
+          a.equal(lock['node_modules/plist'].version,'3.1.0')
+          for(const x of [deps,notices])a(x.length>0)
+          for(const [key,items] of Object.entries({files,deps,notices,native}))console.log('PASS inventory',key,items.length,sha(JSON.stringify(items)))
+          console.log('PASS R4 XML source pair and unpacked/ASAR path check')
+          '@ | Set-Content -Encoding utf8NoBOM -LiteralPath "C:\rc91qa\inv.cjs"
+          @'
           const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process'),crypto=require('node:crypto')
           const {join,resolve}=path, hash=b=>crypto.createHash('sha256').update(b).digest('hex')
           const [outputs,pins]=process.argv.slice(2),win=process.platform==='win32'
@@ -435,878 +328,46 @@ jobs:
           for(const args of [['node','24.24.0',137,win?'resources/runtime/node.exe':'resources/runtime/node','https://nodejs.org/download/release'],['electron','44.12.2',149,win?'SIAAS Personal RC9.1.exe':'siaas-rc91','https://electronjs.org/headers']]){
            try{await check(...args)}catch(e){console.log('FAIL',args[0],e.code||'probe',e.stack.split('\n').find(x=>x.includes('probe.cjs:'))?.match(/\d+:\d+/)?.[0]);failures++}
           }process.exitCode=failures})()
-          ENDQA
-          cat > pins <<'ENDQA'
+          '@ | Set-Content -Encoding utf8NoBOM -LiteralPath "C:\rc91qa\probe.cjs"
+          @'
           b32739fdcdf461db1b6a446350f9fbc8fe147e65bc38976015c6553181de21cb  node/SHASUMS256.txt
           b1104d89a274f864a80d5258e67bb86d6560de96906b4200c7d229696f3cbb3f  electron/SHASUMS256.txt
           5e9405ddbc35b4272cea7c6a45065eb446d88793dc0a4ff8756a91af82c472a5  node/node-v24.24.0-headers.tar.gz
           b2d1d714b1defae352954f1ff44c08384480686271a74268921ec480bb6f3b7f  electron/node-v44.12.2-headers.tar.gz
           a0a84aa03917b578d286010b7521837e9ff1136ffb2e4a406c14316c33fd06f7  node/win-x64/node.lib
           d27b3e37aa85aa1dd89d265c7dbae10c286e25b2d75c66f02f30027f9ff9aba0  electron/win-x64/node.lib
-          ENDQA
-          cat > inv.cjs <<'ENDQA'
-          const fs=require('node:fs'),path=require('node:path'),a=require('assert/strict')
-          const sha=x=>require('crypto').createHash('sha256').update(x).digest('hex'),read=x=>fs.readFileSync(x)
-          const root=process.argv[2],files=[],deps=[],notices=[],native=[]
-          for(const p of fs.readdirSync(root,{recursive:true}).sort()){
-           const f=path.join(root,p)
-           a(!fs.lstatSync(f).isSymbolicLink())
-           if(!fs.statSync(f).isFile())continue
-           const bytes=read(f),s=p.replaceAll('\\','/'),h=sha(bytes)
-           files.push([s,h])
-           if(/(^|\/)package\.json$/i.test(s)){const {name,version}=JSON.parse(bytes);a(name!=='plist');deps.push([s,name,version,h])}
-           if(/license|notice|copyright/i.test(s))notices.push([s,h])
-           if(/\.node$/.test(s))native.push([s,h])
-           a(!/(^|\/)plist\//i.test(s))
-          }
-          const asar=require(require.resolve('@electron/asar',{paths:[process.cwd()]})),file=path.join(root,'app.asar')
-          a(!asar.listPackage(file).some(x=>/node_modules|[/\\]plist[/\\]/.test(x)))
-          for(const k of ['LICENSE','THIRD_PARTY_NOTICES.md'])a.deepEqual(asar.extractFile(file,k),read(k))
-          for(const [k,h] of Object.entries({'parse':'622d22643bd671aad115aa951453360839e2383b592c08f299b4d7056fb0eaf7','build':'98d2caf11087fa10c765f9a0ec8f2eb7da577b6f293eba86f35711b0420e2255'}))a.equal(sha(read('node_modules/plist/lib/'+k+'.js')),h)
-          const lock=JSON.parse(read('package-lock.json')).packages
-          a.deepEqual(Object.keys(lock).filter(x=>x.endsWith('/plist')),['node_modules/plist'])
-          a.equal(lock['node_modules/plist'].version,'3.1.0')
-          for(const x of [deps,notices])a(x.length>0)
-          for(const [key,items] of Object.entries({files,deps,notices,native}))console.log('PASS inventory',key,items.length,sha(JSON.stringify(items)))
-          console.log('PASS R4 XML source pair and unpacked/ASAR path check')
-          ENDQA
-          cat > retire.cjs <<'ENDQA'
-          const fs=require('fs'),cp=require('child_process'),assert=require('assert/strict')
-          const root=process.env.root,read=x=>fs.readFileSync(x),item=JSON.parse(read(root+'/current.json'))
-          const peer=root+'-secondary',receipt=read(peer+'/current.json')
-          assert.notEqual(JSON.parse(receipt).binding.id,item.binding.id)
-          const manager=root+'/versions/'+item.folder+'/scripts/source-manager.mjs'
-          const call=(...args)=>JSON.parse(cp.execFileSync(item.runtime.node,[manager,'retire',item.version,'primary',item.binding.id,...args],{encoding:'utf8'}))
-          const p=call();assert.equal(p.phase,'active');assert.equal(p.installation,item.binding.id)
-          assert.deepEqual(p.revokeInDestinationSettings,[])
-          const r=call('--confirm',p.confirmation);assert.equal(r.phase,'retired')
-          assert.deepEqual(call('--confirm',p.confirmation),r)
-          assert(!fs.existsSync(root+'/launch-rc.sh'));assert(fs.existsSync(item.profile+'/siaas.sqlite'))
-          assert.deepEqual(read(peer+'/current.json'),receipt)
-          const result=cp.spawnSync(item.runtime.node,[manager,'launch'],{env:{...process.env,SIAAS_INSTALL_DIR:root},timeout:15000})
-          assert(result.status>0)
-          console.log('PASS primary retirement durable replay, launch refusal and survivor identity')
-          ENDQA
-          cat > pair.py <<'ENDQA'
-          from pathlib import Path
-          src=Path('tests/fixtures/rc8-desktop.mjs').read_text()
-          i=src.index('  const dir = sibling')
-          j=src.index('  const db =',i)
-          src=src[:i]+'''  const dir=process.env.root+(secondary?'-secondary':'')
-            const item=JSON.parse((await import('node:fs')).readFileSync(join(dir,'current.json')))
-            assert.equal(item.binding.instance,secondary?"secondary":"primary")
-            const env={SIAAS_INSTALL_DIR:dir,SIAAS_INSTALLATION_ID:item.binding.id,SIAAS_DATA_DIR:item.profile,SIAAS_SOURCE_MANAGER:join(dir,'versions',item.folder,'scripts','source-manager.mjs')}
-            const resources=join(dir,'versions',item.folder,'dist','linux-unpacked','resources')
-          '''+src[j:]
-          src=src.replace('resolve(".next/standalone")','join(resources,"server")')
-          i=src.index('      process.execPath,');j=src.index('      {\n        cwd,',i)
-          src=src[:i]+'''      join(resources,'runtime','node'),[join(cwd,'server.js')],
-          '''+src[j:]
-          src=src.replace('if (!sibling) rmSync(dir, { recursive: true, force: true });','').replace('i < 350','i < 1200')
-          assert 'rmSync(' not in src
-          Path('tests/fixtures/native.mjs').write_text(src)
-          s=Path('tests/rc91-standalone.mjs').read_text().replace('rc8-desktop.mjs','native.mjs')
-          s=s.replace('    const job = admin(source,','''    const rejected=admin(source,"peerAuthorize",{client,scope,thumb},403)
-              rejected.catch(()=>{})
-              let refused=false
-              for(let i=0;i<180;i++){
-                const [p]=(await admin(destination,"status")).pending
-                if(p){assert.equal(p.client,client);await admin(destination,"consent",{id:p.id,allow:false});refused=true;break}
-                await wait(50)
-              }
-              await rejected;assert(refused);assert(!(await admin(source,"peerStatus")).trust.until)
-              console.log("PASS denied pending request without grant")
-              const job = admin(source,''')
-          s=s[:s.index('  await admin(b, "configure", { settings: { ...settings, enabled: false }')] + '''  const {spawn,execFileSync}=await import("node:child_process")
-            const {readFileSync,readlinkSync,statSync,readdirSync}=await import("node:fs")
-            const failures=[]
-            async function mixed(requester,dest,thumb,port,deny){
-              await dest.stop()
-              const base=dest.dir, item=JSON.parse(readFileSync(base+"/current.json"))
-              const exe=base+"/versions/"+item.folder+"/dist/linux-unpacked/siaas-rc91"
-              const wrapper=spawn("bash",[base+"/launch-rc.sh"],{stdio:"ignore"})
-              let pid
-              try{
-                for(let i=0;i<65;i++){
-                  for(const x of readdirSync("/proc").filter(x=>/^\\d+$/.test(x))){
-                    try{if(readlinkSync("/proc/"+x+"/exe")===exe&&readFileSync("/proc/"+x+"/cmdline").toString().split("\\0")[1]==="--user-data-dir="+item.profile)pid=x}catch{}
-                  }
-                  if(pid&&execFileSync("ss",["-H","-ltn","sport = :"+port]).length)break
-                  await wait(500)
-                }
-                assert(pid);execFileSync('python3',[process.env.qa+'/window.py'])
-                assert(execFileSync("ss",["-H","-ltn","sport = :"+port]).length)
-                const res=await admin(requester,'peerRefresh',{thumb},deny?403:200)
-                if(!deny)assert(res.trust.until>Date.now())
-                console.log("PASS single Electron destination",item.binding.instance,deny?"post revoke denied":"authenticated refresh")
-              }catch{failures.push(item.binding.instance);console.log("OPEN mixed destination",item.binding.instance,deny?"after":"before")}
-              finally{
-                if(pid&&readlinkSync('/proc/'+pid+'/exe')===exe)process.kill(+pid,"SIGTERM")
-                for(let i=0;i<80&&pid&&readdirSync('/proc').includes(pid);i++)await wait(250)
-                await wait(1200)
-              }
-              await dest.start()
-              if(!(await admin(dest,"status")).running)await admin(dest,"start")
-            }
-            for(const [req,dest,key,id,port] of [[a,b,thumb,client,28976],[b,a,reverse.thumb,reverseClient,8976]]){
-              assert.equal((await admin(req,"peerRefresh",{thumb:key})).trust.client,id)
-              await mixed(req,dest,key,port,false)
-              await admin(dest,"revoke",{id})
-              assert(!(await admin(dest,"status")).clients.some(c=>c.id===id))
-              await mixed(req,dest,key,port,true)
-              await admin(req,"peerRefresh",{thumb:key},403)
-              assert(!(await admin(req,"peerStatus")).trust.until)
-              console.log("PASS confirmed destination revoke and subsequent refusal")
-            }
-            for(const f of [a,b]){
-              const p=f.dir+"/profile/"
-              const names=readdirSync(p).filter(n=>/\\.(key|sqlite)(-wal|-shm)?$/.test(n))
-              assert(names.some(n=>n.endsWith('.key')))
-              for(const n of names){const st=statSync(p+n);assert.equal(st.uid,process.getuid());assert.equal(st.mode&511,384)}
-              console.log("PASS protected owner files",names.length)
-            }
-            await admin(b,"peerForget",{thumb:reverse.thumb,confirmed:true})
-            await admin(b,"configure",{settings:{...settings,enabled:false}})
-            assert.equal(failures.length,0)
-          ''' + s[s.index('} finally {'):]
-          Path('tests/native.mjs').write_text(s)
-          ENDQA
-          set -euo pipefail
-          qa=$RUNNER_TEMP/qa
-          command -v setfacl
-          for u in rcnine rcother;do
-            if id "$u" >/dev/null 2>&1 || test -e "/home/$u" || test -L "/home/$u"; then exit 1;fi
-            sudo useradd -M -U -s /bin/bash "$u"
-            sudo install -d -m 700 -o "$u" -g "$u" "/home/$u"
-            # Tighten inherited defaults only on this new empty private home.
-            sudo setfacl -m d:u::rwx,d:g::---,d:m::---,d:o::--- "/home/$u"
-            sudo -H -u "$u" bash -c 'set -eu; cd "$HOME";umask 077;mkdir admission; touch admission/file; test "$(stat -c %a admission)" = 700; test "$(stat -c %a admission/file)" = 600'
-          done
-          sudo cp -r "$qa" /home/rcnine/qa
-          sudo chown -R rcnine:rcnine /home/rcnine/qa
-          echo 'PASS private new homes and inherited 0700 / 0600'
-      - name: Install primary and verify Electron sandbox
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user mkdir temp
-          as_user xvfb-run -a bash desktop first
-      - name: Install secondary sequentially
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user xvfb-run -a bash secondary
-      - name: Validate compiler input
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user bash check
-      - name: Verify packaged dependencies and notices
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user bash inventory
-      - name: Compile through selected rebuild worker
-        if: always() && !cancelled() && env.ROUTE == 'direct'
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user bash -c 'source base; bound; cd project; node "$qa/probe.cjs" "$out" "$qa/pins"'
-      - name: Check consent controls, role reversal and post-revocation refusal
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user xvfb-run -a bash pair
-      - name: Independent UID denial
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          set -eu
-          sudo -H -u rcother python3 - <<'PY'
-          import os
-          for slot in ['','-secondary']:
-           for name in ['current.json','profile/siaas.sqlite','profile/rc9-listener.key','profile/rc9-authorization.sqlite']:
-            try: open('/home/rcnine/.siaas-personal-1.1.0-rc.9.1'+slot+'/'+name,'rb')
-            except PermissionError: continue
-            raise RuntimeError('unprotected')
-          print('PASS independent account denied')
-          PY
-      - name: Confirm retirement and cold restart of survivor
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user xvfb-run -a bash retire
-  cli:
-    needs: direct
-    if: always() && !cancelled() && github.repository == 'siaas-software/siaas-personal' && github.event.repository.private == false
-    runs-on: ubuntu-22.04
-    timeout-minutes: 42
-    env:
-      ROUTE: cli
-      TZ: UTC
-      NEXT_TELEMETRY_DISABLED: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: 39eba71d3391e472bfab22884099f40d56dc8a6e
-          path: personal
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: siaas-software/siaas-cli
-          ref: 315dcaa6c211641eb3b85df24078b5f8e72cf7b4
-          path: cli
-          persist-credentials: false
-      - name: Verify pinned source and distribution identities
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = x86_64
-          grep -Fx ID=ubuntu /etc/os-release
-          grep -Fx 'VERSION_ID="22.04"' /etc/os-release
-          if systemd-detect-virt -cq || grep -qi microsoft /proc/version; then exit 1;fi
-          for cmd in xvfb-run xauth python3 ss make g++ unzip;do command -v "$cmd";done
-          getconf GNU_LIBC_VERSION
-          git --version
-          test "$(df -Pk /home | awk 'END{print $4}')" -ge 10485760
-          test "$(git -C personal rev-parse HEAD HEAD^{tree})" = $'39eba71d3391e472bfab22884099f40d56dc8a6e\n03ba18fdc2061974eb7937bafaf4697fde3fadc4'
-          test "$(git -C cli rev-parse HEAD HEAD^{tree})" = $'315dcaa6c211641eb3b85df24078b5f8e72cf7b4\nb8c6939740a53cc8b8981bfdb82a4ccb2db1b91b'
-          for repo in personal cli;do git -C "$repo" rev-parse HEAD HEAD^{tree}; test -z "$(git -C "$repo" status --porcelain)";done
-          echo '887f3233c05247bce94a9143a6c5c5e2f18d56015f90c2ab5e854a1c2a68f190  personal/package-lock.json' | sha256sum -c
-          mkdir "$RUNNER_TEMP/qa"
-          qa=$RUNNER_TEMP/qa
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz -o "$RUNNER_TEMP/node.tgz"
-          echo "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937  $RUNNER_TEMP/node.tgz" | sha256sum -c
-          tar xzf "$RUNNER_TEMP/node.tgz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/node-v24.24.0-linux-x64/bin:$PATH"
-          test "$(node -v)" = v24.24.0
-          test "$(npm -v)" = 11.21.3
-          # Source notice verification imports esbuild without invoking its binary.
-          node --input-type=module <<'JS'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          const pin=JSON.parse(fs.readFileSync('personal/package-lock.json')).packages['node_modules/esbuild']
-          assert.equal(pin.resolved,'https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz')
-          const r=await fetch(pin.resolved,{redirect:'error',signal:AbortSignal.timeout(60000)})
-          assert.equal(r.status,200)
-          const b=Buffer.from(await r.arrayBuffer())
-          assert.equal('sha512-'+createHash('sha512').update(b).digest('base64'),pin.integrity)
-          fs.writeFileSync(process.env.RUNNER_TEMP+'/esbuild.tgz',b,{flag:'wx'})
-          JS
-          mkdir -p personal/node_modules/esbuild
-          tar -xzf "$RUNNER_TEMP/esbuild.tgz" --strip-components=1 --no-same-owner -C personal/node_modules/esbuild
-          (cd personal && export TZ=Europe/Rome && npm run release:source && npm run release:verify-source)
-          cp -r personal/dist-source "$qa/assets"
-          (cd "$qa/assets" && test "$(ls -A | wc -l)" = 12 && echo "a6d80d0be703f0d364afc6c94afaeba86c630ddb23ea91f45e69da28dbef7034  SHA256SUMS.txt" | sha256sum -c && sha256sum --strict -c SHA256SUMS.txt)
-          cd "$qa/assets"
-          sha256sum --strict -c - <<'HASHES'
-          fb6219bca66e6891877d2ecb146d23c81b033d6f2bcaea1cb13da05c1081bd54  READINESS.md
-          e8e174b5c2ea6d436b6dd25aac0b096aab9fbc741b1d8dc9efb849789ea1c4d9  RELEASE_NOTES.md
-          a6d80d0be703f0d364afc6c94afaeba86c630ddb23ea91f45e69da28dbef7034  SHA256SUMS.txt
-          f8fb143a8f446cab105c338ac87af4d48a8ff80e8dc9b92baa33d9ebd91410ac  SIAAS-Personal-1.1.0-rc.9.1-install.json
-          a80f082e6992d32c821054fce64037e1a4b6eabea5ab3a4a4a395138bf0ce46c  SIAAS-Personal-1.1.0-rc.9.1-source.zip
-          55f7d9834515b8894144af3e0139fca1a193a16d97a2dfcdcfaa77b966cf898a  WINDOWS_TESTING.md
-          78bda6c91a6bc87c61a3cf7a73c9a422478454a7c4b76eb0b7a59fb1241b1da1  install-rc.ps1
-          a2603314111e1b9945e20ab2b8e706162ea3212992c4efa0c279f05c54aa3890  install-rc.sh
-          80feff756a6a7aa166b8ff026bce9d11fa2666bc128333504f9b90bcf46277bd  install-siaas.ps1
-          153d315c5c2318f1ab0e52f54c215accb5c8f03d8dd440234085a84ff68f10ee  install-siaas.sh
-          75016068676949e9331c47801a27a0873ee6e74efc252f3f4aaad35f8d45b8b5  rc-manifests.json
-          7a513832c431ab361aef87cefede74623e344fc3b5ef1f7a8bb1d55cef8886be  rc-manifests.tsv
-          HASHES
-          cd "$GITHUB_WORKSPACE"
-          if [[ $ROUTE == cli ]];then
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz -o "$RUNNER_TEMP/go.tgz"
-          echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  $RUNNER_TEMP/go.tgz" | sha256sum -c
-          tar xzf "$RUNNER_TEMP/go.tgz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/go/bin:$PATH" GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOTELEMETRY=off GOENV=off CGO_ENABLED=0
-          go version
-          test "$(go env GOVERSION)" = go1.27.5
-          cd cli
-          if [[ $ROUTE == cli ]];then
-            # Reuse the six-target inventory already verified on this pair. Rebuild only Linux x64.
-            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/siaas" ./cmd/siaas
-            mkdir "$RUNNER_TEMP/adapter"
-            git archive HEAD | tar xf - -C "$RUNNER_TEMP/adapter"
-            cd "$RUNNER_TEMP/adapter"
-            cat > internal/personal/native_test.go <<'GO'
-          package personal
-          import("context";"testing";"fmt";"os";"path/filepath";"crypto/sha256";"bytes")
-          func TestJammy(t *testing.T){
-           if os.Getenv("USER")!="rcnine" || os.Getenv("HOME")!="/home/rcnine" || os.Getuid()==0 { t.Fatal("account") }
-           ctx:=context.Background()
-           dir:="/home/rcnine/qa/assets"
-           sha:="39eba71d3391e472bfab22884099f40d56dc8a6e"
-           c,content,rels:=fixtures(t,rc91Version)
-           clear(content)
-           r:=rels[0];r.Assets=nil
-           files,err:=os.ReadDir(dir);if err!=nil||len(files)!=12 {t.Fatal("inventory")}
-           for i,f:=range files{
-            data,e:=os.ReadFile(filepath.Join(dir,f.Name()));if e!=nil||!f.Type().IsRegular(){t.Fatal("member")}
-            a:=Asset{ID:int64(i+1),Name:f.Name(),URL:releaseBase+"download/"+r.Tag+"/"+f.Name(),Size:int64(len(data)),Digest:fmt.Sprintf("sha256:%x",sha256.Sum256(data))}
-            r.Assets=append(r.Assets,a);content[a.URL]=data
-           }
-           content[api+"/releases/tags/"+r.Tag]=encoded(r)
-           content[api+"/git/ref/tags/"+r.Tag]=[]byte(fmt.Sprintf(`{"ref":"refs/tags/%s","object":{"type":"commit","sha":"%s"}}`,r.Tag,sha))
-           report,e:=c.Audit(ctx,Selection{rc91Version,"candidate","linux","x64"})
-           if e!=nil||!report.SourceVerified||!report.Compatible||report.Commit!=sha||report.SourceSHA256!="a80f082e6992d32c821054fce64037e1a4b6eabea5ab3a4a4a395138bf0ce46c" {t.Fatal("pair")}
-           root,e:=ReleaseRoot("candidate",rc91Version);if e!=nil||root!="/home/rcnine/.siaas-personal-1.1.0-rc.9.1"{t.Fatal("root")}
-           client:=NewClient()
-           if e=client.Execute(ctx,"install",report,root,os.Stdout);e!=nil||report.Operation==nil||!report.RuntimeProvisioned{t.Fatal("installation",e)}
-           read:=func()[]byte{b,e:=os.ReadFile(filepath.Join(root,"current.json"));if e!=nil||verifyFresh(root,b,rc91Version)!=nil{t.Fatal("receipt")};return b}
-           before:=read()
-           for _,verb:=range []string{"install","update"}{if e=client.Execute(ctx,verb,report,root,os.Stdout);e==nil||report.Operation!=nil||!bytes.Equal(before,read()){t.Fatal("repeat")}}
-          }
-          GO
-            go test -c -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/install-test" ./internal/personal
-          else
-            go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$qa/siaas" ./cmd/siaas
-          fi
-          echo "fef0e28ea0cd80d318f129ae79b6171606df7a067ff410c72d9927e2e2c5aea5  $qa/siaas" | sha256sum -c
-          echo "PASS paired Linux executable"
-          fi
-      - name: Prepare owner and second UID
-        shell: bash
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/qa"
-          cat > base <<'FIXTURE'
-          set -eEuo pipefail
-          trap 'echo "STOP $phase at line $LINENO" >&2' ERR
-          phase=identity
-          export qa=$HOME/qa root=$HOME/.siaas-personal-1.1.0-rc.9.1
-          export profile=$root/profile rt=$root/runtimes/node-v24.24.0-linux-x64
-          export PATH="$rt/bin:/usr/bin:/bin" TMPDIR="$qa/temp"
-          [[ $UID != 0 && $HOME == /home/rcnine && $HOME == "$(getent passwd "$UID"|cut -d: -f6)" && $(pwd -P) == "$qa" && $(stat -c %u:%a "$HOME") == "$UID:700" ]]
-          [[ $(id -Gn) == rcnine ]]
-          private(){
-            [[ "$(realpath -e "$1")" == "$1" && $(stat -c %u:%a "$1") == "$UID:$2" ]]
-          }
-          bound(){
-            private "$root" 700
-            private "$profile" 700
-            private "$root/current.json" 600
-            private "$profile/.rc71-owner.json" 600
-            sha256sum --quiet -c "$qa/trust"
-            sha256sum --quiet -c "$qa/receipt"
-            dir=$root/versions/$(node -p "require('$root/current.json').folder")
-            export dir out=$dir/dist/linux-unpacked
-            export exe=$out/siaas-rc91 service=$out/resources/runtime/node
-            for f in "$profile"/*.key "$profile"/*.sqlite "$profile"/*.sqlite-{wal,shm};do
-              if [[ -e $f ]];then private "$f" 600;fi
-            done
-          }
-          quiet(){
-            local log="$qa/$phase.log"
-            if ! "$@" >"$log" 2>&1;then
-              grep -Eo 'ERR_[A-Z0-9_]+|\bE[A-Z]{3,}\b|Authenticated [0-9]+ locked package archives|[A-Za-z]+ budget|AssertionError|Error: (Missing locked archive|Archive integrity mismatch|fetch failed|Invalid archive cache entry|Isolated npm installation failed or terminated: .{1,5}|[A-Za-z ]{2,65})|[A-Za-z]+Error: [a-zA-Z ]{2,60}|FATAL ERROR: [a-zA-Z ]+|[a-zA-Z0-9-]+\.(mjs|go|ts|js|cjs):[0-9]+|npm error code [A-Z0-9_]+' "$log" | tail -22 || true
-              if [[ $phase == *-install ]];then
-                grep -E '^SIAAS: |^SIAAS_PROGRESS |^Checking the explicitly|^Downloading and verifying|^curl: |^ *native_test.go:[0-9]+:|^assets/install-rc.sh:|^tar: ' "$log" | sed -E 's#(/home|/tmp)/[^ ]+#<path>#g;s#[0-9a-zA-Z_-]{30,}#<value>#g' |cut -c1-195 |tail -14 || true
-                for f in .install.json .downloads .downloads/{source.zip,node.tar.gz}{,.part} runtimes runtimes/node-*/bin/node build-home current.json .cli-lock cli-owner.json cli-build.log;do
-                  for path in "$root"/$f;do if test -e "$path";then echo "Observed $f $(stat -c '%a %h' "$path")";fi;done
-                done
-                if test -e "$root/cli-build.log";then grep -E '^SIAAS: |^SIAAS_PROGRESS ' "$root/cli-build.log" |sed -E 's#(/home|/tmp)/[^ ]+#<path>#g'|tail -8 || true;fi
-              fi
-              echo "STOP $phase";return 1
-            fi
-            grep -E '^PASS [a-zA-Z0-9 @,._+/:()=-]+$|^Authenticated [0-9]+ locked package archives$' "$log" | head -32 || true
-            echo "PASS $phase"
-          }
-          FIXTURE
-          cat > window.py <<'FIXTURE'
-          import ctypes as c
-          lib=c.CDLL('libX11.so.6')
-          lib.XOpenDisplay.restype=c.c_void_p
-          lib.XDefaultRootWindow.restype=c.c_ulong
-          d=c.c_void_p(lib.XOpenDisplay(None))
-          assert d
-          w=c.c_ulong
-          a,b,n,children=w(),w(),c.c_uint(),c.POINTER(w)()
-          assert lib.XQueryTree(d,w(lib.XDefaultRootWindow(d)),c.byref(a),c.byref(b),c.byref(children),c.byref(n))
-          for i in range(n.value):
-              name=c.c_char_p()
-              if lib.XFetchName(d,w(children[i]),c.byref(name)) and name.value and b'siaas' in name.value.lower():
-                  raise SystemExit(0)
-          raise SystemExit(1)
-          FIXTURE
-          cat > capture.py <<'FIXTURE'
-          import os,json,pathlib,time,shutil
-          p=pathlib.Path
-          root=p.home()/'.siaas-personal-1.1.0-rc.9.1'
-          seen=set()
-          while True:
-              for stage in (p.home()/'qa/temp').glob('tmp.*'):
-                  for name in ['source.zip','node.tar.gz','node-v24.24.0-linux-x64','manifest.json']:
-                      path=stage/name
-                      if name in seen:continue
-                      try:
-                          st=path.lstat()
-                          print('Prepared',name,oct(st.st_mode & 0o777),st.st_nlink,st.st_uid==os.getuid(),path.resolve()==path,flush=True)
-                          seen.add(name)
-                      except OSError:pass
-              try: data=json.loads((root/'.install.json').read_text())['data']
-              except (OSError,ValueError,KeyError): time.sleep(.15);continue
-              if data['phase']=='prepared': break
-              if data['phase'] in ['packaged','ready','done']: raise RuntimeError('missed stage')
-              time.sleep(.1)
-          assert str(data['created']).isdigit()
-          src=root/('stage-1.1.0-rc.9.1-'+str(data['created']))/'source'
-          assert src.resolve()==src
-          shutil.copytree(src/'.desktop','project/.desktop',symlinks=True)
-          shutil.copyfile(src/'.next/standalone/server-bound.js','project/.next/standalone/server-bound.js')
-          print('PASS direct prepared-stage capture')
-          FIXTURE
-          cat > desktop <<'FIXTURE'
-          source base
-          live(){
-            for link in /proc/[0-9]*/exe;do
-              if [[ $(readlink "$link" 2>/dev/null || true) == "$service" ]];then return 0;fi
-            done
-            return 1
-          }
-          mode=$1
-          desktop(){
-            phase=desktop
-            for i in {1..70};do
-              if python3 window.py && test -s "$profile/siaas.sqlite" && live;then break;fi
-              sleep 1
-            done
-            sleep 4
-            python3 window.py
-            live
-            pid=$(pgrep -u "$UID" -o -f "^$exe --user-data-dir=")
-            test "$(readlink "/proc/$pid/exe")" = "$exe"
-            renderer=$(pgrep -u "$UID" -o -f "^$exe --type=renderer( |$)")
-            grep -Eq '^Seccomp:[[:space:]]+2$' "/proc/$renderer/status"
-            grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$renderer/status"
-            if grep -qaE -- '--(no-sandbox|disable-seccomp-filter-sandbox)' /proc/{"$renderer","$pid"}/cmdline;then exit 1;fi
-  
-            test -z "$(ss -H -ltn 'sport = :8976')"
-            echo 'PASS X11 window, sandboxed renderer, private server and listener off'
-            phase=desktop-exit
-            test "$(readlink "/proc/$pid/exe")" = "$exe"
-            kill -TERM "$pid"
-            for i in {1..30};do
-              if ! kill -0 "$pid" 2>/dev/null && ! live;then break;fi
-              sleep 1
-            done
-            if kill -0 "$pid" 2>/dev/null || live;then exit 1;fi
-            if [[ -n ${manager:-} ]];then wait "$manager";fi
-            bound
-            echo 'PASS desktop shutdown, receipt, trust and profile'
-          }
-          if [[ $1 == cold ]];then
-            bound
-            test "$(cat "$profile/synthetic-marker")" = retained
-            bash "$root/launch-rc.sh" >cold.log 2>&1 &
-            manager=$!
-            desktop
-            test "$(cat "$profile/synthetic-marker")" = retained
-            exit
-          fi
-          phase=preflight
-          unshare --user --map-root-user true
-          test -n "$DISPLAY"
-          test "$(df -Pk "$HOME" | awk 'END{print $4}')" -ge 10485760
-          test -z "$(find "$HOME" -maxdepth 1 -name '.siaas*' -print -quit)"
-          test -z "$(ss -H -ltn 'sport = :8976')"
-          umask 077
-          private "$TMPDIR" 700
-          mkdir bin project
-          sha256sum /etc/ssl/certs/ca-certificates.crt >trust
-          unzip -q assets/*source.zip -d project
-          mkdir -p project/.next/standalone
-          stat -c 'Path mode %a %F' "$HOME" "$qa" "$TMPDIR" "$qa/assets/"*source.zip
-          umask
-          if command -v getfacl >/dev/null;then getfacl -cp "$qa" "$TMPDIR" |grep -E '^(default:)?(user|group|other|mask)::' || true;fi
-          echo 'PASS clean standard user, display, user namespace, port and disk'
-          cat > bin/curl <<'STUB'
-          #!/bin/bash
-          set -eu
-          u=${@: -3:1}
-          case "$u" in
-          https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.9.1/rc-manifests.tsv|https://github.com/siaas-software/siaas-personal/releases/download/v1.1.0-rc.9.1/SIAAS-Personal-1.1.0-rc.9.1-source.zip) cp "$HOME/qa/assets/${u##*/}" "${!#}";;
-          https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz|https://nodejs.org/dist/v24.24.0/SHASUMS256.txt) exec /usr/bin/curl "$@";;
-          *) exit 12;;
-          esac
-          STUB
-          chmod 700 bin/curl
-          if [[ $ROUTE == direct ]];then
-            python3 capture.py &
-            observer=$!
-            phase=direct-install
-            quiet env PATH="$qa/bin:/usr/bin:/bin" SIAAS_RELEASE_TAG=v1.1.0-rc.9.1 bash assets/install-rc.sh
-            wait "$observer"
-            node -e "require('node:assert').equal(require('$root/.install.json').data.phase,'done')"
-          else
-            phase=cli-install
-            quiet ./install-test -test.run '^TestJammy$' -test.v -test.timeout 24m
-            grep -Fq -- '--- PASS: TestJammy' cli-install.log
-          fi
-          phase=managed
-          echo "33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f  $rt/bin/node" | sha256sum -c
-          sha256sum "$root/current.json" >receipt
-          bound
-          if [[ $ROUTE == cli ]];then
-            cp -a "$dir/.desktop" project/
-            cp "$dir/.next/standalone/server-bound.js" project/.next/standalone/
-            bash "$root/launch-rc.sh" >launch.log 2>&1 &
-            manager=$!
-          fi
-          desktop
-          test ! -e "$profile/rc9-listener.key"
-          test ! -e "$profile/rc9-control.key"
-          echo retained > "$profile/synthetic-marker"
-          echo "PASS installation and profile"
-          FIXTURE
+          '@ | Set-Content -Encoding utf8NoBOM -LiteralPath "C:\rc91qa\pins"
 
-          cat > secondary <<'SH'
-          source base
-          bound
-          root=$root-secondary
-          profile=$root/profile
-          rt=$root/runtimes/node-v24.24.0-linux-x64
-          phase=secondary-install
-          quiet env PATH="$qa/bin:/usr/bin:/bin" SIAAS_RELEASE_TAG=v1.1.0-rc.9.1 bash assets/install-rc.sh --instance secondary
-          sha256sum "$root/current.json" >receipt-secondary
-          sed 's/"$qa\/receipt"/"$qa\/receipt-secondary"/' base >base-secondary
-          # Use a fresh shell with the secondary identity and exact executable checks.
-          sed -i 's|^export qa=.*|&-secondary|' base-secondary
-          sed '/^if .*cold .*then$/,$d;s/^source base$/source base-secondary/' desktop >first-secondary
-          printf '\nbound\ndesktop\necho retained > "$profile/synthetic-marker"\n' >>first-secondary
-          bash first-secondary first
-          SH
-          cat > check <<'SH'
-          source base
-          bound
-          cd project
-          phase=verified-dependencies
-          cp -a "$root/build-home/verified-archives" "$qa/archives"
-          quiet node scripts/verified-ci.mjs "$rt/lib/node_modules/npm/bin/npm-cli.js" "$PWD" "$qa/archives"
-          echo "PASS verified archive set"
-          SH
-          cat > inventory <<'SH'
-          source base
-          bound
-          cd project
-          node tests/packaged-dependencies.mjs .desktop/resources
-          node tests/packaged-dependencies.mjs "$out/resources" --managed
-          node "$qa/inv.cjs" "$out/resources"
-          node -e 'require("assert").equal(typeof require("./node_modules/@next/swc-linux-x64-gnu").transformSync,"function")'
-          echo "PASS native compiler loaded"
-          SH
-          cat > pair <<'SH'
-          source base
-          bound
-          cd project
-          python3 "$qa/pair.py"
-          phase=consent
-          if ! timeout 240 node --import tsx tests/native.mjs >"$qa/pair.log" 2>&1;then
-            grep '^PASS ' "$qa/pair.log" || true
-            grep -Eo '(native|rc8-desktop)\.mjs:[0-9]+|ERR_[A-Z_]+|[0-9]{3} !== [0-9]{3}' "$qa/pair.log"|tail -8 || true
-            exit 1
-          fi
-          grep '^PASS ' "$qa/pair.log"
-          SH
-          cat > retire <<'SH'
-          source base
-          bound
-          node retire.cjs
-          sed 's/^source base$/source base-secondary/' desktop >survivor
-          bash survivor cold
-          test -e "$root-secondary/profile/siaas.sqlite"
-          echo "PASS secondary cold start after retirement"
-          SH
-          cat > probe.cjs <<'ENDQA'
-          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process'),crypto=require('node:crypto')
-          const {join,resolve}=path, hash=b=>crypto.createHash('sha256').update(b).digest('hex')
-          const [outputs,pins]=process.argv.slice(2),win=process.platform==='win32'
-          const worker=resolve('node_modules/@electron/rebuild/lib/module-type/node-gyp/worker.js')
-          const req=require('node:module').createRequire(worker)
-          assert.equal(req('node-gyp/package.json').version,'13.2.0')
-          assert.equal(require('node:module').createRequire(req.resolve('node-gyp'))('tar/package.json').version,'8.0.5')
-          const expected=Object.fromEntries(fs.readFileSync(pins,'utf8').trim().split(/\r?\n/).map(x=>x.split('  ').reverse()))
-          async function check(kind,version,abi,bin,base){
-           const archive='node-v'+version+'-headers.tar.gz',files={}
-           for(const f of ['SHASUMS256.txt',archive,...win?['win-x64/node.lib']:[]]){
-            const b=cp.execFileSync('curl'+(win?'.exe':''),['--proto','=https','--proto-redir','=https','--max-time','90','--retry','2','-fsSL',base+'/v'+version+'/'+f],{maxBuffer:80000000})
-            assert.equal(hash(b),expected[kind+'/'+f])
-            if(f!== 'SHASUMS256.txt')assert(files['SHASUMS256.txt'].toString().includes(hash(b)+'  '+f))
-            files[f]=b
-           }
-           console.log('PASS pinned',kind,version,Object.keys(files).join(','))
-           for(const wrong of [true,false]){
-            const cwd=fs.mkdtempSync(join(require('os').tmpdir(),'g1-')),devDir=join(cwd,'cache')
-            fs.writeFileSync(join(cwd,'binding.gyp'),JSON.stringify({targets:[{target_name:'testabi',sources:['abi.cc']}]}))
-            fs.writeFileSync(join(cwd,'abi.cc'),'#include <node.h>\nvoid Init(v8::Local<v8::Object> o){auto i=v8::Isolate::GetCurrent();o->Set(i->GetCurrentContext(),v8::String::NewFromUtf8Literal(i,"abi"),v8::Integer::New(i,NODE_MODULE_VERSION)).Check();}\nNODE_MODULE(testabi, Init)\n')
-            const srv=require('http').createServer((q,r)=>{
-             const f=Object.keys(files).find(x=>q.url==='/v'+version+'/'+x)
-             if(!f){r.writeHead(404);r.end();return}
-             r.end(wrong&&f==='SHASUMS256.txt'?files[f].toString().replaceAll(hash(files[archive]),'0'.repeat(64)):files[f])
-            })
-            await new Promise(ok=>srv.listen(0,'127.0.0.1',ok))
-            let log='',code
-            try{
-             const child=cp.fork(worker,[],{cwd,stdio:'pipe',timeout:150000,env:{...process.env,NO_PROXY:'127.0.0.1'}})
-             for(const s of [child.stderr,child.stdout])s.on('data',d=>log+=d)
-             child.send({moduleName:'testabi',devDir,nodeGypArgs:['node','node-gyp','rebuild','--runtime='+kind,'--target='+version,'--arch=x64','--dist-url=http://127.0.0.1:'+srv.address().port,'--build-from-source'],extraNodeGypArgs:[]})
-             ;[code]=await require('events').once(child,'exit')
-            }finally{srv.close()}
-            const addon=join(cwd,'build/Release/testabi.node')
-            if(wrong){assert.equal(code,1);assert(/local checksum .* not match remote/.test(log));assert(!fs.existsSync(addon)&&!fs.existsSync(join(devDir,version,'include/node/node.h')));console.log('PASS',kind,'invalid digest refused');continue}
-            assert.equal(code,0)
-            const data=cp.execFileSync(join(outputs,bin),['-e','const a=require(process.argv[1]).abi;if(a!==Number(process.versions.modules))process.exit(1);console.log(a)',addon],{encoding:'utf8',env:{...process.env,...kind==='electron'?{ELECTRON_RUN_AS_NODE:'1'}:{}}})
-            assert.equal(+data.trim(),abi);console.log('PASS',kind,'built and loaded ABI',abi,hash(fs.readFileSync(addon)))
-           }
-          }
-          ;(async()=>{let failures=0
-          for(const args of [['node','24.24.0',137,win?'resources/runtime/node.exe':'resources/runtime/node','https://nodejs.org/download/release'],['electron','44.12.2',149,win?'SIAAS Personal RC9.1.exe':'siaas-rc91','https://electronjs.org/headers']]){
-           try{await check(...args)}catch(e){console.log('FAIL',args[0],e.code||'probe',e.stack.split('\n').find(x=>x.includes('probe.cjs:'))?.match(/\d+:\d+/)?.[0]);failures++}
-          }process.exitCode=failures})()
-          ENDQA
-          cat > pins <<'ENDQA'
-          b32739fdcdf461db1b6a446350f9fbc8fe147e65bc38976015c6553181de21cb  node/SHASUMS256.txt
-          b1104d89a274f864a80d5258e67bb86d6560de96906b4200c7d229696f3cbb3f  electron/SHASUMS256.txt
-          5e9405ddbc35b4272cea7c6a45065eb446d88793dc0a4ff8756a91af82c472a5  node/node-v24.24.0-headers.tar.gz
-          b2d1d714b1defae352954f1ff44c08384480686271a74268921ec480bb6f3b7f  electron/node-v44.12.2-headers.tar.gz
-          a0a84aa03917b578d286010b7521837e9ff1136ffb2e4a406c14316c33fd06f7  node/win-x64/node.lib
-          d27b3e37aa85aa1dd89d265c7dbae10c286e25b2d75c66f02f30027f9ff9aba0  electron/win-x64/node.lib
-          ENDQA
-          cat > inv.cjs <<'ENDQA'
-          const fs=require('node:fs'),path=require('node:path'),a=require('assert/strict')
-          const sha=x=>require('crypto').createHash('sha256').update(x).digest('hex'),read=x=>fs.readFileSync(x)
-          const root=process.argv[2],files=[],deps=[],notices=[],native=[]
-          for(const p of fs.readdirSync(root,{recursive:true}).sort()){
-           const f=path.join(root,p)
-           a(!fs.lstatSync(f).isSymbolicLink())
-           if(!fs.statSync(f).isFile())continue
-           const bytes=read(f),s=p.replaceAll('\\','/'),h=sha(bytes)
-           files.push([s,h])
-           if(/(^|\/)package\.json$/i.test(s)){const {name,version}=JSON.parse(bytes);a(name!=='plist');deps.push([s,name,version,h])}
-           if(/license|notice|copyright/i.test(s))notices.push([s,h])
-           if(/\.node$/.test(s))native.push([s,h])
-           a(!/(^|\/)plist\//i.test(s))
-          }
-          const asar=require(require.resolve('@electron/asar',{paths:[process.cwd()]})),file=path.join(root,'app.asar')
-          a(!asar.listPackage(file).some(x=>/node_modules|[/\\]plist[/\\]/.test(x)))
-          for(const k of ['LICENSE','THIRD_PARTY_NOTICES.md'])a.deepEqual(asar.extractFile(file,k),read(k))
-          for(const [k,h] of Object.entries({'parse':'622d22643bd671aad115aa951453360839e2383b592c08f299b4d7056fb0eaf7','build':'98d2caf11087fa10c765f9a0ec8f2eb7da577b6f293eba86f35711b0420e2255'}))a.equal(sha(read('node_modules/plist/lib/'+k+'.js')),h)
-          const lock=JSON.parse(read('package-lock.json')).packages
-          a.deepEqual(Object.keys(lock).filter(x=>x.endsWith('/plist')),['node_modules/plist'])
-          a.equal(lock['node_modules/plist'].version,'3.1.0')
-          for(const x of [deps,notices])a(x.length>0)
-          for(const [key,items] of Object.entries({files,deps,notices,native}))console.log('PASS inventory',key,items.length,sha(JSON.stringify(items)))
-          console.log('PASS R4 XML source pair and unpacked/ASAR path check')
-          ENDQA
-          cat > retire.cjs <<'ENDQA'
-          const fs=require('fs'),cp=require('child_process'),assert=require('assert/strict')
-          const root=process.env.root,read=x=>fs.readFileSync(x),item=JSON.parse(read(root+'/current.json'))
-          const peer=root+'-secondary',receipt=read(peer+'/current.json')
-          assert.notEqual(JSON.parse(receipt).binding.id,item.binding.id)
-          const manager=root+'/versions/'+item.folder+'/scripts/source-manager.mjs'
-          const call=(...args)=>JSON.parse(cp.execFileSync(item.runtime.node,[manager,'retire',item.version,'primary',item.binding.id,...args],{encoding:'utf8'}))
-          const p=call();assert.equal(p.phase,'active');assert.equal(p.installation,item.binding.id)
-          assert.deepEqual(p.revokeInDestinationSettings,[])
-          const r=call('--confirm',p.confirmation);assert.equal(r.phase,'retired')
-          assert.deepEqual(call('--confirm',p.confirmation),r)
-          assert(!fs.existsSync(root+'/launch-rc.sh'));assert(fs.existsSync(item.profile+'/siaas.sqlite'))
-          assert.deepEqual(read(peer+'/current.json'),receipt)
-          const result=cp.spawnSync(item.runtime.node,[manager,'launch'],{env:{...process.env,SIAAS_INSTALL_DIR:root},timeout:15000})
-          assert(result.status>0)
-          console.log('PASS primary retirement durable replay, launch refusal and survivor identity')
-          ENDQA
-          cat > pair.py <<'ENDQA'
-          from pathlib import Path
-          src=Path('tests/fixtures/rc8-desktop.mjs').read_text()
-          i=src.index('  const dir = sibling')
-          j=src.index('  const db =',i)
-          src=src[:i]+'''  const dir=process.env.root+(secondary?'-secondary':'')
-            const item=JSON.parse((await import('node:fs')).readFileSync(join(dir,'current.json')))
-            assert.equal(item.binding.instance,secondary?"secondary":"primary")
-            const env={SIAAS_INSTALL_DIR:dir,SIAAS_INSTALLATION_ID:item.binding.id,SIAAS_DATA_DIR:item.profile,SIAAS_SOURCE_MANAGER:join(dir,'versions',item.folder,'scripts','source-manager.mjs')}
-            const resources=join(dir,'versions',item.folder,'dist','linux-unpacked','resources')
-          '''+src[j:]
-          src=src.replace('resolve(".next/standalone")','join(resources,"server")')
-          i=src.index('      process.execPath,');j=src.index('      {\n        cwd,',i)
-          src=src[:i]+'''      join(resources,'runtime','node'),[join(cwd,'server.js')],
-          '''+src[j:]
-          src=src.replace('if (!sibling) rmSync(dir, { recursive: true, force: true });','').replace('i < 350','i < 1200')
-          assert 'rmSync(' not in src
-          Path('tests/fixtures/native.mjs').write_text(src)
-          s=Path('tests/rc91-standalone.mjs').read_text().replace('rc8-desktop.mjs','native.mjs')
-          s=s.replace('    const job = admin(source,','''    const rejected=admin(source,"peerAuthorize",{client,scope,thumb},403)
-              rejected.catch(()=>{})
-              let refused=false
-              for(let i=0;i<180;i++){
-                const [p]=(await admin(destination,"status")).pending
-                if(p){assert.equal(p.client,client);await admin(destination,"consent",{id:p.id,allow:false});refused=true;break}
-                await wait(50)
-              }
-              await rejected;assert(refused);assert(!(await admin(source,"peerStatus")).trust.until)
-              console.log("PASS denied pending request without grant")
-              const job = admin(source,''')
-          s=s[:s.index('  await admin(b, "configure", { settings: { ...settings, enabled: false }')] + '''  const {spawn,execFileSync}=await import("node:child_process")
-            const {readFileSync,readlinkSync,statSync,readdirSync}=await import("node:fs")
-            const failures=[]
-            async function mixed(requester,dest,thumb,port,deny){
-              await dest.stop()
-              const base=dest.dir, item=JSON.parse(readFileSync(base+"/current.json"))
-              const exe=base+"/versions/"+item.folder+"/dist/linux-unpacked/siaas-rc91"
-              const wrapper=spawn("bash",[base+"/launch-rc.sh"],{stdio:"ignore"})
-              let pid
-              try{
-                for(let i=0;i<65;i++){
-                  for(const x of readdirSync("/proc").filter(x=>/^\\d+$/.test(x))){
-                    try{if(readlinkSync("/proc/"+x+"/exe")===exe&&readFileSync("/proc/"+x+"/cmdline").toString().split("\\0")[1]==="--user-data-dir="+item.profile)pid=x}catch{}
-                  }
-                  if(pid&&execFileSync("ss",["-H","-ltn","sport = :"+port]).length)break
-                  await wait(500)
-                }
-                assert(pid);execFileSync('python3',[process.env.qa+'/window.py'])
-                assert(execFileSync("ss",["-H","-ltn","sport = :"+port]).length)
-                const res=await admin(requester,'peerRefresh',{thumb},deny?403:200)
-                if(!deny)assert(res.trust.until>Date.now())
-                console.log("PASS single Electron destination",item.binding.instance,deny?"post revoke denied":"authenticated refresh")
-              }catch{failures.push(item.binding.instance);console.log("OPEN mixed destination",item.binding.instance,deny?"after":"before")}
-              finally{
-                if(pid&&readlinkSync('/proc/'+pid+'/exe')===exe)process.kill(+pid,"SIGTERM")
-                for(let i=0;i<80&&pid&&readdirSync('/proc').includes(pid);i++)await wait(250)
-                await wait(1200)
-              }
-              await dest.start()
-              if(!(await admin(dest,"status")).running)await admin(dest,"start")
-            }
-            for(const [req,dest,key,id,port] of [[a,b,thumb,client,28976],[b,a,reverse.thumb,reverseClient,8976]]){
-              assert.equal((await admin(req,"peerRefresh",{thumb:key})).trust.client,id)
-              await mixed(req,dest,key,port,false)
-              await admin(dest,"revoke",{id})
-              assert(!(await admin(dest,"status")).clients.some(c=>c.id===id))
-              await mixed(req,dest,key,port,true)
-              await admin(req,"peerRefresh",{thumb:key},403)
-              assert(!(await admin(req,"peerStatus")).trust.until)
-              console.log("PASS confirmed destination revoke and subsequent refusal")
-            }
-            for(const f of [a,b]){
-              const p=f.dir+"/profile/"
-              const names=readdirSync(p).filter(n=>/\\.(key|sqlite)(-wal|-shm)?$/.test(n))
-              assert(names.some(n=>n.endsWith('.key')))
-              for(const n of names){const st=statSync(p+n);assert.equal(st.uid,process.getuid());assert.equal(st.mode&511,384)}
-              console.log("PASS protected owner files",names.length)
-            }
-            await admin(b,"peerForget",{thumb:reverse.thumb,confirmed:true})
-            await admin(b,"configure",{settings:{...settings,enabled:false}})
-            assert.equal(failures.length,0)
-          ''' + s[s.index('} finally {'):]
-          Path('tests/native.mjs').write_text(s)
-          ENDQA
-          set -euo pipefail
-          qa=$RUNNER_TEMP/qa
-          command -v setfacl
-          for u in rcnine rcother;do
-            if id "$u" >/dev/null 2>&1 || test -e "/home/$u" || test -L "/home/$u"; then exit 1;fi
-            sudo useradd -M -U -s /bin/bash "$u"
-            sudo install -d -m 700 -o "$u" -g "$u" "/home/$u"
-            # Tighten inherited defaults only on this new empty private home.
-            sudo setfacl -m d:u::rwx,d:g::---,d:m::---,d:o::--- "/home/$u"
-            sudo -H -u "$u" bash -c 'set -eu; cd "$HOME";umask 077;mkdir admission; touch admission/file; test "$(stat -c %a admission)" = 700; test "$(stat -c %a admission/file)" = 600'
-          done
-          sudo cp -r "$qa" /home/rcnine/qa
-          sudo chown -R rcnine:rcnine /home/rcnine/qa
-          echo 'PASS private new homes and inherited 0700 / 0600'
-      - name: Install primary and verify Electron sandbox
-        shell: bash
+          $errors=$null
+          $tokens=$null
+          $null=[System.Management.Automation.Language.Parser]::ParseFile('C:\rc91qa\standard.ps1',[ref]$tokens,[ref]$errors)
+          if($errors.Count){$errors|ForEach-Object {$_.ErrorId};throw 'script syntax'}
+      - name: Standard accounts, direct install, DPAPI, G1 and retirement
+        shell: pwsh
         run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
+          $ErrorActionPreference='Stop'
+          $ErrorView='ConciseView'
+          $qa='C:\rc91qa'
+          $ps=(Get-Command pwsh.exe).Source
+          $errorsInRun=0
+          foreach($account in 'rcnine','rcother'){
+           if(Get-LocalUser -Name $account -ErrorAction SilentlyContinue){throw 'existing user'}
+           $secret=ConvertTo-SecureString ('Qa9!'+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(27))) -AsPlainText -Force
+           $user=New-LocalUser -Name $account -Password $secret
+           try{
+            $group=Get-LocalGroup -SID 'S-1-5-32-545'
+            if(!(Get-LocalGroupMember -Group $group|Where-Object SID -eq $user.SID)){Add-LocalGroupMember -Group $group -Member $user}
+            $null=mkdir "$qa\$account"
+            & icacls.exe "$qa\$account" /grant ("*"+$user.SID.Value+':(OI)(CI)M')|Out-Null
+            if($LASTEXITCODE){throw 'account scratch permissions'}
+            $cred=[pscredential]::new("$env:COMPUTERNAME\$account",$secret)
+            $p=Start-Process -FilePath $ps -ArgumentList '-NoLogo -NoProfile -NonInteractive -File C:\rc91qa\standard.ps1' -LoadUserProfile -Credential $cred -WorkingDirectory $qa -PassThru
+            if(!$p.WaitForExit(1500000)){throw 'bounded test expired'}
+            $result="$qa\$account\result"
+            if(!(Test-Path $result)){throw 'standard process did not produce evidence'}
+            $lines=Get-Content $result
+            foreach($line in $lines){if($line -cmatch '^(PASS|OPEN|FAIL|INFO) [a-zA-Z0-9 _.,:/-]+$'){Write-Host $line}}
+            if($p.ExitCode -ne 0 -or ($lines -match '^(OPEN|FAIL) ')){$errorsInRun++}
+           }finally{Disable-LocalUser -SID $user.SID}
           }
-          as_user mkdir temp
-          as_user xvfb-run -a bash desktop first
-      - name: Install secondary sequentially
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user xvfb-run -a bash secondary
-      - name: Validate compiler input
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user bash check
-      - name: Verify packaged dependencies and notices
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user bash inventory
-      - name: Compile through selected rebuild worker
-        if: always() && !cancelled() && env.ROUTE == 'direct'
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user bash -c 'source base; bound; cd project; node "$qa/probe.cjs" "$out" "$qa/pins"'
-      - name: Check consent controls, role reversal and post-revocation refusal
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user xvfb-run -a bash pair
-      - name: Independent UID denial
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          set -eu
-          sudo -H -u rcother python3 - <<'PY'
-          import os
-          for slot in ['','-secondary']:
-           for name in ['current.json','profile/siaas.sqlite','profile/rc9-listener.key','profile/rc9-authorization.sqlite']:
-            try: open('/home/rcnine/.siaas-personal-1.1.0-rc.9.1'+slot+'/'+name,'rb')
-            except PermissionError: continue
-            raise RuntimeError('unprotected')
-          print('PASS independent account denied')
-          PY
-      - name: Confirm retirement and cold restart of survivor
-        if: always() && !cancelled()
-        shell: bash
-        run: |
-          set -euo pipefail
-          as_user(){
-            sudo -H -u rcnine env -i HOME=/home/rcnine USER=rcnine LOGNAME=rcnine TZ=UTC LANG=C.UTF-8 PATH=/usr/bin:/bin ROUTE="$ROUTE" NEXT_TELEMETRY_DISABLED=1 /bin/bash -c 'set -eu;umask 077;cd "$HOME/qa";exec "$@"' native "$@"
-          }
-          as_user xvfb-run -a bash retire
+          if($errorsInRun -or !(Test-Path "$qa\rcnine\complete")){throw 'Outstanding Windows checks'}
