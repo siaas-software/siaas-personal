@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param([string]$Instance = 'primary', [switch]$ChooseInstance)
+if ($env:SIAAS_RELEASE_TAG -ceq 'v1.1.0-rc.9.1') { throw 'RC9.1 supports Ubuntu 22.04 x64 only. Windows users should stay on RC8.' }
 if ($ChooseInstance) {
     if ($PSBoundParameters.ContainsKey('Instance')) { throw 'Ambiguous instance.' }
     $options = [System.Management.Automation.Host.ChoiceDescription[]]@('&Primary / Principale','&Secondary / Secondaria','&Cancel / Annulla')

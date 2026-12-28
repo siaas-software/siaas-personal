@@ -54,9 +54,9 @@ archive() {
 printf 'Checking the explicitly selected SIAAS Personal release candidate…\n'
 get "https://github.com/siaas-software/siaas-personal/releases/download/$SIAAS_RELEASE_TAG/rc-manifests.tsv" "$stage/all.tsv"
 awk -F '\t' '
-  NF != 11 || $2 != "x64" || ($1 != "win32" && $1 != "linux") || seen[$1]++ {exit 1}
+  NF != 11 || $2 != "x64" || $1 != "linux" {exit 1}
   $1 == "linux" {sub(/^[^\t]*\t[^\t]*\t/, ""); print}
-  END {if (NR != 2 || !seen["linux"] || !seen["win32"]) exit 1}
+  END {if (NR != 1) exit 1}
 ' "$stage/all.tsv" > "$stage/manifest.tsv" || fail 'Invalid RC9.1 platform list.'
 [[ "$(wc -l < "$stage/manifest.tsv" | tr -d ' ')" == 1 ]] || fail 'No downloadable public release is available, or the network is unavailable. Verify the requested prerelease tag and retry.'
 IFS=$'\t' read -r version name size source_hash source_url node_version node_name node_hash node_url < "$stage/manifest.tsv" || fail 'Invalid download manifest.'

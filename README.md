@@ -2,11 +2,11 @@
 
 ## Personal 1.1.0-rc.9.1 · Experimental prerelease
 
-Use a fresh profile and synthetic data. RC9 was internal. Keep RC8 and stable installations separate. Follow the [RC9.1 release notes](docs/releases/1.1.0-rc.9.1.md) and [installation checklist](docs/releases/1.1.0-rc.9.1-readiness.md). Use only authenticated assets for that exact version. Windows 11 x64 requires direct installation. Ubuntu 22.04 x64 also permits CLI 0.3.0 for the primary installation. The generic CLI bootstrap follows Latest.
+Use a fresh profile and synthetic data. RC9 was internal. Keep RC8 and stable installations separate. Follow the [RC9.1 release notes](docs/releases/1.1.0-rc.9.1.md) and [installation checklist](docs/releases/1.1.0-rc.9.1-readiness.md). Use only authenticated assets for that exact version. Only Ubuntu 22.04 x64 with the Chromium sandbox is supported. Use install-rc.sh for a fresh direct installation or CLI 0.3.0 for a fresh primary. Windows is excluded. Keep Windows on RC8. The generic CLI bootstrap follows Latest.
 
 Use one desktop window at a time. Installed peer consent remains unverified. Read the experimental peer guides in [English](docs/personal-peers-en.md) or [Italian](docs/personal-peers-it.md) before considering any connection.
 
-**Italiano.** Usa profili nuovi e dati di prova. Tieni separate RC8 e stabile. Su Windows 11 x64 usa solo l’installazione diretta. Su Ubuntu 22.04 x64 puoi installare l’istanza principale anche tramite CLI 0.3.0. Usa una sola finestra alla volta. Il consenso tra istanze installate resta da verificare.
+**Italiano.** Usa profili nuovi e dati di prova. Tieni separate RC8 e stabile. Windows è escluso e resta su RC8. Solo su Ubuntu 22.04 x64 con sandbox Chromium puoi installare l’istanza principale anche tramite CLI 0.3.0. Usa una sola finestra alla volta. Il consenso tra istanze installate resta da verificare.
 
 ## Earlier versions
 
