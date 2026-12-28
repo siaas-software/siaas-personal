@@ -108,10 +108,14 @@ if (process.argv.includes('--managed')) {
  const files = asar.listPackage(archive).map(path => path.replaceAll('\\','/').replace(/^\//,''))
    .filter(path => !asar.statFile(archive, path).files).sort();
  assert.deepEqual(files, [
-   'LICENSE','THIRD_PARTY_NOTICES.md','desktop/main.cjs','desktop/ollama-assets.json',
+   'LICENSE','THIRD_PARTY_NOTICES.md','desktop/connection-copy.cjs','desktop/main.cjs',
+   'desktop/ollama-assets.json',
    'desktop/ollama-manager.cjs','desktop/preload.cjs','desktop/safe-zip.cjs','desktop/updates.cjs',
    'package.json'
  ], 'Unexpected selection in installed application archive');
+ const copyHelper = 'desktop/connection-copy.cjs';
+ assert.deepEqual(asar.extractFile(archive, copyHelper), await readFile(copyHelper),
+   'Installed connection copy helper differs from source');
 }
 // Developer and managed builds now enforce the same acquisition policy.
 assert.deepEqual(vulnerable, [], 'Server must exclude build tools and compiler archive parser');
