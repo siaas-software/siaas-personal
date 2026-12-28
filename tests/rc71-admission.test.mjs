@@ -69,14 +69,16 @@ test(
     assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "secondary"]), /Invalid RC9[.]1 platform list/);
     const both = row("linux") + row("win32");
     for (const rows of [
-      row("linux"),
+      both,
+      row("win32"),
+      row("linux").replace("x64", "arm64"),
       row("linux").repeat(2),
       both + row("darwin"),
       both.replace("x64", "arm64"),
     ])
       assert.match(run("Linux", "x86_64", rows), /Invalid RC9[.]1 platform list/);
     assert.match(
-      run("Linux", "x86_64", both),
+      run("Linux", "x86_64", row("linux")),
       /Invalid release\/runtime version/,
     );
   },

@@ -1,9 +1,10 @@
 // Creates local source-distribution artifacts. Does not tag, publish, or upload.
 import { spawnSync } from "node:child_process";
-import { readFileSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
+import { archivePaths, releaseDocuments as documents } from "./lib/rc-assets.mjs";
+import { readdirSync, readFileSync, mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { releaseTargets, releaseVersion, runtimeAsset } from "./lib/distribution.mjs";
+import { linuxOnlyRC, releaseTargets, releaseVersion, runtimeAsset } from "./lib/distribution.mjs";
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const runtime = JSON.parse(readFileSync("runtime.json", "utf8"));
 if (!releaseVersion(pkg.version))
@@ -19,6 +20,9 @@ if (status.status !== 0 || status.stdout.trim())
     "Commit tracked changes before creating source release artifacts.",
   );
 mkdirSync("dist-source", { recursive: true });
+const linuxOnly = linuxOnlyRC(pkg.version);
+if (linuxOnly && readdirSync("dist-source").length)
+  throw Error("RC9.1 requires an empty dist-source directory.");
 const prefix = `SIAAS-Personal-${pkg.version}`;
 const archive = spawnSync(
   "git",
@@ -28,6 +32,7 @@ const archive = spawnSync(
     "--output",
     join("dist-source", prefix + "-source.zip"),
     "HEAD",
+    ...archivePaths(pkg.version),
   ],
   { stdio: "inherit" },
 );
@@ -49,7 +54,7 @@ console.log(
   "Created local source.zip and install.json artifacts in dist-source. Publication follows the applicable release policy; this script does not publish.",
 );
 const assets = [prefix + "-source.zip", prefix + "-install.json"];
-for (const extension of ["ps1", "sh"]) {
+for (const extension of linuxOnly ? [] : ["ps1", "sh"]) {
   const name = `install-siaas.${extension}`;
   copyFileSync(`scripts/install.${extension}`, join("dist-source", name));
   assets.push(name);
@@ -116,11 +121,7 @@ if (pkg.version.includes("-rc.")) {
     lines.join("\n") + "\n",
   );
   assets.push("rc-manifests.json", "rc-manifests.tsv");
-  const releaseDocuments = [
-    [pkg.version + ".md", "RELEASE_NOTES.md"],
-    [pkg.version + "-readiness.md", "READINESS.md"],
-    [pkg.version + "-windows.md", "WINDOWS_TESTING.md"],
-  ];
+  const releaseDocuments = documents(pkg.version);
   for (const [source, name] of releaseDocuments) {
     let markdown = readFileSync(join("docs/releases", source), "utf8");
     for (const [filename, asset] of releaseDocuments) {
@@ -129,7 +130,7 @@ if (pkg.version.includes("-rc.")) {
     writeFileSync(join("dist-source", name), markdown);
     assets.push(name);
   }
-  for (const ext of ["ps1", "sh"]) {
+  for (const ext of linuxOnly ? ["sh"] : ["ps1", "sh"]) {
     const name = "install-rc." + ext;
     copyFileSync("scripts/" + name, join("dist-source", name));
     assets.push(name);

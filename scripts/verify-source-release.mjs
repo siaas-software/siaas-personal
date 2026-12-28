@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { archivePaths, releaseDocuments } from "./lib/rc-assets.mjs";
 import { join } from "node:path";
 import {
+  linuxOnlyRC,
   NODE_VERSION,
   releaseTargets,
   validateManifest,
@@ -24,18 +26,18 @@ assert(
 const repository = "siaas-software/siaas-personal";
 const tag = `v${version}`;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const linuxOnly = linuxOnlyRC(version);
 const names = [
   `SIAAS-Personal-${version}-source.zip`,
   `SIAAS-Personal-${version}-install.json`,
-  "install-siaas.ps1",
-  "install-siaas.sh",
+  ...(linuxOnly ? [] : ["install-siaas.ps1", "install-siaas.sh"]),
   "rc-manifests.json",
   "rc-manifests.tsv",
-  "install-rc.ps1",
+  ...(linuxOnly ? [] : ["install-rc.ps1"]),
   "install-rc.sh",
   "RELEASE_NOTES.md",
   "READINESS.md",
-  "WINDOWS_TESTING.md",
+  ...(linuxOnly ? [] : ["WINDOWS_TESTING.md"]),
 ];
 const expected = [...names, "SHA256SUMS.txt"].sort();
 assert.deepEqual(
@@ -68,7 +70,7 @@ for (const name of names)
 assert.equal(
   hash(bytes[`SIAAS-Personal-${version}-source.zip`]),
   hash(
-    execFileSync("git", ["archive", "--format=zip", "HEAD"], {
+    execFileSync("git", ["archive", "--format=zip", "HEAD", ...archivePaths(version)], {
       maxBuffer: 500_000_000,
     }),
   ),
@@ -171,9 +173,20 @@ const manifests = JSON.parse(bytes["rc-manifests.json"]),
   lines = [];
 const targets = releaseTargets(version);
 assert.deepEqual(Object.keys(manifests).sort(), [...targets].sort());
+if (linuxOnly) {
+  assert.deepEqual(targets, ["linux-x64"]);
+  assert.equal(bytes["rc-manifests.json"].toString(), JSON.stringify(manifests, null, 2) + "\n");
+  for (const [source, destination] of releaseDocuments(version))
+    assert.deepEqual(bytes[destination], execFileSync("git", ["show", "HEAD:docs/releases/" + source]));
+}
 for (const target of targets) {
   const [platform, arch] = target.split("-"),
     m = validateManifest(manifests[target], platform, arch);
+  if (linuxOnly) {
+    assert.deepEqual(Object.keys(m).sort(),
+      ["arch", "downloadUrl", "name", "platform", "runtime", "schemaVersion", "sha256", "size", "version"]);
+    assert.deepEqual(Object.keys(m.runtime).sort(), ["name", "sha256", "url", "version"]);
+  }
   assert.equal(m.version, version);
   assert.equal(m.size, bytes[m.name].length);
   assert.equal(m.sha256, hash(bytes[m.name]));
@@ -202,7 +215,8 @@ for (const [source, destination] of [
   ["scripts/install-rc.ps1", "install-rc.ps1"],
   ["scripts/install-rc.sh", "install-rc.sh"],
 ])
-  assert.deepEqual(bytes[destination], await readFile(source));
+  if (!linuxOnly || destination === "install-rc.sh")
+    assert.deepEqual(bytes[destination], execFileSync("git", ["show", "HEAD:" + source]));
 if (published) {
   const release = JSON.parse(
     await download(
@@ -265,5 +279,5 @@ if (published) {
   );
 }
 console.log(
-  `PASS ${tag}: 12 payloads, SHA-256, source commit/version, ${targets.length} platform manifests and official runtime hashes; ${published ? "published bytes verified anonymously" : "local artifacts only"}.`,
+  `PASS ${tag}: ${expected.length} payloads, SHA-256, source commit/version, ${targets.length} platform manifests and official runtime hashes; ${published ? "published bytes verified anonymously" : "local artifacts only"}.`,
 );

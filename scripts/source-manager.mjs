@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join, basename } from "node:path";
 import {
+  releaseTargets,
   resolveManifest,
   validateManifest,
   compareVersions,
@@ -243,6 +244,11 @@ async function main() {
     isolated.includes(input?.version) ||
     active?.binding;
   if (reserved) {
+    // Includes recovery from an existing RC9.1 installation without a new manifest.
+    if (["install", "install-cli", "update", "launch"].includes(action) &&
+        (input?.version === policy.version || active?.version === policy.version) &&
+        !releaseTargets(policy.version).includes(process.platform + "-" + process.arch))
+      throw Error("This Personal release is unavailable on this platform.");
     if (["install", "install-cli", "launch"].includes(action))
       policy.requireLinuxDesktop();
     if (action === "rollback")

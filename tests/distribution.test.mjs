@@ -164,7 +164,7 @@ test("RC maintenance revisions preserve numeric ordering and stable isolation", 
 
 test("RC7.1 has exactly two planned targets, legacy sources keep six", async () => {
   const version = "1.1.0-rc.7.1";
-  assert.deepEqual(releaseTargets("1.1.0-rc.9.1"), ["win32-x64", "linux-x64"]);
+  assert.deepEqual(releaseTargets("1.1.0-rc.9.1"), ["linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.9"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.8"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.7.2.1"), ["win32-x64", "linux-x64"]);
@@ -180,6 +180,14 @@ test("RC7.1 has exactly two planned targets, legacy sources keep six", async () 
     const check = () => validateManifest(m, platform, arch);
     if (releaseTargets(version).includes(target)) assert.equal(check(), m);
     else assert.throws(check, /platform/);
+    for (const v of ["1.1.0-rc.8", "1.1.0-rc.9.1"]) {
+      m.version = v;
+      m.name = `SIAAS-Personal-${v}-source.zip`;
+      m.downloadUrl = `https://github.com/${REPOSITORY}/releases/download/v${v}/${m.name}`;
+      if (target === "linux-x64" || (v === "1.1.0-rc.8" && target === "win32-x64"))
+        assert.equal(check(), m);
+      else assert.throws(check, /platform/);
+    }
   }
 });
 
