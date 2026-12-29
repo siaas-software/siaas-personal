@@ -1,4 +1,4 @@
-import { assertExecution, toolCheckpoint } from "./execution-recovery";
+import { assertExecution, authorizationRevision, toolCheckpoint } from "./execution-recovery";
 import { randomUUID } from "node:crypto";
 import { ActionError } from "../actions";
 import { LOCAL_USER_ID } from "../runtime";
@@ -93,10 +93,7 @@ export async function runNativeOperation<T>(
     if (trace?.lease) assertExecution(db, trace, assistantId);
     return nativePolicy(db, scope.projectId, assistantId, operation, external);
   }
-  const revision = () =>
-    db.sql
-      .prepare("SELECT revision FROM approval_revisions WHERE project_id=?")
-      .get(scope.projectId)?.revision ?? 0;
+  const revision = () => authorizationRevision(db, scope.projectId);
   const { decision, originalRevision } = db.transaction(() => ({
     decision: policy(),
     originalRevision: revision(),
@@ -176,7 +173,7 @@ export async function runNativeOperation<T>(
   revalidate();
   const record = (kind: ExecutionEventKind, start?: string) =>
     trace?.lease ? toolCheckpoint(db, trace, assistantId, operation, snapshot, () => {
-      if (!start) revalidate();
+      if (!start || kind === "tool.completed") revalidate();
       return audit(kind);
     }, start) : audit(kind).id;
   const started = record("tool.started");

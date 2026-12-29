@@ -150,7 +150,7 @@ export async function POST(req: Request, { params }: Context) {
       members.map((m) => [m.id, db.get("assistants", m.id)?.project_revision]),
     );
     const run = db.transaction(() => {
-      if (duplicateRequest(db, request_id))
+      if (duplicateRequest(db, projectId, undefined, request_id))
         throw new HttpError(409, "Duplicate execution.");
       recoverRuns(db, projectId);
       if (

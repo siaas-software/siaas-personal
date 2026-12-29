@@ -150,3 +150,18 @@ test("one and eight explicit steps fit, nine cannot dispatch", async () => {
       assert.equal(validateOrchestrationPlan(input, allowed).steps.length, n);
   }
 });
+
+test("parent deadline during the first step prevents a successor", async () => {
+  let calls = 0;
+  const signal = AbortSignal.timeout(10);
+  await assert.rejects(executeProjectPlan({
+    project, tenantId: tenant, config, members, plan, signal,
+    delegate: async () => {
+      calls++;
+      await new Promise(resolve => setTimeout(resolve, 30));
+      return { status: "complete", text: "late" };
+    },
+  }));
+  assert.equal(signal.aborted, true);
+  assert.equal(calls, 1);
+});

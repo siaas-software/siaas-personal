@@ -535,7 +535,8 @@ export class LocalDatabase {
   startChatTurn(conversationId: string, user: Row, assistant: Row, requestId?: string) {
     return this.transaction(() => {
       const now = Date.now();
-      if (duplicateRequest(this, requestId)) return { status: "duplicate" as const };
+      const owner = this.get("assistants", user.assistant_id);
+      if (owner && duplicateRequest(this, owner.project_id, owner.id, requestId)) return { status: "duplicate" as const };
       const windowMs = 60_000;
       const threshold = this.sql.prepare(`
         SELECT json_extract(body, '$.created_at') AS created
@@ -553,7 +554,6 @@ export class LocalDatabase {
       const existing = this.sql.prepare(
         "SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1",
       ).get(conversationId);
-      const owner = this.get("assistants", user.assistant_id);
       if (!owner || owner.tenant_id !== LOCAL_USER_ID || user.assistant_id !== assistant.assistant_id ||
           user.conversation_id !== conversationId || assistant.conversation_id !== conversationId)
         throw new Error("Invalid chat turn owner.");

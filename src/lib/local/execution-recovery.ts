@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { parseProjectOrchestration } from "../project-orchestration";
 import { SessionSnapshots } from "./session-snapshots";
 import { LOCAL_USER_ID } from "../runtime";
 import type { LocalDatabase } from "./database";
@@ -59,7 +60,7 @@ type Checkpoint = {
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const open = (c: Checkpoint) => c.state === "running" || c.state === "reserved";
 const unsafe = (r: Receipt) => replaySafety[r.operation] !== "read-only";
-const revision = (db: LocalDatabase, project: string) =>
+export const authorizationRevision = (db: LocalDatabase, project: string) =>
   Number(
     db.sql.prepare("SELECT revision FROM approval_revisions WHERE project_id=?").get(project)?.revision ?? 0,
   );
@@ -159,8 +160,16 @@ function save(db: LocalDatabase, c: Checkpoint) {
   if (result.changes !== 1) throw new Error("Execution already settled.");
 }
 
-export function duplicateRequest(db: LocalDatabase, id?: string) {
-  return !!id && !!db.sql.prepare("SELECT 1 FROM execution_checkpoints WHERE request_id=?").get(id);
+// Keep the unique SQLite index. Legacy rows contain the raw UUID and
+// remain authoritative for their original project and direct owner.
+function requestKey(project: string, owner: string | undefined, id: string) {
+  return digest(JSON.stringify([project, owner ?? null, id]));
+}
+
+export function duplicateRequest(db: LocalDatabase, project: string, owner?: string, id?: string) {
+  return !!id && !!db.sql.prepare(
+    "SELECT 1 FROM execution_checkpoints WHERE request_id IN (?,?) AND project=? AND owner IS ?",
+  ).get(requestKey(project, owner, id), id, project, owner ?? null);
 }
 
 export function reserveExecution(
@@ -182,8 +191,8 @@ export function reserveExecution(
     until,
     updated: "",
     state: "reserved",
-    request,
-    authorization: revision(db, scope.projectId),
+    request: request && requestKey(scope.projectId, chat?.assistant, request),
+    authorization: authorizationRevision(db, scope.projectId),
     tools: [],
     children: [],
   };
@@ -245,6 +254,9 @@ export function assertExecution(db: LocalDatabase, scope: ToolTrace, assistant?:
     (!settling && row.cancel_requested)
   )
     throw new Error("Execution lease unavailable.");
+  // Settling a failure must remain possible after cancellation or revocation.
+  if (!settling && c.authorization !== authorizationRevision(db, c.project))
+    throw new Error("Execution denied: authorization or membership changed. / Autorizzazione o appartenenza modificata.");
   if (scope.parentTraceId) {
     const step = c.children.find((item) => item.trace === scope.traceId);
     if (
@@ -258,6 +270,15 @@ export function assertExecution(db: LocalDatabase, scope: ToolTrace, assistant?:
   return c;
 }
 
+// The explicit project route delegates once to each selected assistant in order.
+// The reservation revision fences changes to this list, even if later restored.
+function selectedAssistants(db: LocalDatabase, c: Checkpoint) {
+  const config = parseProjectOrchestration(db.get("projects", c.project)?.orchestration);
+  if (!config.enabled || config.assistant_ids.length > config.max_steps)
+    throw new Error("Delegation unavailable.");
+  return config.assistant_ids;
+}
+
 export function beginExecution(db: LocalDatabase, scope: ToolTrace, assistant?: string) {
   const store = new ExecutionEventStore(db);
   const start = () => {
@@ -265,8 +286,12 @@ export function beginExecution(db: LocalDatabase, scope: ToolTrace, assistant?: 
       ? assertExecution(db, { ...scope, traceId: scope.parentTraceId, parentTraceId: undefined })
       : assertExecution(db, scope, assistant);
     if (scope.parentTraceId) {
+      const delegate = assistant && db.get("assistants", assistant);
       if (
-        !assistant ||
+        !assistant || !delegate || delegate.tenant_id !== LOCAL_USER_ID || delegate.project_id !== c.project ||
+        c.owner ||
+        selectedAssistants(db, c)[c.children.length] !== assistant ||
+        scope.traceId === c.trace ||
         c.state !== "running" ||
         c.children.length >= 8 ||
         c.children.some((s) => s.trace === scope.traceId || s.state !== "completed")
@@ -278,7 +303,7 @@ export function beginExecution(db: LocalDatabase, scope: ToolTrace, assistant?: 
         assistant,
         start: event.id,
         state: "running",
-        revision: db.get("assistants", assistant)!.project_revision,
+        revision: delegate.project_revision,
       });
     } else {
       if (c.state !== "reserved") throw new Error("Duplicate execution.");
@@ -327,6 +352,7 @@ export function finishExecution(
       c.state !== "running" ||
       (state === "completed" &&
         (c.tools.some((r) => r.status === "running" || r.status === "uncertain") ||
+          (!step && !c.owner && selectedAssistants(db, c).length !== c.children.length) ||
           (!step && c.children.some((s) => s.state !== "completed"))))
     )
       throw new Error("Incomplete execution.");
@@ -377,6 +403,8 @@ export function toolCheckpoint(
   return db.transaction(() => {
     const c = assertExecution(db, scope, assistant, !!started);
     if (c.state !== "running") throw new Error("Inactive execution.");
+    if (!started && c.tools.some(r => r.status === "uncertain" || (r.status === "running" && unsafe(r))))
+      throw new Error("Outstanding side effect requires inspection.");
     const event = audit();
     if (!started) {
       if (c.tools.length >= 192) throw new Error("Execution receipt limit.");
@@ -639,7 +667,7 @@ export function inspectRecovery(
         !evidenceValid(db, c)
       )
         return unavailable;
-      const current = revision(db, project) === c.authorization;
+      const current = authorizationRevision(db, project) === c.authorization;
       // Project a stale open checkpoint without manufacturing a terminal
       // receipt. Only explicit reconciliation or startup may settle it.
       const lease = open(c) ? leaseState(c, row) : null;

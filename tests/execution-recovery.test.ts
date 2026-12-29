@@ -303,6 +303,8 @@ test("damaged derived snapshot cannot make interrupted history recoverable", (t)
 test("project restart preserves completed delegation, interrupts successor and never replays handoff", (t) => {
   const f = fixture(t);
   const peer = f.db.put("assistants", { tenant_id, project_id: f.projectId });
+  f.db.put("projects", { ...f.project, orchestration: { enabled: true,
+    assistant_ids: [f.assistantId, peer.id], max_steps: 2 } }, true);
   const run = f.db.put("project_runs", {
     tenant_id,
     project_id: f.projectId,
@@ -457,4 +459,127 @@ test("matching but expired deadlines are stale even while the owning process exi
     reader.close();
   }
   assert.equal(inspectRecovery(f.db, f.projectId, run.id)?.executions[0].state, "interrupted");
+});
+
+for (const race of ["response lost", "cancel", "timeout", "revoke"]) {
+  test("WP03 rejects late success and changed retry after " + race, async (t) => {
+    const f = fixture(t);
+    const scope = f.start();
+    assert.equal(f.claim().status, "duplicate");
+    const controller = new AbortController();
+    const signal = race === "timeout" ? AbortSignal.timeout(10) : controller.signal;
+    let calls = 0;
+    const dispatch = (title: string, token: AbortSignal, work: () => Promise<void>) =>
+      runNativeOperation(f.db, f.assistantId, scope, token, "create_report", { title }, async () => {
+        calls++;
+        await work();
+      });
+    await assert.rejects(dispatch("first", signal, async () => {
+      assert.equal(f.claim().status, "duplicate");
+      if (race === "response lost") throw new Error("response lost");
+      if (race === "cancel") controller.abort();
+      if (race === "timeout") await new Promise(resolve => setTimeout(resolve, 30));
+      if (race === "revoke") f.db.put("projects", { ...f.project,
+        permissions: { rules: [{ capability: "reports.create", decision: "deny" }] } }, true);
+    }));
+    assert.equal(f.inspect().executions[0].tools[0].status, "uncertain");
+    await assert.rejects(dispatch("changed", new AbortController().signal, async () => {}));
+    assert.equal(calls, 1);
+    assert.throws(() => finishExecution(f.db, scope, f.assistantId, "completed", () => assert.fail()));
+    finishExecution(f.db, scope, f.assistantId, "failed", () => {});
+    f.reopen();
+    assert.equal(f.claim().status, "duplicate");
+    const view = f.inspect();
+    assert.equal(view.executions[0].uncertain, true);
+    assert.equal(view.executions[0].state, "failed");
+    assert.equal(view.replayAllowed, false);
+    assert.equal(f.db.sql.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+  });
+}
+
+test("WP03 overlapping write is fenced, distinct request remains independent", async (t) => {
+  const f = fixture(t);
+  const scope = f.start();
+  let calls = 0;
+  const dispatch = (trace: typeof scope, n: number) => runNativeOperation(
+    f.db, f.assistantId, trace, new AbortController().signal, "create_report", { n }, async () => ++calls);
+  const first = dispatch(scope, 1);
+  await assert.rejects(dispatch(scope, 2));
+  await first;
+  finishExecution(f.db, scope, f.assistantId, "completed", () => {});
+  const turn = f.claim(randomUUID());
+  assert.equal(turn.status, "accepted");
+  const second = { ...scope, lease: turn.lease, traceId: turn.traceId };
+  beginExecution(f.db, second, f.assistantId);
+  await dispatch(second, 1);
+  assert.equal(calls, 2);
+});
+
+test("WP03 request identity distinguishes assistants and projects", (t) => {
+  const f = fixture(t);
+  f.start();
+  const other = f.db.put("projects", { tenant_id });
+  for (const project_id of [f.projectId, other.id]) {
+    const assistant_id = f.db.put("assistants", { tenant_id, project_id }).id;
+    const conversation_id = f.db.put("conversations", { tenant_id, assistant_id }).id;
+    const fields = { tenant_id, assistant_id, conversation_id };
+    const claim = () => f.db.startChatTurn(conversation_id, { ...fields, role: "user", content: "same" },
+      { ...fields, role: "assistant", status: "pending" }, f.request);
+    assert.equal(claim().status, "accepted");
+    assert.equal(claim().status, "duplicate");
+  }
+  assert.equal(f.claim().status, "duplicate");
+});
+
+test("WP03 project selection cannot regain authority after revoke and restore between checks", async (t) => {
+  const f = fixture(t);
+  const project = { ...f.project, orchestration: { enabled: true, assistant_ids: [f.assistantId], max_steps: 1 } };
+  f.db.put("projects", project, true);
+  const run = f.db.put("project_runs", { tenant_id, project_id: f.projectId,
+    lease_until: new Date(Date.now() + 30000).toISOString(), steps: [] });
+  const root = { projectId: f.projectId, sessionId: run.id, traceId: run.id, lease: randomUUID() };
+  f.db.transaction(() => reserveExecution(f.db, root, root.lease, run.lease_until));
+  beginExecution(f.db, root);
+  const child = { ...root, parentTraceId: root.traceId, traceId: randomUUID() };
+  beginExecution(f.db, child, f.assistantId);
+  f.db.put("projects", { ...project, orchestration: { ...project.orchestration, enabled: false } }, true);
+  f.db.put("projects", project, true);
+  let dispatches = 0;
+  await assert.rejects(runNativeOperation(f.db, f.assistantId, child, new AbortController().signal,
+    "create_report", {}, () => ++dispatches));
+  assert.equal(dispatches, 0);
+});
+
+test("WP03 parent binds ordered children, independent effects and all required completions", async (t) => {
+  const f = fixture(t);
+  const peer = f.db.put("assistants", { tenant_id, project_id: f.projectId });
+  const unrelated = f.db.put("assistants", { tenant_id, project_id: f.projectId });
+  f.db.put("projects", { ...f.project, orchestration: { enabled: true,
+    assistant_ids: [f.assistantId, peer.id], max_steps: 2 } }, true);
+  const run = f.db.put("project_runs", { tenant_id, project_id: f.projectId,
+    lease_until: new Date(Date.now() + 30000).toISOString(), steps: [] });
+  const root = { projectId: f.projectId, sessionId: run.id, traceId: run.id, lease: randomUUID() };
+  f.db.transaction(() => reserveExecution(f.db, root, root.lease, run.lease_until));
+  beginExecution(f.db, root);
+  const child = () => ({ ...root, parentTraceId: root.traceId, traceId: randomUUID() });
+  assert.throws(() => beginExecution(f.db, child(), unrelated.id));
+  assert.throws(() => beginExecution(f.db, child(), peer.id));
+  let calls = 0;
+  for (const owner of [f.assistantId, peer.id]) {
+    const trace = child();
+    beginExecution(f.db, trace, owner);
+    await runNativeOperation(f.db, owner, trace, new AbortController().signal,
+      "create_report", { title: "same" }, () => ++calls);
+    finishExecution(f.db, trace, owner, "completed", () => {});
+    if (owner === f.assistantId) {
+      assert.throws(() => beginExecution(f.db, child(), owner));
+      assert.throws(() => finishExecution(f.db, root, undefined, "completed", () => {}));
+    }
+  }
+  assert.equal(calls, 2);
+  assert.throws(() => beginExecution(f.db, child(), peer.id));
+  finishExecution(f.db, root, undefined, "completed", () => {
+    f.db.put("project_runs", { ...run, status: "complete", lease_until: null }, true);
+  });
+  assert.equal(inspectRecovery(f.db, f.projectId, run.id)!.executions[0].state, "completed");
 });
