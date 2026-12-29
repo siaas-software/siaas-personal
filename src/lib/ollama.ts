@@ -280,12 +280,35 @@ const streamEvent = z.object({
   prompt_eval_count: z.number().int().nonnegative().optional(),
   eval_count: z.number().int().nonnegative().optional(),
 });
+// Transport-side admission estimate, not tokenizer telemetry. Include the
+// serialized schemas and prior tool results on every iteration. Never clip them.
+export function checkModelInput(
+  messages: unknown[],
+  tools: unknown,
+  context: number,
+  output: number,
+) {
+  const input = JSON.stringify([messages, tools]);
+  const nonAscii = input.replace(/[\x00-\x7f]/g, "");
+  const estimate =
+    Math.ceil((input.length - nonAscii.length) / 2) +
+    new TextEncoder().encode(nonAscii).length +
+    32 * messages.length +
+    256;
+  if (estimate + output > context)
+    throw new OllamaError(
+      409,
+      "Insufficient model context. Shorten the request. / Contesto insufficiente. Riduci la richiesta.",
+    );
+}
+
 export async function* streamLocal(
   modelId: string,
   messages: OllamaMessage[],
   request: typeof fetch = fetch,
   context: InferenceContext = {},
   signal?: AbortSignal,
+  limits?: Pick<AgentEligibility,"contextLimit"|"outputLimit">,
 ) {
   requireLocalRuntime();
   if (!isLocalModelId(modelId))
@@ -296,7 +319,9 @@ export async function* streamLocal(
         request,
       )
     : request;
-  const outputLimit = localChatOutputLimit();
+  const outputLimit = Math.min(localChatOutputLimit(), limits?.outputLimit ?? Infinity);
+  const contextLimit = Math.min(4096, limits?.contextLimit ?? Infinity);
+  if (limits) checkModelInput(messages, undefined, contextLimit, outputLimit);
   const response = await send(ollamaURL() + "/api/chat", {
     method: "POST",
     redirect: "error",
@@ -311,7 +336,7 @@ export async function* streamLocal(
       stream: true,
       think: false,
       keep_alive: 0,
-      options: { num_ctx: 4096, num_predict: outputLimit, temperature: 0.2 },
+      options: { num_ctx: contextLimit, num_predict: outputLimit, temperature: 0.2 },
     }),
   });
   if (!response.ok || !response.body)

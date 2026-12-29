@@ -94,8 +94,8 @@ export function readSessionHistory(db: LocalDatabase, owner: SessionOwner, activ
       question: u.content,
       answer: a.content,
       path: a.execution_path,
-      plain: a.execution_path === "model" && a.agent_mode === false,
-      agent: a.execution_path === "model" && a.agent_mode === true,
+      plain: a.execution_path === "model" && a.agent_mode === false && a.agent_history !== true,
+      agent: a.execution_path === "model" && (a.agent_mode === true || a.agent_history === true),
       recallOnly,
     });
   }

@@ -232,3 +232,83 @@ export async function executeLocalChat(
   signal.throwIfAborted();
   return { sources, content, result };
 }
+
+// Positive requests only. Never pass expanded Actions, history, sources or handoffs here.
+export function requestedTools(question: string) {
+  const q = question
+    .trim()
+    .normalize("NFKC")
+    .replace(/^(?:please|per favore)[, ]+/i, "");
+  const documents =
+    /\b(?:documents?|documenti|documento|knowledge|fonti|sources?|passaggi|passages|allegati)\b/i.test(
+      q,
+    );
+  const datasets =
+    /\b(?:datasets?|spreadsheets?|fogli|tabelle|dati|csv|xlsx|excel)\b/i.test(
+      q,
+    );
+  const writing =
+    /^(?:write|compose|draft|rewrite|translate|scrivi|componi|riscrivi|traduci|redigi)\b/i.test(
+      q,
+    );
+  const standalone =
+    (writing || /^(?:hello|hi|thanks|ciao|grazie|salve)[!.\s]*$/i.test(q)) &&
+    !documents &&
+    !datasets &&
+    !/\b(?:report|rapporto|relazione|mcp|file|web|online|sito|siti|websites?|internet|latest|today|oggi|recent\w*|aggiornat\w*|current|project|progetto|research|ricerca|based|using|usa)\b/i.test(
+      q,
+    );
+  const local: (
+    | "search_documents"
+    | "read_document"
+    | "create_report"
+    | "inspect_datasets"
+    | "query_datasets"
+  )[] = [];
+  if (
+    standalone ||
+    /\b(?:not|don't|never|non|senza|without|maybe|perhaps|forse|eventualmente|if|se|instead|oppure)\b/i.test(
+      q,
+    )
+  )
+    return { standalone, local };
+  // An external operation needs a specific name. The registry must find
+  // exactly one matching live assignment and still checks consent at dispatch.
+  const mcp =
+    /^(?:use|call|invoke|run|usa|chiama|invoca|esegui)\s+(?:the |il |lo )?(?:tool |strumento )?MCP\s+(?:tool )?([A-Za-z][A-Za-z0-9_.-]{0,63})(?=\s|$)/i.exec(
+      q,
+    );
+  const uncertain =
+    /\?|\b(?:or|oppure|example|esempio|simulate|simula|pretend|instead|unless|dry run|annulla|cancel)\b/i.test(
+      q,
+    );
+  if (mcp && !uncertain) return { standalone, local, mcp: mcp[1] };
+  const lookup =
+    /^(?:search|read|find|look up|compare|summarize|consult|use|check|cerca|leggi|trova|confronta|riassumi|consulta|usa|verifica)\b/i.test(
+      q,
+    );
+  const reportCommand = q.replace(
+    /^(?:search|read|cerca|leggi)\s+(?:(?:in|my|the|nei|i|miei)\s+){0,3}(?:documents|documenti)(?:\s+(?:for|per|su)\s+[\p{L}\d -]{1,100})?\s+(?:and|e)\s+/iu,
+    "",
+  );
+  const report =
+    /^(?:create|generate|save|prepare|crea|genera|salva|prepara|write(?= (?:a )?downloadable)|scrivi(?= (?:un )?report scaricabile))\s+(?:(?:a|the|un|una|il|la|downloadable|markdown)\s+){0,3}(?:report|rapporto|relazione)\b/i.test(
+      reportCommand,
+    ) && !uncertain;
+  if (documents && (lookup || report))
+    local.push("search_documents", "read_document");
+  if (report) local.push("create_report");
+  if (
+    datasets &&
+    (lookup ||
+      report ||
+      /^(?:query|inspect|analy[sz]e|calculate|interroga|ispeziona|analizza|calcola)\b/i.test(
+        q,
+      ))
+  ) {
+    local.push("inspect_datasets");
+    if (!/^(?:inspect|ispeziona)\b/i.test(q)) local.push("query_datasets");
+  }
+  return { standalone, local };
+}
+export type RequestedTools = ReturnType<typeof requestedTools>;

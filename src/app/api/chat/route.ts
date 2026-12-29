@@ -181,6 +181,8 @@ export async function POST(req: Request) {
                         ? { structured_analysis: result.structuredAnalysis }
                         : {}),
                       agent_mode: result.agentMode,
+                      // Preserve RC8 proof and excerpt rules after a model switch.
+                      ...(result.agentHistory ? { agent_history: true } : {}),
                       execution_path: result.executionPath,
                       model_id: [
                         "native-action",
