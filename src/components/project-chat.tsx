@@ -2,12 +2,13 @@
 import { Select } from "@fluentui/react-components";
 import { Switch } from "@fluentui/react-components";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Assistant, Project, Source } from "@/lib/catalog";
+import type { Assistant, ChatOutcome, Project, Source } from "@/lib/catalog";
 import type { ProjectOrchestrationConfig } from "@/lib/project-orchestration";
 import { ChatMarkdown } from "./chat-markdown";
 import { ApprovalRequests } from "./project-security";
 import { ChatToolbar } from "./execution-controls";
-import { Caution, RecoveryDetails, outcomeLabel } from "./session-details";
+import { useInterfaceLanguage } from "./interface-language";
+import { ResultStatus, resultLabel, diagnostic } from "./session-details";
 import { ChatComposer } from "./chat-composer";
 
 type Run = {
@@ -15,11 +16,17 @@ type Run = {
   question: string;
   status: "running" | "complete" | "error";
   result: string | null;
+  outcome?: ChatOutcome;
+  cancel_requested?: boolean;
   uncertain?: boolean;
   recovery_state?: string;
   error?: string;
   steps: {
     assistant_id: string;
+    outcome?: ChatOutcome;
+    unavailable?: boolean;
+    missing_artifact?: boolean;
+    error?: string;
     status: string;
     text: string;
     execution_path?: string;
@@ -66,19 +73,19 @@ export function ProjectChat({
     project.orchestration ?? defaults,
   );
   const [runs, setRuns] = useState<Run[]>([]);
-  const [it, setItalian] = useState(false);
+  const it = useInterfaceLanguage();
   const [selectedAction, setSelectedAction] = useState("");
-  useEffect(
-    () => setItalian(document.documentElement.lang.startsWith("it")),
-    [],
-  );
-  const [review,setReview]=useState<string>();
   const [question, setQuestion] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const current = runs.find(
+    (run) => run.outcome === "running" || run.outcome === "cancelling",
+  );
+  const activeId = current?.id;
+  const busy = sending || !!activeId;
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
   const [showSettings, setShowSettings] = useState(false);
-  const activeRun = useRef<string | null>(null);
+  const admission = useRef(false);
   const mounted = useRef(true);
   const path = `/api/projects/${encodeURIComponent(project.id)}/runs`;
 
@@ -90,7 +97,7 @@ export function ProjectChat({
     mounted.current = true;
     void request<Run[]>(path)
       .then((items) => {
-        if (active) setRuns(items);
+        if (active && !admission.current) setRuns(items);
       })
       .catch((error) => {
         if (active) setFailure((error as Error).message);
@@ -101,23 +108,42 @@ export function ProjectChat({
     };
   }, [path]);
 
+  // One bounded, non-overlapping refresh for the active run only.
   useEffect(() => {
-    if (!runs.some((run) => run.status === "running")) return;
-    let active = true;
-    const timer = setInterval(() => {
-      void request<Run[]>(path)
-        .then((items) => {
-          if (active) setRuns(items);
-        })
-        .catch((error) => {
-          if (active) setFailure((error as Error).message);
+    if (!activeId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const [item] = await request<Run[]>(path + "?run=" + activeId, {
+          signal: controller.signal,
         });
-    }, 500);
+        if (controller.signal.aborted) return;
+        setRuns((prev) =>
+          item
+            ? prev.map((r) =>
+                r.id !== activeId
+                  ? r
+                  : r.cancel_requested && item.outcome === "running"
+                    ? { ...item, cancel_requested: true, outcome: "cancelling" }
+                    : item,
+              )
+            : prev.filter((r) => r.id !== activeId),
+        );
+        if (item?.outcome !== "running" && item?.outcome !== "cancelling")
+          return;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setFailure((error as Error).message);
+      }
+      timer = setTimeout(refresh, 500);
+    }
+    timer = setTimeout(refresh, 300);
     return () => {
-      active = false;
-      clearInterval(timer);
+      controller.abort();
+      clearTimeout(timer);
     };
-  }, [path, runs.some((run) => run.status === "running")]);
+  }, [activeId, path]);
 
   async function saveConfig() {
     setSaving(true);
@@ -141,8 +167,15 @@ export function ProjectChat({
 
   async function runTask(event: FormEvent) {
     event.preventDefault();
-    if (busy || !question.trim() || !project.orchestration?.enabled) return;
-    setBusy(true);
+    if (
+      admission.current ||
+      busy ||
+      !question.trim() ||
+      !project.orchestration?.enabled
+    )
+      return;
+    admission.current = true;
+    setSending(true);
     setFailure("");
     try {
       const run = await request<Run>(path, {
@@ -154,31 +187,38 @@ export function ProjectChat({
           language: it ? "it" : "en",
         }),
       });
-      if (mounted.current) setQuestion("");
-      activeRun.current = run.id;
-      for (;;) {
-        const items = await request<Run[]>(path);
-        if (!mounted.current) break;
-        setRuns(items);
-        if (items.find((item) => item.id === run.id)?.status !== "running")
-          break;
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
+      if (!mounted.current) return;
+      setQuestion("");
+      setRuns(
+        (prev) =>
+          [
+            { ...run, outcome: "running" },
+            ...prev.filter((r) => r.id !== run.id),
+          ].slice(0, 50) as Run[],
+      );
     } catch (error) {
       if (mounted.current) setFailure((error as Error).message);
     } finally {
-      if (mounted.current) setBusy(false);
-      activeRun.current = null;
+      admission.current = false;
+      if (mounted.current) setSending(false);
     }
   }
 
-  async function cancelTask(runId = activeRun.current) {
-    if (!runId) return;
+  async function cancelTask() {
+    if (!activeId || current?.cancel_requested) return;
     try {
       await request(path, {
         method: "DELETE",
-        body: JSON.stringify({ run_id: runId }),
+        body: JSON.stringify({ run_id: activeId }),
       });
+      if (mounted.current)
+        setRuns((prev) =>
+          prev.map((r) =>
+            r.id === activeId && r.outcome === "running"
+              ? { ...r, cancel_requested: true, outcome: "cancelling" }
+              : r,
+          ),
+        );
     } catch (error) {
       setFailure((error as Error).message);
     }
@@ -363,19 +403,27 @@ export function ProjectChat({
                     <strong>{it ? "Richiesta:" : "Request"}</strong>{" "}
                     {run.question}
                   </p>
+                  <ResultStatus
+                    row={{
+                      ...run,
+                      execution_path:
+                        run.outcome === "completed"
+                          ? run.steps.at(-1)?.execution_path
+                          : undefined,
+                    }}
+                    project={project.id}
+                    session={run.id}
+                    it={it}
+                    step={
+                      run.steps.findIndex(
+                        (s) =>
+                          s.outcome === "failed" ||
+                          s.outcome === "uncertain" ||
+                          s.outcome === "partial",
+                      ) + 1 || undefined
+                    }
+                  />
                   <p className="muted small">
-                    {run.uncertain || run.recovery_state ? outcomeLabel(run.recovery_state??"",!!run.uncertain,it) : run.status === "complete"
-                      ? it
-                        ? "Completata"
-                        : "Completed"
-                      : run.status === "error"
-                        ? it
-                          ? "Errore"
-                          : "Error"
-                        : it
-                          ? "In corso"
-                          : "Running"}
-                    {" · "}
                     {new Date(run.created_at).toLocaleString(
                       it ? "it-IT" : "en-GB",
                     )}
@@ -395,20 +443,57 @@ export function ProjectChat({
                               : "Assistant unavailable")}
                         </strong>
                         <p className="muted small">
-                          {step.execution_path ??
-                            (it ? "Esecuzione" : "Execution")}{" "}
-                          · {step.status}
+                          {it ? "Passaggio" : "Step"} {index + 1} ·{" "}
+                          {resultLabel(step, it)}
+                          {step.execution_path?.startsWith("model") &&
+                            (it ? " · Testo del modello" : " · Model text")}
                         </p>
+                        {step.unavailable && (
+                          <p>
+                            {it
+                              ? "Contenuto non disponibile."
+                              : "Content unavailable."}
+                          </p>
+                        )}
+                        {step.missing_artifact && (
+                          <p>
+                            {it
+                              ? "Report non verificabile."
+                              : "Report could not be verified."}
+                          </p>
+                        )}
+                        {step.error &&
+                          step.error !== run.error &&
+                          !step.unavailable &&
+                          !step.missing_artifact && (
+                            <p className="muted small">
+                              {diagnostic(step, it)}
+                            </p>
+                          )}
                         <div className="message-text">
-                          <ChatMarkdown
-                            content={step.text}
-                            attachmentOwner={
-                              step.execution_path === "media" ||
-                              step.execution_path === "native-action"
-                                ? step.assistant_id
-                                : undefined
-                            }
-                          />
+                          {step.outcome !== "completed" ? (
+                            step.text &&
+                            step.text !== step.error && (
+                              <details>
+                                <summary>
+                                  {it
+                                    ? "Testo non verificato"
+                                    : "Unverified text"}
+                                </summary>
+                                {step.text}
+                              </details>
+                            )
+                          ) : (
+                            <ChatMarkdown
+                              content={step.text}
+                              attachmentOwner={
+                                step.execution_path === "media" ||
+                                step.execution_path === "native-action"
+                                  ? step.assistant_id
+                                  : undefined
+                              }
+                            />
+                          )}
                         </div>
                         {!!step.sources?.length && (
                           <details className="sources">
@@ -417,7 +502,9 @@ export function ProjectChat({
                             </summary>
                             {step.sources.map((source, sourceIndex) => (
                               <div key={sourceIndex}>
-                                <strong>{source.title}</strong>
+                                <strong>
+                                  [{sourceIndex + 1}] {source.title}
+                                </strong>
                                 {source.fetched_at && (
                                   <p className="muted small">
                                     {it ? "Acquisita:" : "Acquired:"}{" "}
@@ -429,58 +516,47 @@ export function ProjectChat({
                             ))}
                           </details>
                         )}
-                        {!!step.artifacts?.length && (
-                          <div
-                            className="sources"
-                            aria-label={
-                              it ? "Documenti generati" : "Generated reports"
-                            }
-                          >
-                            {step.artifacts.map((artifact) => (
-                              <a
-                                key={artifact.id}
-                                className="button compact"
-                                href={`/api/projects/${encodeURIComponent(project.id)}/runs/${encodeURIComponent(run.id)}/artifacts/${encodeURIComponent(artifact.id)}`}
-                              >
-                                {artifact.title} · Markdown
-                              </a>
-                            ))}
-                          </div>
-                        )}
                       </div>
                     ))}
                   </details>
-                  {run.uncertain && <Caution it={it}/>}
-                  {run.status==="error" && <details open={review===run.id} onToggle={e=>{
-                    if(e.currentTarget.open)setReview(run.id);else setReview(old=>old===run.id?undefined:old);
-                  }}><summary>{it?"Esiti delle esecuzioni":"Execution outcomes"}</summary>
-                    {review===run.id&&<RecoveryDetails project={project.id} session={run.id} it={it}/>}
-                  </details>}
-                  {!run.uncertain && run.status === "complete" && run.result && (
-                    <div
-                      className="message-text"
-                      aria-label={it ? "Risultato finale" : "Final result"}
-                    >
-                      <ChatMarkdown content={run.result} />
-                    </div>
+                  {run.steps.map((step, index) =>
+                    step.artifacts?.length ? (
+                      <div
+                        key={index}
+                        className="sources"
+                        aria-label={
+                          it ? "Report verificati" : "Verified reports"
+                        }
+                      >
+                        {step.artifacts.map((artifact) => (
+                          <a
+                            key={artifact.id}
+                            className="button compact"
+                            href={
+                              path +
+                              "/" +
+                              encodeURIComponent(run.id) +
+                              "/artifacts/" +
+                              encodeURIComponent(artifact.id)
+                            }
+                          >
+                            {it ? "Passaggio" : "Step"} {index + 1} ·{" "}
+                            {artifact.title} · Markdown
+                          </a>
+                        ))}
+                      </div>
+                    ) : null,
                   )}
-                  {run.status === "running" && (
-                    <button
-                      type="button"
-                      className="button compact"
-                      onClick={() => void cancelTask(run.id)}
-                    >
-                      {it ? "Annulla" : "Cancel"}
-                    </button>
-                  )}
-                  {run.status === "error" && (
-                    <p role="alert">
-                      {run.error ??
-                        (it
-                          ? "Esecuzione interrotta."
-                          : "Execution interrupted.")}
-                    </p>
-                  )}
+                  {run.outcome === "completed" &&
+                    !run.uncertain &&
+                    run.result && (
+                      <div
+                        className="message-text"
+                        aria-label={it ? "Risultato finale" : "Final result"}
+                      >
+                        <ChatMarkdown content={run.result} />
+                      </div>
+                    )}
                 </article>
               ))
             )}
@@ -515,10 +591,7 @@ export function ProjectChat({
             onChange={setQuestion}
             onSubmit={runTask}
             busy={busy}
-            disabled={
-              !project.orchestration?.enabled ||
-              (!busy && runs.some((run) => run.status === "running"))
-            }
+            disabled={!project.orchestration?.enabled}
             placeholder={
               it
                 ? "Chiedi agli assistenti di collaborare..."
@@ -526,10 +599,23 @@ export function ProjectChat({
             }
             busyLabel={it ? "Esecuzione in corso…" : "Execution in progress…"}
             cancelLabel={it ? "Annulla" : "Cancel"}
-            onCancel={() => void cancelTask()}
+            onCancel={
+              activeId && !current?.cancel_requested
+                ? () => void cancelTask()
+                : undefined
+            }
           />
-          <ChatToolbar project assistants={project.orchestration.assistant_ids.flatMap(id=>assistants.filter(a=>a.id===id))}/>
-          <p className="chat-disclaimer">{it?"L’assistente può sbagliare. Verifica le risposte.":"The assistant can make mistakes. Please verify its responses."}</p>
+          <ChatToolbar
+            project
+            assistants={project.orchestration.assistant_ids.flatMap((id) =>
+              assistants.filter((a) => a.id === id),
+            )}
+          />
+          <p className="chat-disclaimer">
+            {it
+              ? "L’assistente può sbagliare. Verifica le risposte."
+              : "The assistant can make mistakes. Please verify its responses."}
+          </p>
         </>
       ) : (
         <p className="muted" style={{ marginTop: 12 }}>

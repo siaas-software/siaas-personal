@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 
-export async function desktop(secondary = false, sibling) {
+export async function desktop(secondary = false, sibling, respond) {
   const local = async (path) => {
     const mod = await import(pathToFileURL(resolve(path)).href);
     return mod.default ?? mod;
@@ -97,6 +97,7 @@ export async function desktop(secondary = false, sibling) {
     const input = raw ? JSON.parse(raw) : {};
     if (req.url === "/api/chat") {
       prompts.push(input.messages);
+      if (respond) return respond(input, res);
       res.setHeader("Content-Type", "application/x-ndjson");
       return res.end(
         JSON.stringify({ message: { content: "Cedar Harbor." }, done: false }) +

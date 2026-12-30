@@ -933,7 +933,8 @@ try {
     native.id +
     "/artifacts/" +
     artifactId;
-  assert.equal((await fetch(origin + report, { headers })).status, 200);
+  // This injected blob has no matching completed create_report receipt.
+  assert.equal((await fetch(origin + report, { headers })).status, 404);
   assert.equal(
     (await fetch(origin + report.replace(project.id, other.id), { headers }))
       .status,

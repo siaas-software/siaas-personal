@@ -404,6 +404,8 @@ try {
     const reply = saved.messages.at(-1);
     assert.equal(reply.agent_mode, enabled);
     if (enabled) {
+      assert.equal(reply.outcome, "completed");
+      assert(!events.some((event) => event.type === "artifacts"));
       assert.equal(reply.content, "Report creato.");
       assert.equal(reply.input_tokens, 80);
       assert.equal(reply.output_tokens, 40);

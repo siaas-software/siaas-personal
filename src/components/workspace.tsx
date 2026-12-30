@@ -3,7 +3,7 @@ import {Button,Input,Select} from "@fluentui/react-components";
 import dynamic from "next/dynamic";
 import { AppShell, PageHeader, Sidebar } from "./workspace-layout";
 
-import { SessionDetails, Caution, outcomeLabel } from "./session-details";
+import { SessionDetails, ResultStatus } from "./session-details";
 import { chatFailureMessage } from "@/lib/chat-failure";
 import { SiaasLoader } from "./siaas-loader";
 import { actionRequest, type ActionSkill } from "@/lib/actions";
@@ -2198,6 +2198,7 @@ function Chat({
     let id = conversation;
     const localId = crypto.randomUUID();
     let responseId = "";
+    let dispatched = false;
     const controller = new AbortController();
     chatAbort.current = controller;
     try {
@@ -2230,9 +2231,11 @@ function Chat({
           role: "assistant",
           content: "",
           status: "pending",
+          outcome: "running",
           sources: [],
         },
       ]);
+      dispatched = true;
       const response = await fetch("/api/chat", {
         signal: controller.signal,
         method: "POST",
@@ -2248,7 +2251,9 @@ function Chat({
             : "en",
         }),
       });
+      responseId = response.headers.get("X-Siaas-Response-Id") ?? "";
       if (!response.ok) {
+        dispatched = false;
         const d = await response.json();
         throw new Error(d.error ?? "Chat unavailable.");
       }
@@ -2267,7 +2272,7 @@ function Chat({
           const event = JSON.parse(line);
           if (event.type === "start" || event.type === "error") responseId = event.id ?? responseId;
           if (event.type === "error") throw new Error(event.error);
-          if (event.type === "done") doneEvent = true;
+          if (event.type === "done") { doneEvent = true; continue; }
           setMessages((prev) =>
             prev.map((m) =>
               m.id !== localId
@@ -2275,7 +2280,7 @@ function Chat({
                 : {
                     ...m,
                     ...(event.type === "start"
-                      ? { agent_mode: event.agent_mode }
+                      ? { agent_mode: event.agent_mode, execution_path: event.execution_path }
                       : {}),
                     ...(event.type === "steps"
                       ? { agent_steps: event.steps }
@@ -2289,16 +2294,12 @@ function Chat({
                     ...(event.type === "activity"
                       ? { agent_activity: event.text }
                       : {}),
-                    ...(event.type === "artifacts"
-                      ? { artifacts: event.artifacts }
-                      : {}),
                     ...(event.type === "delta"
                       ? { content: m.content + event.text }
                       : {}),
                     ...(event.type === "sources"
                       ? { sources: event.sources }
                       : {}),
-                    ...(event.type === "done" ? { status: "complete" } : {}),
                   },
             ),
           );
@@ -2313,29 +2314,26 @@ function Chat({
         await refresh();
       }
     } catch (e) {
-      onError((e as Error).message);
-      // A stream error can arrive after a terminal receipt. Prefer the
-      // stored cancellation or uncertainty over a transient local message.
-      if (id && mounted.current) {
+      if (!mounted.current) return;
+      // Neither a transport error nor the last streamed text proves an outcome.
+      if (id && dispatched) {
         const saved = await api<{messages:Message[],before:string|null}>(`/api/conversations/${id}?page=recent`).catch(()=>null);
-        if (saved?.messages.some(m=>m.id===responseId && m.status==="error")) {
+        const reply = saved?.messages.find(m=>m.id===responseId);
+        if (saved && reply) {
           setEarlier(saved.before);
+          if (controller.signal.aborted && reply.outcome === "running") reply.outcome = "cancelling";
           setMessages(saved.messages);
           return;
         }
       }
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === localId
-            ? {
-                ...m,
-                status: "error",
-                content: m.content || chatFailureMessage(e, italian),
-              }
-            : m,
-        ),
-      );
-      if (!prompt) setInput(question);
+      const error = (e as Error).message || chatFailureMessage(e,italian);
+      setMessages(prev=>prev.map(m=>m.id!==localId ? m : {
+        ...m, status:"error", outcome:dispatched ? "uncertain" : "failed", error,
+      }));
+      if (!dispatched) {
+        if (!id) onError(error);
+        if (!prompt) setInput(question);
+      }
     } finally {
       sending.current = false;
       chatAbort.current = null;
@@ -2413,10 +2411,12 @@ function Chat({
               <article key={m.id} className={`message ${m.role}`}>
                 <span className="message-label">
                   {m.role === "user" ? (italian?"Tu":"You") : assistant.name}
-                  {m.status === "error" ? " · "+outcomeLabel(m.recovery_state??"failed",!!m.uncertain,italian) : ""}
                   {m.action_name ? ` · Action: ${m.action_name}` : ""}
                 </span>
-                {m.uncertain && <Caution it={italian}/>}
+                {m.role === "assistant" && <ResultStatus row={m} it={italian} project={assistant.project_id}
+                  assistant={assistant.id} session={conversation} trace={m.chat_trace_id}/>}
+                {conversation && !streaming && m.role === "assistant" && (m.outcome==="cancelling" || m.outcome==="running") &&
+                  <button className="button compact" onClick={()=>void open(conversation)}>{italian?"Aggiorna stato":"Refresh status"}</button>}
                 {m.memory_usage && <div className="session-usage">
                   {m.memory_usage.partial && <span>{italian?"Contesto parziale":"Partial context"}</span>}
                   {m.memory_usage.recalled !== undefined && <span>
@@ -2426,49 +2426,40 @@ function Chat({
                   </span>}
                 </div>}
                 <div className="message-text">
-                  {m.content ? (
-                    m.role === "assistant" ? (
-                      <ChatMarkdown content={m.content} attachmentOwner={m.execution_path==="media" || (m.execution_path==="native-action" && m.action_id==="builtin:media")?assistant.id:undefined}/>
-                    ) : (
-                      shortcutDisplayPrompt(m.content)
-                    )
-                  ) : m.status==="error" ? (m.error || (italian?"Risposta interrotta.":"Response interrupted.")) : (
-                    <span className="thinking">
-                      <SiaasLoader
-                        iconOnly
-                        size={16}
-                        label="Preparing response…"
-                      />
-                      {m.agent_activity || "Preparing response…"}
-                    </span>
-                  )}
+                  {m.role === "user" ? (m.unavailable ? (italian ? "Contenuto non disponibile." : "Content unavailable.") : shortcutDisplayPrompt(m.content)) :
+                    m.content && m.content !== m.error && (m.outcome==="failed" || m.outcome==="uncertain" || m.outcome==="partial") ?
+                      <details><summary>{italian?"Testo non verificato":"Unverified text"}</summary>{m.content}</details> :
+                    m.content && m.content !== m.error ?
+                      <ChatMarkdown content={m.content} attachmentOwner={m.execution_path==="media" || (m.execution_path==="native-action" && m.action_id==="builtin:media")?assistant.id:undefined}/> :
+                    m.outcome==="running" ? <span className="thinking">
+                      <SiaasLoader iconOnly size={16} label={italian?"Preparazione risposta…":"Preparing response…"}/>
+                      {m.agent_activity || (italian?"Preparazione risposta…":"Preparing response…")}
+                    </span> : null}
                 </div>
-                {m.agent_mode && m.status === "pending" && m.content && (
-                  <p className="muted small" role="status">
-                    {m.agent_activity || "Agent running…"}
-                  </p>
+                {m.agent_mode && m.outcome === "running" && m.content && m.agent_activity && (
+                  <p className="muted small" role="status">{m.agent_activity}</p>
                 )}
                 {!!m.agent_steps?.length && (
                   <details className="agent-steps">
                     <summary>
-                      Agent activity
+                      {italian?"Attività agente":"Agent activity"}
                       {m.agent_steps.some((step) => step.status === "error")
-                        ? " · with errors"
+                        ? (italian?" · con errori":" · with errors")
                         : ""}
                     </summary>
                     <ol>
                       {m.agent_steps.map((step, index) => (
                         <li key={index}>
                           <strong>{agentToolLabel(step.tool, italian)}</strong>{" "}
-                          · {step.status === "error" ? "Error" : "Completed"}
-                          <span>{step.detail}</span>
+                          · {step.status === "error" ? (italian?"Errore":"Error") : (italian?"Risposta ricevuta":"Response received")}
+                          {(step.tool !== "create_report" || m.outcome==="completed") && <span>{step.detail}</span>}
                         </li>
                       ))}
                     </ol>
                   </details>
                 )}
                 {!!m.artifacts?.length && conversation && (
-                  <div className="sources" aria-label="Created reports">
+                  <div className="sources" aria-label={italian?"Report verificati":"Verified reports"}>
                     {m.artifacts.map((artifact) => (
                       <a
                         key={artifact.id}
@@ -2480,23 +2471,16 @@ function Chat({
                     ))}
                   </div>
                 )}
-                {m.role === "assistant" && m.status === "complete" && (
+                {m.role === "assistant" && m.outcome === "completed" && !m.uncertain && (
                   <p className="generation-evidence">
                     {m.execution_path === "model-planned"
-                      ? italian
-                        ? "Calcolo verificato · interpretazione del modello locale"
-                        : "Verified calculation · local model interpretation"
-                      : m.execution_path && m.execution_path !== "model"
-                        ? italian
-                          ? "Risposta locale · senza modello"
-                          : "Local response · no model used"
-                        : m.sources?.length
-                          ? `Generation ${m.model_id?.startsWith("ollama/") ? "local" : "previous"} completed · ${m.model_id ?? "model not recorded"}`
-                          : `Generation ${m.model_id?.startsWith("ollama/") ? "local" : "previous"} completed · no sources retrieved`}
-                    {m.sources?.length > 0 &&
-                    (m.input_tokens || m.output_tokens)
-                      ? ` · ${m.input_tokens ?? 0} token input / ${m.output_tokens ?? 0} output`
-                      : ""}
+                      ? italian ? "Calcolo verificato · interpretazione del modello locale" : "Verified calculation · local model interpretation"
+                      : m.execution_path?.startsWith("model")
+                        ? m.model_id
+                        : (italian?"Risposta locale · senza modello":"Local response · no model used")}
+                    {!!(m.input_tokens || m.output_tokens) && (italian
+                      ? ` · ${m.input_tokens ?? 0} token in ingresso / ${m.output_tokens ?? 0} in uscita`
+                      : ` · ${m.input_tokens ?? 0} input tokens / ${m.output_tokens ?? 0} output tokens`)}
                   </p>
                 )}
                 {!!m.research_warnings?.length && (
@@ -2508,7 +2492,7 @@ function Chat({
                 )}
                 {!!m.research_missing?.length && (
                   <details className="research-missing">
-                    <summary>Information to verify</summary>
+                    <summary>{italian?"Informazioni da verificare":"Information to verify"}</summary>
                     <ul>
                       {m.research_missing.map((item, i) => (
                         <li key={i}>{item}</li>
@@ -2518,11 +2502,11 @@ function Chat({
                 )}
                 {m.sources?.length > 0 && (
                   <div className="sources">
-                    <span>Retrieved sources</span>
+                    <span>{italian?"Fonti recuperate":"Retrieved sources"}</span>
                     {m.sources.map((s, i) => (
                       <button key={s.id} onClick={() => onSource(s)}>
                         <BookOpenText size={13} />[{i + 1}] {s.title}
-                        {s.url ? " · Web" : " · Document"}
+                        {s.url ? " · Web" : (italian?" · Documento":" · Document")}
                       </button>
                     ))}
                   </div>
@@ -2559,9 +2543,12 @@ function Chat({
           busy={streaming}
           disabled={!ready || loading}
           placeholder={italian?"Scrivi un messaggio…":"Type a message…"}
-          busyLabel="Preparing response…"
+          busyLabel={italian?"Preparazione risposta…":"Preparing response…"}
           cancelLabel={italian ? "Annulla" : "Cancel"}
-          onCancel={() => chatAbort.current?.abort()}
+          onCancel={() => {
+            setMessages(prev=>prev.map(m=>m.status==="pending" ? {...m,outcome:"cancelling"} : m));
+            chatAbort.current?.abort();
+          }}
         />
         <ChatToolbar assistants={[assistant]} />
         <p className="chat-disclaimer">

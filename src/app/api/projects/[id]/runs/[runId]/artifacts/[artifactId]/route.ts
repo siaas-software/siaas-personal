@@ -1,3 +1,4 @@
+import { runResult } from "@/lib/local/execution-recovery";
 import { localWorkspace, fail, HttpError, uuid } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -13,24 +14,19 @@ export async function GET(req: Request, { params }: Context) {
     const projectId = uuid.parse(values.id);
     const runId = uuid.parse(values.runId);
     const artifactId = uuid.parse(values.artifactId);
-    const project = db.get("projects", projectId);
-    if (!project || project.tenant_id !== tenantId)
-      throw new HttpError(404, "Progetto non trovato.");
-    const run = db.get("project_runs", runId);
-    if (!run || run.project_id !== projectId || run.tenant_id !== tenantId)
-      throw new HttpError(404, "Esecuzione non trovata.");
-    const artifact = (Array.isArray(run.steps) ? run.steps : [])
-      .filter((step: { assistant_id: string }) => {
-        const assistant = db.get("assistants", step.assistant_id);
-        return (
-          assistant?.project_id === projectId &&
-          assistant.tenant_id === tenantId
-        );
-      })
-      .flatMap((step: { artifacts?: unknown }) =>
-        Array.isArray(step.artifacts) ? step.artifacts : [],
-      )
-      .find((item: { id?: string }) => item.id === artifactId);
+    const artifact = db.transaction(() => {
+      const project = db.get("projects", projectId);
+      if (!project || project.tenant_id !== tenantId)
+        throw new HttpError(404, "Progetto non trovato.");
+      const run = db.get("project_runs", runId);
+      if (!run || run.project_id !== projectId || run.tenant_id !== tenantId)
+        throw new HttpError(404, "Esecuzione non trovata.");
+      return runResult(db, run)
+        .steps.flatMap(
+          (step: { artifacts?: unknown[] }) => step.artifacts ?? [],
+        )
+        .find((item: { id: string }) => item.id === artifactId);
+    }, true);
     if (
       !artifact ||
       typeof artifact.content !== "string" ||

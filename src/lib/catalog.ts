@@ -91,7 +91,12 @@ export type Source = {
   similarity: number;
   position: number;
 };
+export type ChatOutcome = "completed" | "failed" | "partial" | "uncertain" | "running" | "cancelling";
 export type Message = {
+  chat_trace_id?: string;
+  outcome?: ChatOutcome;
+  unavailable?: boolean;
+  missing_artifact?: boolean;
   error?: string;
   recovery_state?: string;
   uncertain?: boolean;
