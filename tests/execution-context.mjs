@@ -286,6 +286,78 @@ test("direct chat rejects foreign handoff data and injected project preferences"
   );
 });
 
+for (const question of [
+  "Use MCP echo in mock mode only, no real calls.",
+  "Create a report in chat only, no file please.",
+  "Create a report inline only",
+  "Usa MCP echo solo per finta",
+  "Crea un report solo in chat",
+  "Usa MCP echo in modalità di prova",
+  "Use MCP echo in dry-run mode only",
+  "Usa MCP echo solo per una simulazione",
+  "Create a report template, don’t save a file",
+  "Create a report in dry‑run mode only",
+  "Crea un report solo a titolo illustrativo",
+  "Create a report for illustration only",
+]) {
+  test("no effect selection or persistence for " + question, async () => {
+    const { requestedTools } = await import("../src/lib/local/chat-router");
+    const selection = requestedTools(question);
+    let saves = 0;
+    const { result } = await run(question, { async saveArtifacts() { saves++; } }, call);
+    assert.equal(saves, 0);
+    assert.equal(selection.mcp, undefined);
+    assert(!selection.local.includes("create_report"));
+    assert(!result.agentMode);
+    assert.equal(chats[0]?.tools, undefined);
+  });
+}
+
+test("completion-only narration cannot certify a requested effect", async () => {
+  const prior = metadata;
+  metadata = { capabilities: ["completion"] };
+  try {
+    for (const q of ["Create a report", "Usa MCP echo"]) {
+      const { result } = await run(q);
+      assert.equal(result.status, "error");
+      assert.equal(result.artifacts.length, 0);
+      assert(!result.agentMode);
+    }
+    assert.equal((await run("Write a poem")).result.status, "complete");
+  } finally { metadata = prior; }
+});
+
+test("explicit document report requires a source before the write", async (t) => {
+  const doc = db.rows("documents").find(d=>d.assistant_id===assistant.id);
+  db.put("documents",{...doc,enabled:false},true);
+  t.after(()=>db.put("documents",doc,true));
+  let saves = 0;
+  const {result} = await run("Create a report from my documents on Jupiter", {
+    async saveArtifacts() { saves++; }
+  }, call);
+  assert.equal(result.status, "error");
+  assert.equal(saves, 0);
+});
+
+test("optional history yields to the required prompt in whole turns", async () => {
+  const history = Array.from({length:3},(_,i)=>[
+    {role:"user", content:"Write a poem " + i},
+    {role:"assistant", content:String(i).repeat(1950)}
+  ]).flat();
+  chats=[];http=[];events=[];toolCall=undefined;
+  const result = await executeAssistantTask({db, assistant, question:"Hi", language:"en", history,
+    emit(){}, signal:new AbortController().signal});
+  assert.equal(result.status,"complete");
+  assert.equal(result.memoryUsage.partial,true);
+  assert.equal(chats.length,1);
+  const messages=chats[0].messages;
+  assert.equal(messages.at(-1).content,"Hi");
+  assert.equal(messages.at(-2).content,"2".repeat(1950));
+  assert.equal(messages[0].role,"system");
+  assert.equal(messages.length%2,0);
+  assert(messages.length<8);
+});
+
 function skill(slug, instructions) {
   const digest = slug[0].repeat(64);
   const id = installSkill(

@@ -11,6 +11,8 @@ import { analysisMarkdown } from "../structured/service";
 import { ragPolicy, ragSources } from "../rag";
 import {
   requireOllama,
+  fitsModelInput,
+  localChatOutputLimit,
   streamLocal,
   OllamaError,
   type OllamaMessage,
@@ -381,20 +383,6 @@ async function runAssistantTask(
         sources = result.sources;
         inputTokens = result.inputTokens;
         outputTokens = result.outputTokens;
-        // A model's final text is not a receipt. A sibling's receipt is
-        // never evidence that this delegation performed its requested effect.
-        if (trace.lease) {
-          const receipts = assertExecution(db, trace, assistant.id).tools;
-          const confirmed = (operation: string) => receipts.some(r =>
-            r.trace === trace.traceId && r.assistant === assistant.id &&
-            r.operation === operation && r.status === "completed");
-          if ((request.mcp && !confirmed("mcp_call")) ||
-              (request.local.includes("create_report") && (!artifacts.length || !confirmed("create_report"))) ||
-              (request.local.includes("inspect_datasets") && !confirmed("inspect_datasets")))
-            throw new ActionError(409, language === "it"
-              ? "Operazione richiesta non confermata. Verifica prima di riprovare."
-              : "Requested operation unconfirmed. Inspect before retrying.");
-        }
       } else {
         start();
         emit({ type: "sources", sources });
@@ -437,6 +425,18 @@ async function runAssistantTask(
           ...(evidence ? [{ role: "assistant" as const, content: evidence }] : []),
           { role: "user", content: modelQuestion },
         ];
+        // Keep the full safety prefix, recall, note, evidence and current question.
+        // Remove only the oldest optional exchange when admission would fail.
+        const first = 1 + Number(!!recall) + Number(!!session?.note);
+        const tail = 1 + Number(!!evidence);
+        const contextLimit = Math.min(4096, runtime.agent.contextLimit ?? Infinity);
+        const outputLimit = Math.min(localChatOutputLimit(), runtime.agent.outputLimit ?? Infinity);
+        while (messages.length > first + tail && !fitsModelInput(messages, undefined, contextLimit, outputLimit)) {
+          const pair = messages.length > first + tail + 1 &&
+            messages[first].role === "user" && messages[first + 1].role === "assistant";
+          messages.splice(first, pair ? 2 : 1);
+          memoryUsage = { ...memoryUsage, partial: true };
+        }
         for await (const event of streamLocal(
           modelId!,
           messages,
@@ -465,6 +465,22 @@ async function runAssistantTask(
           } else pushDelta(event.text);
         }
       }
+    }
+    // A model's final text is not a receipt. A sibling's receipt is
+    // never evidence that this delegation performed its requested effect.
+    if (!trace.lease && !agentMode && (request?.mcp || request?.local.includes("create_report")))
+      throw new ActionError(409, language === "it" ? "Operazione richiesta non disponibile." : "Requested operation unavailable.");
+    if (trace.lease && request && (request.mcp || request.local.includes("create_report") || agentMode)) {
+      const receipts = assertExecution(db, trace, assistant.id).tools;
+      const confirmed = (operation: string) => receipts.some(r =>
+        r.trace === trace.traceId && r.assistant === assistant.id &&
+        r.operation === operation && r.status === "completed");
+      if ((request.mcp && !confirmed("mcp_call")) ||
+          (request.local.includes("create_report") && (!artifacts.length || !confirmed("create_report"))) ||
+          (agentMode && request.local.includes("inspect_datasets") && !confirmed("inspect_datasets")))
+        throw new ActionError(409, language === "it"
+          ? "Operazione richiesta non confermata. Verifica prima di riprovare."
+          : "Requested operation unconfirmed. Inspect before retrying.");
     }
     signal.throwIfAborted();
     if (!text.trim()) throw new Error("Empty generation");

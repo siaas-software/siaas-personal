@@ -103,8 +103,30 @@ export function migrateExecutionCheckpoints(db: LocalDatabase) {
   });
 }
 
+// A page can contain 50 completed turns. Reuse just three constant SQL
+// statements per connection. Every read still checks the current rows.
+function prepareEvidence(db: LocalDatabase) {
+  const checkpoint = db.sql.prepare("SELECT * FROM execution_checkpoints WHERE trace=?");
+  const actual = db.sql.prepare(`SELECT id FROM execution_events WHERE project_id=? AND trace_id=? AND kind IN
+    ('session.started','assistant.delegated','tool.started','tool.completed','tool.failed','tool.cancelled',
+     'execution.completed','execution.failed','execution.cancelled') ORDER BY sequence LIMIT 388`);
+  const lookup = db.sql
+    .prepare(`SELECT kind, json_extract(details,'$.tool_key') AS capability FROM execution_events
+    WHERE id=? AND project_id=? AND session_id=? AND trace_id=? AND assistant_id IS ? AND parent_trace_id IS ?`);
+  return { checkpoint, actual, lookup };
+}
+const statements = new WeakMap<LocalDatabase, ReturnType<typeof prepareEvidence>>();
+function evidenceQueries(db: LocalDatabase) {
+  let queries = statements.get(db);
+  if (!queries) {
+    queries = prepareEvidence(db);
+    statements.set(db, queries);
+  }
+  return queries;
+}
+
 function read(db: LocalDatabase, trace: string): Checkpoint | null {
-  const row = db.sql.prepare("SELECT * FROM execution_checkpoints WHERE trace=?").get(trace);
+  const row = evidenceQueries(db).checkpoint.get(trace);
   if (!row || typeof row.payload !== "string" || row.checksum !== digest(row.payload)) return null;
   let c: Checkpoint;
   try {
@@ -166,6 +188,12 @@ function save(db: LocalDatabase, c: Checkpoint) {
 // remain authoritative for their original project and direct owner.
 function requestKey(project: string, owner: string | undefined, id: string) {
   return digest(JSON.stringify([project, owner ?? null, id]));
+}
+
+export function projectRequestTrace(db: LocalDatabase, project: string, id: string) {
+  return db.sql.prepare(
+    "SELECT trace FROM execution_checkpoints WHERE request_id=? AND project=? AND owner IS NULL",
+  ).get(requestKey(project, undefined, id), project)?.trace;
 }
 
 export function duplicateRequest(db: LocalDatabase, project: string, owner?: string, id?: string) {
@@ -462,9 +490,7 @@ function leaseState(c: Checkpoint, row: Record<string, unknown> | null) {
 function evidenceValid(db: LocalDatabase, c: Checkpoint) {
   // A missing receipt is not evidence that dispatch never happened. Reject
   // extra starts, outcomes and terminals as well as deleted or misbound IDs.
-  const actual = db.sql.prepare(`SELECT id FROM execution_events WHERE project_id=? AND trace_id=? AND kind IN
-    ('session.started','assistant.delegated','tool.started','tool.completed','tool.failed','tool.cancelled',
-     'execution.completed','execution.failed','execution.cancelled') ORDER BY sequence LIMIT 388`);
+  const { actual, lookup } = evidenceQueries(db);
   for (const step of [c, ...c.children]) {
     const expected = new Set(
       [
@@ -476,9 +502,6 @@ function evidenceValid(db: LocalDatabase, c: Checkpoint) {
     const rows = actual.all(c.project, step.trace);
     if (rows.length !== expected.size || rows.some((row) => !expected.has(String(row.id)))) return false;
   }
-  const lookup = db.sql
-    .prepare(`SELECT kind, json_extract(details,'$.tool_key') AS capability FROM execution_events
-    WHERE id=? AND project_id=? AND session_id=? AND trace_id=? AND assistant_id IS ? AND parent_trace_id IS ?`);
   function verify(id: string, trace: string, assistant: string | undefined, kinds: string[], key?: string) {
     const row = lookup.get(
       id,
@@ -853,7 +876,9 @@ function projectOutput(
 }
 
 export function messageResult(db: LocalDatabase, row: Stored, assistant: Stored): Stored {
-  if (row.chat_project_revision && row.chat_project_revision !== assistant.project_revision)
+  if ((row.chat_project_revision !== assistant.project_revision &&
+       (assistant.legacy_transcript_detached || row.chat_project_revision != null || row.chat_trace_id != null)) ||
+      (row.project_id != null && row.project_id !== assistant.project_id))
     return { id: row.id, role: row.role, status: "error", unavailable: true, sources: [], content: "" };
   if (row.role !== "assistant") return row;
   const c = row.chat_trace_id && read(db, row.chat_trace_id);

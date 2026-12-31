@@ -11,6 +11,7 @@ import {
   assertExecution,
   beginExecution,
   duplicateRequest,
+  projectRequestTrace,
   finishExecution,
   reconcileExecutions,
   runResult,
@@ -73,11 +74,13 @@ export async function GET(req: Request, { params }: Context) {
     const projectId = uuid.parse((await params).id);
     projectOrThrow(db, projectId, tenantId);
     db.transaction(() => recoverRuns(db, projectId));
-    const selected = uuid
-      .optional()
-      .parse(new URL(req.url).searchParams.get("run") ?? undefined);
+    const query = new URL(req.url).searchParams;
+    const runId = uuid.optional().parse(query.get("run") ?? undefined);
+    const requestId = uuid.optional().parse(query.get("request") ?? undefined);
     const runs = db.transaction(() => {
-      if (selected) {
+      const selected = requestId ? projectRequestTrace(db, projectId, requestId) : runId;
+      if (requestId && typeof selected !== "string") return [];
+      if (typeof selected === "string") {
         const run = db.get("project_runs", selected);
         return run?.project_id === projectId && run.tenant_id === tenantId
           ? [runResult(db, run)]

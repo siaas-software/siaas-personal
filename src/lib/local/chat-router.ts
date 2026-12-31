@@ -238,6 +238,7 @@ export function requestedTools(question: string) {
   const q = question
     .trim()
     .normalize("NFKC")
+    .replace(/[’‘ʼ]/g, "'")
     .replace(/^(?:please|per favore)[, ]+/i, "");
   const documents =
     /\b(?:documents?|documenti|documento|knowledge|fonti|sources?|passaggi|passages|allegati)\b/i.test(
@@ -267,7 +268,7 @@ export function requestedTools(question: string) {
   )[] = [];
   if (
     standalone ||
-    /\b(?:not|don't|never|non|senza|without|maybe|perhaps|forse|eventualmente|if|se|instead|oppure)\b/i.test(
+    /\b(?:no|not|don't|dont|never|non|nessun[ao]?|senza|without|maybe|perhaps|forse|eventualmente|if|se|instead|oppure)\b/i.test(
       q,
     )
   )
@@ -278,8 +279,10 @@ export function requestedTools(question: string) {
     /^(?:use|call|invoke|run|usa|chiama|invoca|esegui)\s+(?:the |il |lo )?(?:tool |strumento )?MCP\s+(?:tool )?([A-Za-z][A-Za-z0-9_.-]{0,63})(?=\s|$)/i.exec(
       q,
     );
+  // Preview-only language is a veto, even for an otherwise valid command.
   const uncertain =
-    /\?|\b(?:or|oppure|example|esempio|simulate|simula|pretend|instead|unless|dry run|annulla|cancel)\b/i.test(
+    /\b(?:mock(?:ed)?|fake|demo|demonstration|hypothetical|hypothetically|prova|fint[ao]|dimostrazione|ipotetic[ao]|inline|chat[- ]only|only (?:in )?(?:the )?chat|solo (?:qui|in chat)|test[- ](?:mode|only)|simul\w*)\b/i.test(q) ||
+    /\?|\b(?:or|oppure|examples?|esempi[oi]|illustrat\w*|template|fac[- ]?simile|preview|anteprima|pretend|instead|unless|dry[\s_‐‑–—-]*run|annulla|cancel)\b/i.test(
       q,
     );
   if (mcp && !uncertain) return { standalone, local, mcp: mcp[1] };

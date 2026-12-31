@@ -399,7 +399,7 @@ try {
       .map((line) => JSON.parse(line));
     assert.equal(events[0].agent_mode, enabled);
     assert.equal(inference.at(-1).options.num_gpu, enabled ? -1 : undefined);
-    assert.equal(events.at(-1).type, "done", raw);
+    assert.equal(events.at(-1).type, enabled ? "done" : "error", raw);
     const saved = await api("/api/conversations/" + c.id);
     const reply = saved.messages.at(-1);
     assert.equal(reply.agent_mode, enabled);
@@ -433,6 +433,7 @@ try {
       assert.equal(other.status, 404);
     } else {
       assert.equal(reply.content, "Sì, sono operativo.");
+      assert.equal(reply.outcome, "failed");
       assert.equal(reply.artifacts, undefined);
     }
   }

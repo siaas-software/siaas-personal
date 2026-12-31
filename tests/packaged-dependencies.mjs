@@ -9,7 +9,7 @@ import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 const root=resolve(process.argv[2] || '.desktop/resources');
 const manifest=JSON.parse(await readFile(join(root,'helpers/dependencies.json'),'utf8'));
-assert.equal(manifest.tar.version,'8.0.5');
+assert.equal(manifest.tar.version,'8.2.2');
 assert(manifest.tar.inputs.length>0);
 const helper=await readFile(join(root,'helpers/install-ollama.cjs'));
 assert(helper.includes(Buffer.from('node_modules/tar/')));

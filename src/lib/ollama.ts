@@ -282,7 +282,7 @@ const streamEvent = z.object({
 });
 // Transport-side admission estimate, not tokenizer telemetry. Include the
 // serialized schemas and prior tool results on every iteration. Never clip them.
-export function checkModelInput(
+export function fitsModelInput(
   messages: unknown[],
   tools: unknown,
   context: number,
@@ -295,7 +295,11 @@ export function checkModelInput(
     new TextEncoder().encode(nonAscii).length +
     32 * messages.length +
     256;
-  if (estimate + output > context)
+  return estimate + output <= context;
+}
+
+export function checkModelInput(messages: unknown[], tools: unknown, context: number, output: number) {
+  if (!fitsModelInput(messages, tools, context, output))
     throw new OllamaError(
       409,
       "Insufficient model context. Shorten the request. / Contesto insufficiente. Riduci la richiesta.",

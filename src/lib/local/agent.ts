@@ -79,6 +79,12 @@ export function createLocalAgentTools(options: ToolOptions) {
     attempt();
     if (options.request && !options.request.local.some(name => name === operation))
       throw new Error("Unselected operation.");
+    // A report explicitly based on documents needs actual scoped passages.
+    if (operation === "create_report" && options.request?.local.includes("search_documents")) {
+      const passages = sources.filter(s => !s.id.startsWith("web_"));
+      if (!passages.length) throw new Error("No document evidence.");
+      validatePassages(passages);
+    }
     if (options.request && operation !== "create_report") {
       const key = JSON.stringify([operation, parameters]);
       if (reads.has(key)) {

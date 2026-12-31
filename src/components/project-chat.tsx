@@ -44,12 +44,15 @@ const defaults: ProjectOrchestrationConfig = {
   share_results: false,
 };
 
+class Rejected extends Error {}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
   const data = await response.json();
+  if (!response.ok && response.status < 500) throw new Rejected(data.error);
   if (!response.ok) throw new Error(data.error ?? "Operazione non riuscita.");
   return data as T;
 }
@@ -85,6 +88,7 @@ export function ProjectChat({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  const [unresolved, setUnresolved] = useState("");
   const admission = useRef(false);
   const mounted = useRef(true);
   const path = `/api/projects/${encodeURIComponent(project.id)}/runs`;
@@ -165,15 +169,26 @@ export function ProjectChat({
     }
   }
 
+  // A lost admission response must never turn Enter into a new submission.
+  async function inspectAdmission(id: string) {
+    const rows = await request<Run[]>(path + "?request=" + encodeURIComponent(id)).catch(() => []);
+    const found = rows[0];
+    if (!mounted.current || !found) return;
+    setRuns(prev => [found,...prev.filter(row => row.id !== found.id)].slice(0,50));
+    setUnresolved("");
+  }
+
   async function runTask(event: FormEvent) {
     event.preventDefault();
     if (
+      unresolved ||
       admission.current ||
       busy ||
       !question.trim() ||
       !project.orchestration?.enabled
     )
       return;
+    const requestId = crypto.randomUUID();
     admission.current = true;
     setSending(true);
     setFailure("");
@@ -181,7 +196,7 @@ export function ProjectChat({
       const run = await request<Run>(path, {
         method: "POST",
         body: JSON.stringify({
-          request_id: crypto.randomUUID(),
+          request_id: requestId,
           question: question.trim(),
           action_id: selectedAction || undefined,
           language: it ? "it" : "en",
@@ -197,7 +212,13 @@ export function ProjectChat({
           ].slice(0, 50) as Run[],
       );
     } catch (error) {
-      if (mounted.current) setFailure((error as Error).message);
+      if (!mounted.current) return;
+      if (error instanceof Rejected) setFailure(error.message);
+      else {
+        setQuestion("");
+        setUnresolved(requestId);
+        await inspectAdmission(requestId);
+      }
     } finally {
       admission.current = false;
       if (mounted.current) setSending(false);
@@ -375,6 +396,15 @@ export function ProjectChat({
               : it
                 ? "Salva configurazione"
                 : "Save configuration"}
+          </button>
+        </div>
+      )}
+      {unresolved && (
+        <div role="alert">
+          <p>{it ? "Esito incerto. La richiesta potrebbe essere stata accettata. Verifica prima di ripeterla."
+            : "Outcome uncertain. The request may have been accepted. Check before repeating it."}</p>
+          <button className="button compact" onClick={()=>void inspectAdmission(unresolved)}>
+            {it ? "Esamina risultato" : "Inspect result"}
           </button>
         </div>
       )}
@@ -588,7 +618,10 @@ export function ProjectChat({
             id="project-chat-input"
             label={it ? "Richiesta al progetto" : "Project request"}
             value={question}
-            onChange={setQuestion}
+            onChange={value => {
+              if (value.trim()) setUnresolved("");
+              setQuestion(value);
+            }}
             onSubmit={runTask}
             busy={busy}
             disabled={!project.orchestration?.enabled}

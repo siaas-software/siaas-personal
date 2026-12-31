@@ -555,7 +555,7 @@ try {
         );
         await prompt.press("Enter");
         assert.equal((await post).status(), 202);
-        const active = panel.getByRole("article").filter({ hasText: "slow" });
+        const active = panel.getByRole("article").filter({ hasText: "slow" }).first();
         await active.locator('[data-outcome="running"]').waitFor();
         const cancel = panel.getByRole("button", {
           name: t("Cancel", "Annulla"),
@@ -571,6 +571,26 @@ try {
           await active.locator('[data-outcome="completed"]').count(),
           0,
         );
+        // Deliver POST to the real server, then drop its accepted response.
+        let admissions = 0, admissionId;
+        await page.route("**" + path, async route => {
+          if (route.request().method() !== "POST") return route.continue();
+          admissions++;
+          admissionId = route.request().postDataJSON().request_id;
+          assert.equal((await route.fetch({headers:{...route.request().headers(),...f.headers}})).status(),202);
+          await route.abort("failed");
+        });
+        const formula = it ? "29 × 3" : "23 × 3";
+        await prompt.fill(formula);
+        await prompt.press("Enter");
+        const recovered = panel.getByRole("article").filter({hasText:formula});
+        await recovered.locator('[data-outcome="completed"]').waitFor();
+        assert.equal(await prompt.inputValue(),"");
+        await prompt.press("Enter");
+        assert.equal(admissions,1);
+        assert.equal((await get(path+"?request="+admissionId)).length,1);
+        assert.deepEqual(await get(path+"?request="+randomUUID()),[]);
+        assert.deepEqual(await get(path.replace(projectId,f.outside.project_id)+"?request="+admissionId),[]);
         assert.deepEqual(errors, []);
         console.log(
           "PASS",
@@ -629,11 +649,17 @@ try {
   const removed = (await get(sourcePath)).messages.at(-1);
   assert.equal(removed.outcome, "failed");
   assert(!JSON.stringify(removed).includes("Cedar meeting"));
+  const legacy=f.chat(a,"Prior project prompt");
+  for (const role of ["user","assistant"]) db.put("messages",{...fields,conversation_id:legacy,role,content:"Prior project text",status:"complete"});
+  const listPath="/api/conversations?assistant="+a.id;
+  assert((await get(listPath)).some(row=>row.id===legacy));
   db.put(
     "assistants",
     { ...db.get("assistants", a.id), project_id: f.outside.project_id },
     true,
   );
+  assert(!JSON.stringify(await get("/api/conversations/"+legacy)).includes("Prior project text"));
+  assert(!(await get(listPath)).some(row=>row.id===chat || row.id===legacy));
   assert.equal(await status(projectLink(partial, confirmed)), 404);
   assert(
     !JSON.stringify(
