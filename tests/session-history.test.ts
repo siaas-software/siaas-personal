@@ -189,3 +189,20 @@ test("wrong leases, moved owners, cancellation and damaged projections cannot su
   f.db.put("assistants", f.assistant, true);
   assert.throws(read, /turn changed/i);
 });
+
+test("routing a capable model to chat cannot promote older turns to plain excerpts", (t) => {
+  const f = fixture(t);
+  f.previous("Never extend cedar.", { agent_history: true });
+  for (let i = 0; i < 3; i++)
+    f.previous(String(i).repeat(2100), { agent_history: true });
+  const active = f.begin(),
+    signal = new AbortController().signal;
+  const wide = f.view.forChat(f.owner, active, true, signal);
+  const narrow = f.view.forChat(f.owner, active, false, signal);
+  assert.equal(wide.history.length, 6);
+  assert.equal(narrow.history.length, 2);
+  assert.equal(wide.history[0].content.length, 2000);
+  assert.equal(narrow.history[0].content.length, 400);
+  assert(wide.bytes <= 12288 && narrow.bytes <= 3072);
+  assert.doesNotMatch(JSON.stringify([wide, narrow]), /cedar/);
+});

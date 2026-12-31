@@ -817,3 +817,28 @@ test("unexpected upload directory entries never authorize disposal or writes", (
     f.close();
   }
 });
+
+test("selected agent pages cannot return a stale linked passage", async () => {
+  const { createLocalAgentTools } = await import("../src/lib/local/agent");
+  const { requestedTools } = await import("../src/lib/local/chat-router");
+  const f = fixture();
+  try {
+    const file = join(f.folder, "notes.txt");
+    writeFileSync(file, "first");
+    connectFolder(f.db, f.assistant.id, f.folder, false);
+    const doc = f.db.rows("documents")[0];
+    await ready(f.db, doc.id);
+    const select = () => createLocalAgentTools({
+      db: f.db, assistantId: f.assistant.id, signal: new AbortController().signal,
+      trace: { projectId: f.project.id, traceId: randomUUID(), sessionId: randomUUID() },
+      request: requestedTools("Read my documents"), embeddingProfile: null, emit() {}, async saveArtifacts() {},
+    }).tools[1];
+    const args = { document_id: "doc_1", start_chunk: 0 };
+    assert.match(await select().invoke(args), /Indexed knowledge/);
+    const page = select();
+    writeFileSync(file, "replaced");
+    await assert.rejects(page.invoke(args));
+  } finally {
+    f.close();
+  }
+});

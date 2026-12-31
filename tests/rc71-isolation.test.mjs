@@ -130,3 +130,28 @@ test("exclusive claim, preserved interrupted root, competing claim and late prof
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("partial RC9.1 roots cannot enter the shared lifecycle from RC9.5", (t) => {
+  const base = home();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  for (const suffix of ["", "-secondary"]) {
+    const root = join(base, ".siaas-personal-1.1.0-rc.9.1" + suffix);
+    mkdirSync(root);
+    for (const action of ["status", "uninstall"]) {
+      if (action === "uninstall") {
+        writeFileSync(join(root, "current.json"), JSON.stringify({
+          version: "1.1.0-rc.9.1", profile: join(root, "profile"),
+        }));
+        writeFileSync(join(root, "launch-rc.sh"), "preserve");
+      }
+      const before = readdirSync(root);
+      const result = spawnSync(process.execPath, ["scripts/source-manager.mjs", action], {
+        env: { HOME: base, SIAAS_INSTALL_DIR: root },
+        encoding: "utf8", timeout: 5000,
+      });
+      assert.equal(result.status, 1, action + suffix);
+      assert.deepEqual(readdirSync(root), before);
+    }
+    assert.equal(readFileSync(join(root, "launch-rc.sh"), "utf8"), "preserve");
+  }
+});

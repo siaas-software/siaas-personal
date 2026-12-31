@@ -684,7 +684,7 @@
 .app-shell .modal-form .fui-Input {border-radius:var(--radius);border-color:var(--control)}
 
 /* Conversation management stays beside the existing history disclosure. */
-.session-bar, .session-actions, .session-search, .session-usage {
+.session-bar, .session-actions, .session-search, .session-usage, .execution-status {
   display:flex;
   align-items:center;
   flex-wrap:wrap;
@@ -697,7 +697,7 @@
 .session-details section, .session-details > details { padding-block:var(--s3); border-top:1px solid var(--line); }
 .session-details h3, .session-caution { display:flex; align-items:center; gap:var(--s2); }
 .session-details h3 { margin:0; font-size:1rem; }
-.session-details p, .session-details footer, .session-review small, .session-usage {
+.session-details p, .session-details footer, .session-review small, .session-usage, .execution-status {
   font-size:.875rem; line-height:1.45; color:var(--muted); margin:var(--s2) 0;
 }
 .session-details summary, .session-review summary { font-size:.875rem; padding:var(--s2) 0; cursor:pointer; font-weight:600; }
@@ -711,7 +711,7 @@
 .session-details .session-caution, .session-caution, .session-details [role="alert"] { color:var(--danger); }
 .session-caution svg { flex:none; }
 .session-search .fui-Input { flex:1 1 150px; min-width:0; }
-.session-usage span { background:var(--subtle); border-radius:var(--radius); padding:var(--s1) var(--s2); }
+.session-usage span, .execution-status span { background:var(--subtle); border-radius:var(--radius); padding:var(--s1) var(--s2); }
 @media (max-width: 520px) {
   .modal:has(.session-details) { padding:var(--s4); }
   .session-bar > .history-panel { padding-inline:var(--s2); }

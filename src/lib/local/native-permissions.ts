@@ -1,4 +1,4 @@
-import { assertExecution, toolCheckpoint } from "./execution-recovery";
+import { assertExecution, authorizationRevision, toolCheckpoint } from "./execution-recovery";
 import { randomUUID } from "node:crypto";
 import { ActionError } from "../actions";
 import { LOCAL_USER_ID } from "../runtime";
@@ -31,6 +31,42 @@ export type ToolTrace = {
   lease?: string;
 };
 
+// A preview only filters descriptions. Execution evaluates the same policy
+// again against live ownership, assignment, approval and lease state.
+export function nativePolicy(
+  db: LocalDatabase,
+  projectId: string,
+  assistantId: string,
+  operation: NativeOperation,
+  external?: { capability: string; assigned: () => boolean },
+) {
+  const capability = operations[operation];
+  const project = db.get("projects", projectId);
+  const assistant = db.get("assistants", assistantId);
+  const member =
+    project?.tenant_id === LOCAL_USER_ID &&
+    assistant?.tenant_id === LOCAL_USER_ID &&
+    assistant.project_id === projectId;
+  if (!member) throw new ActionError(403, "Assistant or project unavailable.");
+  const permissions = project.permissions;
+  const categoryDenied = permissions?.rules?.some(
+    (r: { capability: string; decision: string }) =>
+      r.capability === capability && r.decision === "deny",
+  );
+  const exact =
+    external &&
+    !categoryDenied &&
+    permissions?.rules?.some(
+      (r: { capability: string }) => r.capability === external.capability,
+    );
+  return resolveToolPermission({
+    capability: exact ? external!.capability : capability,
+    registered: Object.hasOwn(operations, operation),
+    assistantScopeAllowed: member && (!external || external.assigned()),
+    projectPermissions: project.permissions,
+  });
+}
+
 export async function runNativeOperation<T>(
   db: LocalDatabase,
   assistantId: string,
@@ -55,28 +91,9 @@ export async function runNativeOperation<T>(
   if ((operation === "mcp_call") !== Boolean(external)) throw new ActionError(403,"Invalid tool registration.");
   function policy() {
     if (trace?.lease) assertExecution(db, trace, assistantId);
-    const project = db.get("projects", scope.projectId);
-    const assistant = db.get("assistants", assistantId);
-    const member =
-      project?.tenant_id === LOCAL_USER_ID &&
-      assistant?.tenant_id === LOCAL_USER_ID &&
-      assistant.project_id === scope.projectId;
-    if (!member)
-      throw new ActionError(403, "Assistant or project unavailable.");
-    const permissions=project.permissions;
-    const categoryDenied = permissions?.rules?.some((r: { capability:string; decision:string }) => r.capability === capability && r.decision === "deny");
-    const exact=external && !categoryDenied && permissions?.rules?.some((r:{capability:string})=>r.capability===external.capability);
-    return resolveToolPermission({
-      capability: exact ? external!.capability : capability,
-      registered: Object.hasOwn(operations, operation),
-      assistantScopeAllowed: member && (!external || external.assigned()),
-      projectPermissions: project.permissions,
-    });
+    return nativePolicy(db, scope.projectId, assistantId, operation, external);
   }
-  const revision = () =>
-    db.sql
-      .prepare("SELECT revision FROM approval_revisions WHERE project_id=?")
-      .get(scope.projectId)?.revision ?? 0;
+  const revision = () => authorizationRevision(db, scope.projectId);
   const { decision, originalRevision } = db.transaction(() => ({
     decision: policy(),
     originalRevision: revision(),
@@ -156,7 +173,7 @@ export async function runNativeOperation<T>(
   revalidate();
   const record = (kind: ExecutionEventKind, start?: string) =>
     trace?.lease ? toolCheckpoint(db, trace, assistantId, operation, snapshot, () => {
-      if (!start) revalidate();
+      if (!start || kind === "tool.completed") revalidate();
       return audit(kind);
     }, start) : audit(kind).id;
   const started = record("tool.started");

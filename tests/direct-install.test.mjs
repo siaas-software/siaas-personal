@@ -84,7 +84,7 @@ const cases = (name, fn, target = leaf) =>
  const r="dist/unpacked/resources/";
  fs.mkdirSync(r+"server",{recursive:true});fs.mkdirSync(r+"runtime");
  step("package");
- fs.writeFileSync("dist/unpacked/siaas-rc91","#!/bin/sh\\nexit 0\\n",{mode:0o755});
+ fs.writeFileSync("dist/unpacked/siaas-rc95","#!/bin/sh\\nexit 0\\n",{mode:0o755});
  fs.writeFileSync(r+"app.asar","fixture");
  fs.writeFileSync(r+"server/headless.cjs","fixture");
  fs.writeFileSync(r+"server/server.js","fixture");
@@ -193,7 +193,7 @@ const cases = (name, fn, target = leaf) =>
     },
   );
 cases("secondary installer binds its own launcher and receipt", ({root,ok,current}) => {
-  assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]1 [(]secondary[)]/);
+  assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]5 [(]secondary[)]/);
   const item = policy.verify(root, join(root, "profile"));
   assert.equal(item.binding.instance, "secondary");
   assert(readFileSync(join(root, "launch-rc.sh"), "utf8").includes(root));
@@ -204,11 +204,11 @@ const once = ["ci", "desktop:build", "desktop:prepare", "package"];
 cases(
   "clean isolated side-by-side installation, repeat and owned cleanup",
   ({ root, ok, calls, current, put, run }) => {
-    assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]1 [(]primary[)]/);
+    assert.match(ok(), /Activated SIAAS Personal 1[.]1[.]0-rc[.]9[.]5 [(]primary[)]/);
     const before = sum(current);
     put(join(root, "profile", "keep"), "owned");
     put(join(root, "stage-foreign", "keep"), "foreign");
-    assert.match(ok(), /1[.]1[.]0-rc[.]9[.]1 [(]primary[)] is already installed/);
+    assert.match(ok(), /1[.]1[.]0-rc[.]9[.]5 [(]primary[)] is already installed/);
     assert.equal(sum(current), before);
     assert.deepEqual(calls(), once);
     assert.deepEqual(
@@ -221,7 +221,7 @@ cases(
         root,
         "versions",
         policy.record(current).folder,
-        "dist/unpacked/siaas-rc91",
+        "dist/unpacked/siaas-rc95",
       ),
       "mutated",
     );

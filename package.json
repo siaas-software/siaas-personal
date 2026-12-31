@@ -1,6 +1,6 @@
 {
   "name": "siaas-personal",
-  "version": "1.1.0-rc.9.1",
+  "version": "1.1.0-rc.9.5",
   "description": "SIAAS Personal — local-first AI assistants with isolated knowledge",
   "scripts": {
     "postinstall": "node scripts/run-next.mjs install",
@@ -78,13 +78,13 @@
     "@types/node": "26.6.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "electron": "44.12.2",
+    "electron": "44.13.4",
     "electron-builder": "26.15.3",
     "esbuild": "0.28.2",
     "playwright": "1.63.0",
     "prettier": "3.9.9",
     "resedit": "1.7.2",
-    "tar": "8.0.5",
+    "tar": "8.2.2",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   },
@@ -107,15 +107,15 @@
       "uuid": "11.1.1"
     },
     "app-builder-lib@26.15.3": {
-      "minimatch@^10.2.5": "11.0.12",
-      "tar": "8.0.5",
+      "minimatch@^10.2.5": "11.0.25",
+      "tar": "8.2.2",
       "semver@~7.7.3": "7.8.6",
       "@electron/rebuild@4.2.0": {
         "node-gyp": "13.2.0"
       }
     },
     "@electron/universal@2.0.3": {
-      "minimatch@^9.0.3": "11.0.12"
+      "minimatch@^9.0.3": "11.0.25"
     },
     "electron-updater@6.8.11": {
       "semver@~7.7.3": "7.8.6"

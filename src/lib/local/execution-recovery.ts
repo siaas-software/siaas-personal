@@ -1,4 +1,7 @@
+import type { AgentArtifact, ChatOutcome, Source } from "../catalog";
+import { z } from "zod";
 import { createHash } from "node:crypto";
+import { parseProjectOrchestration } from "../project-orchestration";
 import { SessionSnapshots } from "./session-snapshots";
 import { LOCAL_USER_ID } from "../runtime";
 import type { LocalDatabase } from "./database";
@@ -59,7 +62,7 @@ type Checkpoint = {
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const open = (c: Checkpoint) => c.state === "running" || c.state === "reserved";
 const unsafe = (r: Receipt) => replaySafety[r.operation] !== "read-only";
-const revision = (db: LocalDatabase, project: string) =>
+export const authorizationRevision = (db: LocalDatabase, project: string) =>
   Number(
     db.sql.prepare("SELECT revision FROM approval_revisions WHERE project_id=?").get(project)?.revision ?? 0,
   );
@@ -100,8 +103,30 @@ export function migrateExecutionCheckpoints(db: LocalDatabase) {
   });
 }
 
+// A page can contain 50 completed turns. Reuse just three constant SQL
+// statements per connection. Every read still checks the current rows.
+function prepareEvidence(db: LocalDatabase) {
+  const checkpoint = db.sql.prepare("SELECT * FROM execution_checkpoints WHERE trace=?");
+  const actual = db.sql.prepare(`SELECT id FROM execution_events WHERE project_id=? AND trace_id=? AND kind IN
+    ('session.started','assistant.delegated','tool.started','tool.completed','tool.failed','tool.cancelled',
+     'execution.completed','execution.failed','execution.cancelled') ORDER BY sequence LIMIT 388`);
+  const lookup = db.sql
+    .prepare(`SELECT kind, json_extract(details,'$.tool_key') AS capability FROM execution_events
+    WHERE id=? AND project_id=? AND session_id=? AND trace_id=? AND assistant_id IS ? AND parent_trace_id IS ?`);
+  return { checkpoint, actual, lookup };
+}
+const statements = new WeakMap<LocalDatabase, ReturnType<typeof prepareEvidence>>();
+function evidenceQueries(db: LocalDatabase) {
+  let queries = statements.get(db);
+  if (!queries) {
+    queries = prepareEvidence(db);
+    statements.set(db, queries);
+  }
+  return queries;
+}
+
 function read(db: LocalDatabase, trace: string): Checkpoint | null {
-  const row = db.sql.prepare("SELECT * FROM execution_checkpoints WHERE trace=?").get(trace);
+  const row = evidenceQueries(db).checkpoint.get(trace);
   if (!row || typeof row.payload !== "string" || row.checksum !== digest(row.payload)) return null;
   let c: Checkpoint;
   try {
@@ -159,8 +184,22 @@ function save(db: LocalDatabase, c: Checkpoint) {
   if (result.changes !== 1) throw new Error("Execution already settled.");
 }
 
-export function duplicateRequest(db: LocalDatabase, id?: string) {
-  return !!id && !!db.sql.prepare("SELECT 1 FROM execution_checkpoints WHERE request_id=?").get(id);
+// Keep the unique SQLite index. Legacy rows contain the raw UUID and
+// remain authoritative for their original project and direct owner.
+function requestKey(project: string, owner: string | undefined, id: string) {
+  return digest(JSON.stringify([project, owner ?? null, id]));
+}
+
+export function projectRequestTrace(db: LocalDatabase, project: string, id: string) {
+  return db.sql.prepare(
+    "SELECT trace FROM execution_checkpoints WHERE request_id=? AND project=? AND owner IS NULL",
+  ).get(requestKey(project, undefined, id), project)?.trace;
+}
+
+export function duplicateRequest(db: LocalDatabase, project: string, owner?: string, id?: string) {
+  return !!id && !!db.sql.prepare(
+    "SELECT 1 FROM execution_checkpoints WHERE request_id IN (?,?) AND project=? AND owner IS ?",
+  ).get(requestKey(project, owner, id), id, project, owner ?? null);
 }
 
 export function reserveExecution(
@@ -182,8 +221,8 @@ export function reserveExecution(
     until,
     updated: "",
     state: "reserved",
-    request,
-    authorization: revision(db, scope.projectId),
+    request: request && requestKey(scope.projectId, chat?.assistant, request),
+    authorization: authorizationRevision(db, scope.projectId),
     tools: [],
     children: [],
   };
@@ -245,6 +284,9 @@ export function assertExecution(db: LocalDatabase, scope: ToolTrace, assistant?:
     (!settling && row.cancel_requested)
   )
     throw new Error("Execution lease unavailable.");
+  // Settling a failure must remain possible after cancellation or revocation.
+  if (!settling && c.authorization !== authorizationRevision(db, c.project))
+    throw new Error("Execution denied: authorization or membership changed. / Autorizzazione o appartenenza modificata.");
   if (scope.parentTraceId) {
     const step = c.children.find((item) => item.trace === scope.traceId);
     if (
@@ -258,6 +300,15 @@ export function assertExecution(db: LocalDatabase, scope: ToolTrace, assistant?:
   return c;
 }
 
+// The explicit project route delegates once to each selected assistant in order.
+// The reservation revision fences changes to this list, even if later restored.
+function selectedAssistants(db: LocalDatabase, c: Checkpoint) {
+  const config = parseProjectOrchestration(db.get("projects", c.project)?.orchestration);
+  if (!config.enabled || config.assistant_ids.length > config.max_steps)
+    throw new Error("Delegation unavailable.");
+  return config.assistant_ids;
+}
+
 export function beginExecution(db: LocalDatabase, scope: ToolTrace, assistant?: string) {
   const store = new ExecutionEventStore(db);
   const start = () => {
@@ -265,8 +316,12 @@ export function beginExecution(db: LocalDatabase, scope: ToolTrace, assistant?: 
       ? assertExecution(db, { ...scope, traceId: scope.parentTraceId, parentTraceId: undefined })
       : assertExecution(db, scope, assistant);
     if (scope.parentTraceId) {
+      const delegate = assistant && db.get("assistants", assistant);
       if (
-        !assistant ||
+        !assistant || !delegate || delegate.tenant_id !== LOCAL_USER_ID || delegate.project_id !== c.project ||
+        c.owner ||
+        selectedAssistants(db, c)[c.children.length] !== assistant ||
+        scope.traceId === c.trace ||
         c.state !== "running" ||
         c.children.length >= 8 ||
         c.children.some((s) => s.trace === scope.traceId || s.state !== "completed")
@@ -278,7 +333,7 @@ export function beginExecution(db: LocalDatabase, scope: ToolTrace, assistant?: 
         assistant,
         start: event.id,
         state: "running",
-        revision: db.get("assistants", assistant)!.project_revision,
+        revision: delegate.project_revision,
       });
     } else {
       if (c.state !== "reserved") throw new Error("Duplicate execution.");
@@ -327,6 +382,7 @@ export function finishExecution(
       c.state !== "running" ||
       (state === "completed" &&
         (c.tools.some((r) => r.status === "running" || r.status === "uncertain") ||
+          (!step && !c.owner && selectedAssistants(db, c).length !== c.children.length) ||
           (!step && c.children.some((s) => s.state !== "completed"))))
     )
       throw new Error("Incomplete execution.");
@@ -377,23 +433,15 @@ export function toolCheckpoint(
   return db.transaction(() => {
     const c = assertExecution(db, scope, assistant, !!started);
     if (c.state !== "running") throw new Error("Inactive execution.");
+    if (!started && c.tools.some(r => r.status === "uncertain" || (r.status === "running" && unsafe(r))))
+      throw new Error("Outstanding side effect requires inspection.");
     const event = audit();
     if (!started) {
       if (c.tools.length >= 192) throw new Error("Execution receipt limit.");
       const fingerprint =
         replaySafety[operation] === "read-only"
           ? undefined
-          : digest(
-              JSON.stringify([scope.traceId, operation, JSON.parse(identity)], (_, value) =>
-                value && typeof value === "object" && !Array.isArray(value)
-                  ? Object.fromEntries(
-                      Object.keys(value)
-                        .sort()
-                        .map((key) => [key, value[key]]),
-                    )
-                  : value,
-              ),
-            );
+          : effectFingerprint(scope.traceId, operation, JSON.parse(identity));
       if (fingerprint && c.tools.some((r) => r.fingerprint === fingerprint))
         throw new Error("Duplicate side effect refused.");
       c.tools.push({
@@ -442,9 +490,7 @@ function leaseState(c: Checkpoint, row: Record<string, unknown> | null) {
 function evidenceValid(db: LocalDatabase, c: Checkpoint) {
   // A missing receipt is not evidence that dispatch never happened. Reject
   // extra starts, outcomes and terminals as well as deleted or misbound IDs.
-  const actual = db.sql.prepare(`SELECT id FROM execution_events WHERE project_id=? AND trace_id=? AND kind IN
-    ('session.started','assistant.delegated','tool.started','tool.completed','tool.failed','tool.cancelled',
-     'execution.completed','execution.failed','execution.cancelled') ORDER BY sequence LIMIT 388`);
+  const { actual, lookup } = evidenceQueries(db);
   for (const step of [c, ...c.children]) {
     const expected = new Set(
       [
@@ -456,9 +502,6 @@ function evidenceValid(db: LocalDatabase, c: Checkpoint) {
     const rows = actual.all(c.project, step.trace);
     if (rows.length !== expected.size || rows.some((row) => !expected.has(String(row.id)))) return false;
   }
-  const lookup = db.sql
-    .prepare(`SELECT kind, json_extract(details,'$.tool_key') AS capability FROM execution_events
-    WHERE id=? AND project_id=? AND session_id=? AND trace_id=? AND assistant_id IS ? AND parent_trace_id IS ?`);
   function verify(id: string, trace: string, assistant: string | undefined, kinds: string[], key?: string) {
     const row = lookup.get(
       id,
@@ -639,7 +682,7 @@ export function inspectRecovery(
         !evidenceValid(db, c)
       )
         return unavailable;
-      const current = revision(db, project) === c.authorization;
+      const current = authorizationRevision(db, project) === c.authorization;
       // Project a stale open checkpoint without manufacturing a terminal
       // receipt. Only explicit reconciliation or startup may settle it.
       const lease = open(c) ? leaseState(c, row) : null;
@@ -689,4 +732,271 @@ export function inspectRecovery(
     });
     return { snapshot, executions, truncated: rows.length > 16, replayAllowed: false };
   }, !reconcile);
+}
+
+const uuid = z.string().uuid();
+function effectFingerprint(trace: string, operation: NativeOperation, parameters: unknown) {
+  return digest(
+    JSON.stringify([trace, operation, parameters], (_, value) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .map((key) => [key, value[key]]),
+          )
+        : value,
+    ),
+  );
+}
+
+// Read-only projection of one already paged turn or run. Never fetch the session
+// transcript or expose the lease, fingerprints, tool parameters or control state.
+type Stored = Record<string, any>;
+function visibleSource(db: LocalDatabase, owner: string, source: Source) {
+  if (
+    !source ||
+    typeof source.content !== "string" ||
+    !source.content ||
+    typeof source.id !== "string" ||
+    typeof source.document_id !== "string"
+  )
+    return false;
+  if (
+    source.url &&
+    (source.kind === "web" || source.kind === "website") &&
+    source.id === source.document_id &&
+    source.id === "web_" + digest(source.url).slice(0, 24)
+  )
+    return !db.sql
+      .prepare(
+        `SELECT 1 FROM documents WHERE assistant_id=?
+      AND json_extract(body,'$.enabled')=0 AND
+      (json_extract(body,'$.source_url')=? OR json_extract(body,'$.resolved_url')=?) LIMIT 1`,
+      )
+      .get(owner, source.url, source.url);
+  const doc = db.get("documents", source.document_id);
+  if (!doc || doc.assistant_id !== owner || doc.enabled === false || doc.status !== "ready") return false;
+  const chunk = db.get("document_chunks", source.id);
+  return (
+    chunk?.assistant_id === owner &&
+    chunk.document_id === doc.id &&
+    chunk.position === source.position &&
+    typeof chunk.content === "string" &&
+    chunk.content.startsWith(source.content)
+  );
+}
+
+function projectOutput(
+  db: LocalDatabase,
+  row: Stored,
+  owner: string,
+  trace: string,
+  state: State | undefined,
+  receipts: Receipt[],
+  seen: Set<string>,
+  verified: boolean,
+) {
+  const sources: Source[] = Array.isArray(row.sources) ? row.sources : [];
+  // Do not renumber citations or retain a narrative quoting an inaccessible source.
+  const accessible =
+    (row.sources == null || Array.isArray(row.sources)) && sources.every((s) => visibleSource(db, owner, s));
+  const tools = receipts.filter((r) => r.trace === trace && r.assistant === owner);
+  const completed = tools.filter((r) => r.status === "completed" && r.finished);
+  const reports = new Set(completed.filter((r) => r.operation === "create_report").map((r) => r.fingerprint));
+  const artifacts: AgentArtifact[] = [];
+  if (accessible && verified && Array.isArray(row.artifacts)) {
+    for (const artifact of row.artifacts) {
+      if (
+        !artifact ||
+        typeof artifact.title !== "string" ||
+        !artifact.title.trim() ||
+        typeof artifact.content !== "string" ||
+        !artifact.content.trim() ||
+        artifact.content.length > 32000 ||
+        typeof artifact.id !== "string" ||
+        !uuid.safeParse(artifact.id).success ||
+        seen.has(artifact.id)
+      )
+        continue;
+      const key = effectFingerprint(trace, "create_report", {
+        title: artifact.title,
+        markdown: artifact.content,
+      });
+      if (!reports.delete(key)) continue;
+      seen.add(artifact.id);
+      artifacts.push(artifact);
+    }
+  }
+  const active = state === "running" || state === "reserved";
+  const uncertain =
+    row.uncertain ||
+    tools.some((r) => r.status === "uncertain" || (!active && unsafe(r) && r.status === "running"));
+  const progress =
+    artifacts.length ||
+    completed.some((r) => r.operation === "mcp_call") ||
+    (accessible && sources.length && completed.some((r) => r.key === "documents.read"));
+  const complete =
+    verified &&
+    accessible &&
+    row.status === "complete" &&
+    state === "completed" &&
+    !row.error &&
+    !reports.size &&
+    !tools.some((r) => r.status === "running") &&
+    (!row.artifacts?.length || artifacts.length > 0) &&
+    !!(row.text ?? row.content)?.trim();
+  const outcome: ChatOutcome = uncertain
+    ? "uncertain"
+    : active
+      ? "running"
+      : complete
+        ? "completed"
+        : verified && progress
+          ? "partial"
+          : "failed";
+  return {
+    ...row,
+    outcome,
+    artifacts: artifacts.length ? artifacts : undefined,
+    ...(accessible
+      ? {}
+      : {
+          sources: [],
+          content: "",
+          text: "",
+          structured_analysis: undefined,
+          error: undefined,
+          research_missing: undefined,
+          research_warnings: undefined,
+          agent_steps: undefined,
+          unavailable: true,
+        }),
+    ...(reports.size && !active ? { missing_artifact: true } : {}),
+  };
+}
+
+export function messageResult(db: LocalDatabase, row: Stored, assistant: Stored): Stored {
+  if ((row.chat_project_revision !== assistant.project_revision &&
+       (assistant.legacy_transcript_detached || row.chat_project_revision != null || row.chat_trace_id != null)) ||
+      (row.project_id != null && row.project_id !== assistant.project_id))
+    return { id: row.id, role: row.role, status: "error", unavailable: true, sources: [], content: "" };
+  if (row.role !== "assistant") return row;
+  const c = row.chat_trace_id && read(db, row.chat_trace_id);
+  if (!c) {
+    // Older, untraced chat text remains readable without a verified success claim.
+    const result = projectOutput(db, row, assistant.id, "", undefined, [], new Set(), false);
+    return {
+      ...result,
+      outcome:
+        row.uncertain || row.chat_trace_id
+          ? "uncertain"
+          : row.status === "error" || result.unavailable
+            ? "failed"
+            : undefined,
+    };
+  }
+  if (
+    c.owner !== assistant.id ||
+    c.session !== row.conversation_id ||
+    c.project !== assistant.project_id ||
+    c.reply !== row.id ||
+    c.membership !== assistant.project_revision
+  )
+    return {
+      id: row.id,
+      role: row.role,
+      status: "error",
+      unavailable: true,
+      sources: [],
+      content: "",
+      outcome: "uncertain",
+    };
+  const valid = !c.damaged && evidenceValid(db, c);
+  const result = projectOutput(db, row, assistant.id, c.trace, c.state, c.tools, new Set(), valid);
+  if (!valid || (open(c) && leaseState(c, sessionRow(db, c)) !== "live")) result.outcome = "uncertain";
+  return result;
+}
+
+export function runResult(db: LocalDatabase, run: Stored): Stored {
+  const c = read(db, run.id);
+  const bound = !!c && !c.owner && c.project === run.project_id && c.session === run.id;
+  const verified = !!bound && !c.damaged && evidenceValid(db, c);
+  const seen = new Set<string>();
+  let withheld = false;
+  let membershipChanged = false;
+  const steps = (run.steps as Stored[]).map((step, i): Stored => {
+    const child = bound && c.children[i];
+    if (
+      withheld ||
+      !child ||
+      step.assistant_id !== child.assistant ||
+      !member(db, c, child.assistant, child.revision)
+    ) {
+      if (!withheld && child) membershipChanged = true;
+      withheld = true;
+      return {
+        assistant_id: step.assistant_id,
+        status: "error",
+        unavailable: true,
+        text: "",
+        artifacts: [],
+        outcome: "failed",
+      };
+    }
+    const result = projectOutput(
+      db,
+      step,
+      child.assistant,
+      child.trace,
+      child.state,
+      c.tools,
+      seen,
+      verified,
+    );
+    // Later children may quote a previous handoff.
+    withheld = !!result.unavailable;
+    return { ...result, artifacts: result.artifacts ?? [] };
+  });
+  const uncertain =
+    run.uncertain ||
+    (!verified &&
+      (c ||
+        run.status !== "error" ||
+        db.sql.prepare("SELECT 1 FROM execution_checkpoints WHERE trace=?").get(run.id))) ||
+    steps.some((s) => s.outcome === "uncertain") ||
+    c?.tools.some((r) => r.status === "uncertain");
+  const active = verified && open(c) && leaseState(c, run) === "live";
+  const complete =
+    verified &&
+    c.state === "completed" &&
+    run.status === "complete" &&
+    !run.error &&
+    steps.length > 0 &&
+    steps.length === c.children.length &&
+    steps.every((s) => s.outcome === "completed") &&
+    !!run.result &&
+    run.result === steps.at(-1)?.text;
+  const outcome: ChatOutcome = uncertain
+    ? "uncertain"
+    : active
+      ? run.cancel_requested
+        ? "cancelling"
+        : "running"
+      : complete
+        ? "completed"
+        : steps.some((s) => s.outcome === "completed" || s.outcome === "partial")
+          ? "partial"
+          : "failed";
+  return {
+    ...run,
+    steps,
+    ...(withheld
+      ? {
+          error: membershipChanged ? "Assistant membership changed / Appartenenza modificata." : undefined,
+          unavailable: !membershipChanged,
+        }
+      : {}),
+    result: outcome === "completed" ? run.result : null,
+    outcome,
+  };
 }

@@ -22,7 +22,7 @@ if (status.status !== 0 || status.stdout.trim())
 mkdirSync("dist-source", { recursive: true });
 const linuxOnly = linuxOnlyRC(pkg.version);
 if (linuxOnly && readdirSync("dist-source").length)
-  throw Error("RC9.1 requires an empty dist-source directory.");
+  throw Error("RC9.5 requires an empty dist-source directory.");
 const prefix = `SIAAS-Personal-${pkg.version}`;
 const archive = spawnSync(
   "git",

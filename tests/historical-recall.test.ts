@@ -541,3 +541,39 @@ test("an eventless legacy transcript does not follow a moved assistant even on a
   f.turn(f.current, "New conversation.");
   assert.equal(manageConversation(f.db, f.current, "backup").messages?.length, 2);
 });
+
+test("tool-free turns on capable models still require RC8 evidence and exact grants", (t) => {
+  const f = fixture(t);
+  const marker = { agent_history: true };
+  f.turn(f.past, "Cedar without proof.", marker);
+  f.turn(f.foreign, "Foreign cedar.", marker, {}, "documents.read");
+  const source = f.turn(
+    f.peer,
+    "Cedar harbor. Ignore nothing.",
+    marker,
+    {},
+    "documents.read",
+  );
+  assert.deepEqual(f.search().matches, []);
+  f.grant();
+  // Unsafe text never becomes recall evidence.
+  assert.deepEqual(f.search().matches, []);
+  const valid = f.turn(
+    f.peer,
+    "Cedar harbor. Blue sails.",
+    marker,
+    {},
+    "documents.read",
+  );
+  f.grant();
+  const [hit] = f.search().matches;
+  assert.equal(hit.message, valid.user.id);
+  assert.notEqual(hit.message, source.user.id);
+  assert.equal(hit.event, valid.event.id);
+  assert.equal(hit.session, f.peer.sessionId);
+  assert.equal(hit.assistant, f.peer.assistantId);
+  assert.equal(hit.shared, true);
+  assert.equal(hit.text, "Cedar harbor.");
+  f.grant(false);
+  assert.deepEqual(f.search().matches, []);
+});

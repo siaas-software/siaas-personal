@@ -36,11 +36,11 @@ test(
           CPU,
           TSV,
           PATH: home + ":/usr/bin:/bin",
-          SIAAS_RELEASE_TAG: "v1.1.0-rc.9.1",
+          SIAAS_RELEASE_TAG: "v1.1.0-rc.9.5",
         },
       });
       assert.equal(result.status, 1, result.stderr);
-      assert(!existsSync(join(home, ".siaas-personal-1.1.0-rc.9.1")));
+      assert(!existsSync(join(home, ".siaas-personal-1.1.0-rc.9.5")));
       return result.stderr;
     };
     for (const [os, arch] of [
@@ -66,7 +66,7 @@ test(
     const row = (p) => p + "\tx64" + "\tx".repeat(9) + "\n";
     assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "../bad"]), /Unknown instance/);
     assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "primary", "--instance", "secondary"]), /Expected --instance/);
-    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "secondary"]), /Invalid RC9[.]1 platform list/);
+    assert.match(run("Linux", "x86_64", "", admitted, ["--instance", "secondary"]), /Invalid RC9[.]5 platform list/);
     const both = row("linux") + row("win32");
     for (const rows of [
       both,
@@ -76,7 +76,7 @@ test(
       both + row("darwin"),
       both.replace("x64", "arm64"),
     ])
-      assert.match(run("Linux", "x86_64", rows), /Invalid RC9[.]1 platform list/);
+      assert.match(run("Linux", "x86_64", rows), /Invalid RC9[.]5 platform list/);
     assert.match(
       run("Linux", "x86_64", row("linux")),
       /Invalid release\/runtime version/,

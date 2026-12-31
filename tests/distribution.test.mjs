@@ -164,6 +164,7 @@ test("RC maintenance revisions preserve numeric ordering and stable isolation", 
 
 test("RC7.1 has exactly two planned targets, legacy sources keep six", async () => {
   const version = "1.1.0-rc.7.1";
+  assert.deepEqual(releaseTargets("1.1.0-rc.9.5"), ["linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.9.1"), ["linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.9"), ["win32-x64", "linux-x64"]);
   assert.deepEqual(releaseTargets("1.1.0-rc.8"), ["win32-x64", "linux-x64"]);
@@ -180,7 +181,7 @@ test("RC7.1 has exactly two planned targets, legacy sources keep six", async () 
     const check = () => validateManifest(m, platform, arch);
     if (releaseTargets(version).includes(target)) assert.equal(check(), m);
     else assert.throws(check, /platform/);
-    for (const v of ["1.1.0-rc.8", "1.1.0-rc.9.1"]) {
+    for (const v of ["1.1.0-rc.8", "1.1.0-rc.9.1", "1.1.0-rc.9.5"]) {
       m.version = v;
       m.name = `SIAAS-Personal-${v}-source.zip`;
       m.downloadUrl = `https://github.com/${REPOSITORY}/releases/download/v${v}/${m.name}`;
@@ -192,9 +193,9 @@ test("RC7.1 has exactly two planned targets, legacy sources keep six", async () 
 });
 
 test("RC9 builder and isolated desktop launcher agree on application identity", async () => {
-  assert.equal(builder.appId, "it.siaas.desktop.rc91");
-  assert.equal(builder.productName, "SIAAS Personal RC9.1");
-  assert.equal(builder.linux.executableName, "siaas-rc91");
+  assert.equal(builder.appId, "it.siaas.desktop.rc95");
+  assert.equal(builder.productName, "SIAAS Personal RC9.5");
+  assert.equal(builder.linux.executableName, "siaas-rc95");
   const home = await mkdtemp(join(tmpdir(), "rc9-identity-"));
   try {
     const source = join(home, policy.leaf, "versions", "candidate");

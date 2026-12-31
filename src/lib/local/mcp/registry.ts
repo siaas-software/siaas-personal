@@ -238,6 +238,27 @@ export function assignMcp(
     );
   });
 }
+// Bind a model-visible tool to this live registration, even across a
+// disconnect/reconnect with the same server ID and an identical digest.
+export function currentRegistration(
+  db: LocalDatabase,
+  id: string,
+  name: string,
+  digest: string,
+) {
+  const session = connections.get(key(db, id))?.session;
+  return () => {
+    const tool = session?.tools.find((t) => t.name === name);
+    return (
+      !!session &&
+      connections.get(key(db, id))?.session === session &&
+      !session.lost.aborted &&
+      !!tool &&
+      toolDigest(tool) === digest
+    );
+  };
+}
+
 export async function invokeMcp(
   db: LocalDatabase,
   a: string,

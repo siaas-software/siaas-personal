@@ -1,6 +1,6 @@
 # Connect two Personal instances
 
-[Italiano](personal-peers-it.md) · Experimental 1.1.0-rc.9.1 reference for synthetic data. Installed peer use, human consent and simultaneous windows are unverified. The grant flow below requires live owner controls. A headless destination cannot approve a new request. Stop if either control is unavailable.
+[Italiano](personal-peers-it.md) · Experimental 1.1.0-rc.9.5 reference for synthetic data. Installed peer use, human consent and simultaneous windows are unverified. The grant flow below requires live owner controls. A headless destination cannot approve a new request. Stop if either control is unavailable.
 
 For one instance keep the primary installation. A secondary needs a separate installation and launcher. Check the profile and port in **Settings → MCP Server**. Do not copy or link profiles. A process with your account's privileges can access both.
 
@@ -19,7 +19,7 @@ Listener defaults are 8976 and 28976. Identify any process occupying a port. Dis
 
 **Stop** releases the listener. Disabling also invalidates grants. If shutdown is incomplete use **Retry stop**. **Refresh and verify** checks a saved grant. **Revoke grant** ends the remote grant. **Remove local trust** removes only local material. Revoke the client on the destination too. After certificate replacement verify trust and register a new client.
 
-Use the verified CLI 0.3.0 executable for your platform. Public 0.2.5 lacks these controls. Quit the selected desktop before starting headless. Use `primary` for the other slot or omit the selector to address primary. CLI commands cannot grant access. Provisioning via CLI is limited to the primary Ubuntu route.
+Use the verified CLI 0.3.1 executable for your platform. Public 0.2.5 lacks these controls. Quit the selected desktop before starting headless. Use `primary` for the other slot or omit the selector to address primary. CLI commands cannot grant access. Provisioning via CLI is limited to the primary Ubuntu route.
 
 ```sh
 siaas status personal --instance secondary --json
@@ -30,14 +30,14 @@ siaas stop personal --instance secondary
 
 ## Permanently retire one installation
 
-For fresh RC9.1 installations with the retirement ledger only. Applies to a direct primary or secondary, or an Ubuntu CLI-managed primary. Retirement disables this installation permanently and reserves the slot. Software, profile data, backups, history and receipts stay in place. Verify your backup first. Do not copy a profile between slots.
+For fresh RC9.5 installations with the retirement ledger only. Applies to a direct primary or secondary, or an Ubuntu CLI-managed primary. Retirement disables this installation permanently and reserves the slot. Software, profile data, backups, history and receipts stay in place. Verify your backup first. Do not copy a profile between slots.
 
-1. As the installing user identify A and the surviving B. Match each installation UUID against the original receipt and `binding.id` in the account home's `.siaas-personal-1.1.0-rc.9.1/current.json` or `.siaas-personal-1.1.0-rc.9.1-secondary/current.json`. Check pending work and reconcile uncertain results at the destination. Do not replay them. Deny pending prompts. Explicitly approve stopping A, stop its listener and quit A, or use the authenticated CLI stop above with A's explicit slot. Wait for exit. Leave B under its own owner's control.
+1. As the installing user identify A and the surviving B. Match each installation UUID against the original receipt and `binding.id` in the account home's `.siaas-personal-1.1.0-rc.9.5/current.json` or `.siaas-personal-1.1.0-rc.9.5-secondary/current.json`. Check pending work and reconcile uncertain results at the destination. Do not replay them. Deny pending prompts. Explicitly approve stopping A, stop its listener and quit A, or use the authenticated CLI stop above with A's explicit slot. Wait for exit. Leave B under its own owner's control.
 2. From the matching verified Personal source directory use Node 24.24.0 with no installation or profile environment overrides. Replace SLOT with `primary` or `secondary` and UUID with A's exact ID. Run the first command alone. Check the activation, both IDs, affected registrations, loss of A's grants and trust changes. Only if you approve every effect, replace DIGEST with the displayed `confirmation` and run the second command.
 
 ```sh
-node scripts/source-manager.mjs retire 1.1.0-rc.9.1 SLOT UUID
-node scripts/source-manager.mjs retire 1.1.0-rc.9.1 SLOT UUID --confirm DIGEST
+node scripts/source-manager.mjs retire 1.1.0-rc.9.5 SLOT UUID
+node scripts/source-manager.mjs retire 1.1.0-rc.9.5 SLOT UUID --confirm DIGEST
 ```
 
 3. After `disabled`, A has removed the listed B → A registrations. B's owner must independently revoke each listed A → B client in B's MCP Server settings and remove B's local trust in A if indicated. Keep B available with the original certificate and listener for outgoing proof. The manager never starts B or changes B's settings. Repeat the same confirmed command to finish.

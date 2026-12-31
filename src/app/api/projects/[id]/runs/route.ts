@@ -11,8 +11,10 @@ import {
   assertExecution,
   beginExecution,
   duplicateRequest,
+  projectRequestTrace,
   finishExecution,
   reconcileExecutions,
+  runResult,
   reserveExecution,
 } from "@/lib/local/execution-recovery";
 import {
@@ -37,17 +39,15 @@ function projectOrThrow(db: Database, id: string, tenantId: string) {
 function recoverRuns(db: Database, projectId: string) {
   reconcileExecutions(db, { project: projectId });
   // Only legacy runs lack a checkpoint.
-  for (const run of db
-    .rows("project_runs")
-    .filter(
-      (row) => row.project_id === projectId && row.status === "running",
-    )) {
-    if (
-      db.sql
-        .prepare("SELECT 1 FROM execution_checkpoints WHERE trace=?")
-        .get(run.id)
+  const legacy = db.sql
+    .prepare(
+      `
+    SELECT body FROM project_runs r WHERE project_id=? AND json_extract(body,'$.status')='running'
+    AND NOT EXISTS (SELECT 1 FROM execution_checkpoints c WHERE c.trace=r.id)`,
     )
-      continue;
+    .all(projectId);
+  for (const row of legacy) {
+    const run = JSON.parse(String(row.body));
     if (
       !run.lease_until ||
       !Number.isFinite(Date.parse(run.lease_until)) ||
@@ -74,13 +74,27 @@ export async function GET(req: Request, { params }: Context) {
     const projectId = uuid.parse((await params).id);
     projectOrThrow(db, projectId, tenantId);
     db.transaction(() => recoverRuns(db, projectId));
-    const runs = db
-      .rows("project_runs")
-      .filter(
-        (run) => run.tenant_id === tenantId && run.project_id === projectId,
-      )
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-      .slice(0, 50);
+    const query = new URL(req.url).searchParams;
+    const runId = uuid.optional().parse(query.get("run") ?? undefined);
+    const requestId = uuid.optional().parse(query.get("request") ?? undefined);
+    const runs = db.transaction(() => {
+      const selected = requestId ? projectRequestTrace(db, projectId, requestId) : runId;
+      if (requestId && typeof selected !== "string") return [];
+      if (typeof selected === "string") {
+        const run = db.get("project_runs", selected);
+        return run?.project_id === projectId && run.tenant_id === tenantId
+          ? [runResult(db, run)]
+          : [];
+      }
+      return db.sql
+        .prepare(
+          `
+        SELECT body FROM project_runs WHERE project_id=? AND tenant_id=?
+        ORDER BY json_extract(body,'$.created_at') DESC, rowid DESC LIMIT 50`,
+        )
+        .all(projectId, tenantId)
+        .map((row) => runResult(db, JSON.parse(String(row.body))));
+    }, true);
     return Response.json(runs, {
       headers: { "Cache-Control": "private, no-store" },
     });
@@ -150,15 +164,15 @@ export async function POST(req: Request, { params }: Context) {
       members.map((m) => [m.id, db.get("assistants", m.id)?.project_revision]),
     );
     const run = db.transaction(() => {
-      if (duplicateRequest(db, request_id))
+      if (duplicateRequest(db, projectId, undefined, request_id))
         throw new HttpError(409, "Duplicate execution.");
       recoverRuns(db, projectId);
       if (
-        db
-          .rows("project_runs")
-          .some(
-            (row) => row.project_id === projectId && row.status === "running",
+        db.sql
+          .prepare(
+            "SELECT 1 FROM project_runs WHERE project_id=? AND json_extract(body,'$.status')='running' LIMIT 1",
           )
+          .get(projectId)
       )
         throw new HttpError(
           409,

@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Switch } from "@fluentui/react-components";
 import { AlertTriangle, Archive, History, Share2, Trash2 } from "lucide-react";
-import type { Assistant } from "@/lib/catalog";
+import { chatFailureMessage } from "@/lib/chat-failure";
+import type { ChatOutcome, Assistant } from "@/lib/catalog";
 import type { inspectRecovery } from "@/lib/local/execution-recovery";
 import type { recallHistory } from "@/lib/local/historical-recall";
 import type { SessionSnapshots } from "@/lib/local/session-snapshots";
@@ -60,12 +61,113 @@ export function Caution({ it }: { it: boolean }) {
     </p>
   );
 }
+type Result = {
+  outcome?: ChatOutcome;
+  uncertain?: boolean;
+  recovery_state?: string;
+  error?: string;
+  unavailable?: boolean;
+  missing_artifact?: boolean;
+  execution_path?: string;
+};
+
+export function resultLabel(row: Result, it: boolean) {
+  const state = row.uncertain ? "uncertain" : row.outcome;
+  if (state === "cancelling") return it ? "Annullamento richiesto" : "Cancellation requested";
+  if (state === "partial") return it ? "Parziale" : "Partial";
+  if (state === "failed" && row.recovery_state === "cancelled") return outcomeLabel("cancelled", false, it);
+  return outcomeLabel(state ?? "", state === "uncertain", it);
+}
+
+export function diagnostic(row: Result, it: boolean) {
+  if (row.unavailable) return it ? "Contenuto non disponibile." : "Content unavailable.";
+  if (row.missing_artifact) return it ? "Report non verificabile." : "Report could not be verified.";
+  if (row.recovery_state === "cancelled")
+    return row.outcome === "partial" ? outcomeLabel("cancelled", false, it) : "";
+  if (row.recovery_state === "interrupted") return outcomeLabel("interrupted", false, it);
+  const error = row.error ?? "";
+  if (/^Approval (cancelled|expired|invalidated|rejected)\.|^Operation authorization changed\./.test(error))
+    return chatFailureMessage(new Error(error), it).split(". ")[0] + ".";
+  if (error === "Tool operation denied.") return it ? "Operazione negata." : error;
+  if (error === "Execution cancelled.") return outcomeLabel("cancelled", false, it);
+  if (error === "Execution interrupted.") return outcomeLabel("interrupted", false, it);
+  const parts = error.split(" / ");
+  return parts.length === 2 ? parts[it ? 1 : 0] : error;
+}
+
+export function ResultStatus({
+  row,
+  it,
+  project,
+  session,
+  assistant,
+  trace,
+  step,
+}: {
+  row: Result;
+  it: boolean;
+  project: string;
+  session?: string | null;
+  assistant?: string;
+  trace?: string;
+  step?: number;
+}) {
+  const [inspect, setInspect] = useState(false);
+  const uncertain = row.uncertain || row.outcome === "uncertain";
+  const issue = uncertain || row.outcome === "partial" || row.outcome === "failed";
+  const explanation = issue && !uncertain ? diagnostic(row, it) : "";
+  return (
+    <>
+      <div
+        className="execution-status"
+        role={row.recovery_state === "cancelled" ? "alert" : "status"}
+        aria-atomic="true"
+        data-outcome={uncertain ? "uncertain" : row.outcome}
+      >
+        <span>{resultLabel(row, it)}</span>
+        {step && (
+          <strong>
+            {it ? "Passaggio" : "Step"} {step}
+          </strong>
+        )}
+        {row.execution_path?.startsWith("model") && (it ? "Testo del modello" : "Model text")}
+      </div>
+      {uncertain ? (
+        <Caution it={it} />
+      ) : (
+        explanation && (
+          <p className="muted small" role="alert">
+            {explanation}
+          </p>
+        )
+      )}
+      {issue && session && (!assistant || trace) && (
+        <details className="session-review" onToggle={(e) => setInspect(e.currentTarget.open)}>
+          <summary>{it ? "Esamina risultato" : "Inspect result"}</summary>
+          {inspect && (
+            <RecoveryDetails
+              project={project}
+              session={session}
+              assistant={assistant}
+              it={it}
+              trace={trace}
+              inline
+            />
+          )}
+        </details>
+      )}
+    </>
+  );
+}
+
 export function RecoveryDetails({
+  trace, inline,
   project,
   session,
   assistant,
   it,
 }: {
+  trace?: string; inline?: boolean;
   project: string;
   session: string;
   assistant?: string;
@@ -87,12 +189,13 @@ export function RecoveryDetails({
   }, [project, session, assistant]);
   if (failed) return <p role="alert">{it ? "Esiti non verificabili." : "Outcomes could not be verified."}</p>;
   if (!view) return <p role="status">{it ? "Verifica in corso…" : "Checking outcomes…"}</p>;
+  const executions = trace ? view.executions.filter(run => "trace" in run && run.trace === trace) : view.executions;
   return (
     <div className="session-review">
-      {!view.executions.length && <p>{it ? "Nessuna esecuzione registrata." : "No execution recorded."}</p>}
-      {view.executions.map((run, i) => (
+      {!executions.length && <p>{it ? "Nessun riferimento disponibile." : "No reference available."}</p>}
+      {executions.map((run, i) => (
         <div className="session-outcome" key={i}>
-          <strong>{outcomeLabel(run.state, run.uncertain, it)}</strong>
+          <strong>{inline && (it ? "Traccia · " : "Trace · ")}{outcomeLabel(run.state, run.uncertain, it)}</strong>
           {"updated" in run && <small>{when(run.updated, it)}</small>}
           {run.state === "stale" && (
             <p>
@@ -101,7 +204,7 @@ export function RecoveryDetails({
                 : "SIAAS can no longer confirm this execution is active. Its outcome is unverified."}
             </p>
           )}
-          {run.uncertain && <Caution it={it} />}
+          {!inline && run.uncertain && <Caution it={it} />}
           {run.recoverable && (
             <p>
               {it

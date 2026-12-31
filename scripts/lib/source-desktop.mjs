@@ -24,14 +24,14 @@ export function executable(path) {
   const suffix =
     process.platform === "win32"
       ? isolated
-        ? "SIAAS Personal RC9.1.exe"
+        ? "SIAAS Personal RC9.5.exe"
         : "SIAAS Personal.exe"
       : process.platform === "darwin"
         ? isolated
-          ? "SIAAS Personal RC9.1.app/Contents/MacOS/SIAAS Personal RC9.1"
+          ? "SIAAS Personal RC9.5.app/Contents/MacOS/SIAAS Personal RC9.5"
           : "SIAAS Personal.app/Contents/MacOS/SIAAS Personal"
         : isolated
-          ? "siaas-rc91"
+          ? "siaas-rc95"
           : "siaas";
   const match = readdirSync(base, { withFileTypes: true })
     .filter((e) => e.isDirectory())

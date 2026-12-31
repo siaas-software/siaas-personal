@@ -42,7 +42,7 @@ const hex = /^[a-f0-9]{64}$/;
 function requireSafe(ok) {
   if (!ok)
     throw Error(
-      "RC9.1 checkpoint or files do not match. Stop, preserve the directory and logs, and request manual review. Do not remove locks or profiles.",
+      "RC9.5 checkpoint or files do not match. Stop, preserve the directory and logs, and request manual review. Do not remove locks or profiles.",
     );
 }
 

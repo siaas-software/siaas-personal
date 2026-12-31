@@ -10,16 +10,16 @@ corresponding-source offer.
 
 ## Electron multimedia
 
-The [Electron 44.12.2 release](https://github.com/electron/electron/releases/tag/v44.12.2)
+The [Electron 44.13.4 release](https://github.com/electron/electron/releases/tag/v44.13.4)
 uses [Chromium 152.0.7977.169](https://github.com/chromium/chromium/blob/152.0.7977.169/DEPS)
 and [FFmpeg 2b68d2babae73714846961fb0ee47e3b3d2e39a9](https://chromium.googlesource.com/chromium/third_party/ffmpeg/+/2b68d2babae73714846961fb0ee47e3b3d2e39a9/).
-Use the [Electron source](https://github.com/electron/electron/tree/v44.12.2),
-[dependency pins](https://github.com/electron/electron/blob/v44.12.2/DEPS),
-[five ordered patches](https://github.com/electron/electron/blob/v44.12.2/patches/ffmpeg/.patches),
-[release arguments](https://github.com/electron/electron/blob/v44.12.2/build/args/release.gn)
-and [shared settings](https://github.com/electron/electron/blob/v44.12.2/build/args/all.gn).
+Use the [Electron source](https://github.com/electron/electron/tree/v44.13.4),
+[dependency pins](https://github.com/electron/electron/blob/v44.13.4/DEPS),
+[nine ordered patches](https://github.com/electron/electron/blob/v44.13.4/patches/ffmpeg/.patches),
+[release arguments](https://github.com/electron/electron/blob/v44.13.4/build/args/release.gn)
+and [shared settings](https://github.com/electron/electron/blob/v44.13.4/build/args/all.gn).
 The release configuration enables Chrome branding and proprietary codecs.
-The [alternate Chromium build](https://github.com/electron/electron/blob/v44.12.2/build/args/ffmpeg.gn)
+The [alternate Chromium build](https://github.com/electron/electron/blob/v44.13.4/build/args/ffmpeg.gn)
 is a different library. Keep Electron's LICENSE and LICENSES.chromium.html,
 including the ffmpeg entry.
 

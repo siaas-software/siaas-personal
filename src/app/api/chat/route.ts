@@ -181,6 +181,8 @@ export async function POST(req: Request) {
                         ? { structured_analysis: result.structuredAnalysis }
                         : {}),
                       agent_mode: result.agentMode,
+                      // Preserve RC8 proof and excerpt rules after a model switch.
+                      ...(result.agentHistory ? { agent_history: true } : {}),
                       execution_path: result.executionPath,
                       model_id: [
                         "native-action",
@@ -206,7 +208,8 @@ export async function POST(req: Request) {
                     text += event.text;
                   if (event.type === "sources" && Array.isArray(event.sources))
                     sources = event.sources as Source[];
-                  send(
+                  // Only the persisted, receipted projection can supply download links.
+                  if (event.type !== "artifacts") send(
                     event.type === "start"
                       ? { ...event, id: responseId }
                       : event,
@@ -264,7 +267,7 @@ export async function POST(req: Request) {
                 lease,
                 agentAbort.signal.aborted || req.signal.aborted,
               );
-              send({ type: "error", error: message });
+              send({ type: "error", error: message, id: responseId });
             } finally {
               if (!disconnected) controller.close();
             }
@@ -280,6 +283,7 @@ export async function POST(req: Request) {
       });
       return new Response(stream, {
         headers: {
+          "X-Siaas-Response-Id": responseId,
           "Content-Type": "application/x-ndjson; charset=utf-8",
           "Cache-Control": "private, no-store",
           "X-Content-Type-Options": "nosniff",

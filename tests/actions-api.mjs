@@ -425,12 +425,7 @@ try {
       .at(-1).content;
     assert(last.includes(JSON.stringify(edited.body.markdown)));
     assert.match(last, /Summarize this current request/);
-    if (model === "test:8b")
-      assert.deepEqual(
-        actionCall.tools.map((tool) => tool.function.name).sort(),
-        ["create_report", "inspect_datasets", "query_datasets", "read_document", "search_documents"],
-      );
-    else assert.equal(actionCall.tools, undefined);
+    assert.equal(actionCall.tools, undefined, "instruction text never selects tools");
     const nextCall = await chat(conversation.id, "Unrelated next request");
     assert(
       !JSON.stringify(nextCall.messages).includes("ACTION_MARKDOWN_REVISION_2"),
@@ -469,7 +464,7 @@ try {
   );
   assert.equal((await api(`/api/actions/${id}`)).status, 404);
   console.log(
-    "PASS: compiled desktop API, built-in protections, real SQLite CRUD/restart, preview confirmation/tampering/conflicts, builder error/scope gates with mock Ollama, exact Markdown in plain and agent chat, preserved instructions/context/model/tools, no later-turn instruction replay, deletion and origin protection.",
+    "PASS: compiled desktop API, built-in protections, real SQLite CRUD/restart, preview confirmation/tampering/conflicts, builder error/scope gates with mock Ollama, exact Markdown with both model capabilities, preserved instructions/context/model/tools, no later-turn instruction replay, deletion and origin protection.",
   );
 } finally {
   await stop();

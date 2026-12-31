@@ -140,3 +140,28 @@ test("cancellation and overly long handoff halt execution", async () => {
     delegate: async () => ({ status: "complete", text: "x".repeat(12001) }),
   }), /incompleta/);
 });
+
+test("one and eight explicit steps fit, nine cannot dispatch", async () => {
+  const allowed = { ...config, max_steps: 8 };
+  for (const n of [1, 8, 9]) {
+    const input = { steps: Array.from({ length: n }, () => plan.steps[0]) };
+    if (n === 9) assert.throws(() => validateOrchestrationPlan(input, allowed));
+    else
+      assert.equal(validateOrchestrationPlan(input, allowed).steps.length, n);
+  }
+});
+
+test("parent deadline during the first step prevents a successor", async () => {
+  let calls = 0;
+  const signal = AbortSignal.timeout(10);
+  await assert.rejects(executeProjectPlan({
+    project, tenantId: tenant, config, members, plan, signal,
+    delegate: async () => {
+      calls++;
+      await new Promise(resolve => setTimeout(resolve, 30));
+      return { status: "complete", text: "late" };
+    },
+  }));
+  assert.equal(signal.aborted, true);
+  assert.equal(calls, 1);
+});

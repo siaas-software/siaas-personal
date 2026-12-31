@@ -203,7 +203,7 @@ test("F2 shared and packaged entry require completed activation and refuse every
       delete process.env.SIAAS_DATA_DIR;
       mod._load=function(name,...args){
         if(name==="electron")return {app:{commandLine:{getSwitchValue:()=>profile},
-          isPackaged:true,getVersion:()=>"1.1.0-rc.9.1",setPath:()=>process.exit(0)}};
+          isPackaged:true,getVersion:()=>"1.1.0-rc.9.5",setPath:()=>process.exit(0)}};
         return load.call(this,name,...args);
       };
       require("./desktop/main.cjs");`,

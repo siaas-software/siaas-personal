@@ -9,7 +9,7 @@ import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 const root=resolve(process.argv[2] || '.desktop/resources');
 const manifest=JSON.parse(await readFile(join(root,'helpers/dependencies.json'),'utf8'));
-assert.equal(manifest.tar.version,'8.0.5');
+assert.equal(manifest.tar.version,'8.2.2');
 assert(manifest.tar.inputs.length>0);
 const helper=await readFile(join(root,'helpers/install-ollama.cjs'));
 assert(helper.includes(Buffer.from('node_modules/tar/')));
@@ -24,6 +24,12 @@ for (const [packaged, upstream] of [
   ...['fluent-system-icons-2.0.348-LICENSE', 'embla-carousel-8.6.0-LICENSE'].map(file => [
     'server/docs/licensing/notices/' + file, 'docs/licensing/notices/' + file,
   ]),
+  ['server/node_modules/next/license.md', 'node_modules/next/license.md'],
+  ['server/node_modules/react/LICENSE', 'node_modules/react/LICENSE'],
+  ['server/node_modules/yauzl/LICENSE', 'node_modules/yauzl/LICENSE'],
+  ['server/node_modules/pend/LICENSE', 'node_modules/pend/LICENSE'],
+  ['server/scripts/structured-licenses/node_modules_isarray/README.md', 'node_modules/isarray/README.md'],
+  ['server/scripts/structured-licenses/node_modules_saxes/LICENSE', 'docs/licensing/notices/saxes-5.0.1-LICENSE'],
   ['helpers/tar-LICENSE.md', 'node_modules/tar/LICENSE.md'],
 ]) {
   assert.deepEqual(await readFile(join(root, packaged)), await readFile(upstream), packaged);

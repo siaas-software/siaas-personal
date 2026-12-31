@@ -165,6 +165,7 @@ export function skillGuidance(
   db: LocalDatabase,
   project: string,
   assistant: string,
+  mode: "preview" | "dispatch" = "preview",
 ) {
   owned(db, project, assistant);
   const rows = db.sql
@@ -176,8 +177,22 @@ export function skillGuidance(
   `,
     )
     .iterate(project, assistant);
+  // Previews retain the legacy bounded prefix. Dispatch only intact JSON,
+  // with an explicit reference when two enabled Skills have identical text.
+  const seen = new Map<string, string>();
   let text = "";
   for (const row of rows) {
+    if (mode === "dispatch") {
+      const instructions = String(row.instructions);
+      const first = seen.get(instructions);
+      text += (text ? "," : "[") + JSON.stringify(first
+        ? { name: row.name, sameInstructionsAs: first }
+        : { name: row.name, instructions });
+      if (text.length + 1 > 12000)
+        throw new ActionError(409, "Enabled Skill guidance exceeds the limit. / Le istruzioni delle Skill attive superano il limite.");
+      if (!first) seen.set(instructions, String(row.name));
+      continue;
+    }
     text +=
       (text ? "," : "[") +
       JSON.stringify({ name: row.name, instructions: row.instructions });

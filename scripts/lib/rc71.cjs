@@ -1,13 +1,13 @@
-// RC9.1 only. Direct recovery has its own authenticated admission before binding.
+// RC9.5 only. Direct recovery has its own authenticated admission before binding.
 const fs = require("node:fs");
 const { join, dirname, resolve, basename, isAbsolute } = require("node:path");
 const { randomUUID, createHash } = require("node:crypto");
-const version = "1.1.0-rc.9.1",
+const version = "1.1.0-rc.9.5",
   runtimeVersion = "24.24.0";
 const leaf = ".siaas-personal-" + version;
 const reject = () => {
   throw Error(
-    "RC9.1 requires a fresh, private installation and its bound profile. Explicit recovery required.",
+    "RC9.5 requires a fresh, private installation and its bound profile. Explicit recovery required.",
   );
 };
 // This is an RC desktop support boundary, not a sandbox bypass.
@@ -29,7 +29,7 @@ function requireLinuxDesktop() {
   try {
     admitted = process.arch === "x64" && ubuntu2204(fs.readFileSync("/etc/os-release", "utf8"));
   } catch { /* Missing or unreadable identity is not supported. */ }
-  if (!admitted) throw Error("RC9.1 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.");
+  if (!admitted) throw Error("RC9.5 Linux desktop requires Ubuntu 22.04 x64 with a working Chromium sandbox.");
 }
 function present(path) {
   try {
@@ -347,7 +347,7 @@ function inspect(root, profile) {
     item.tag !== "v" + version ||
     item.previous ||
     item.profile !== profile ||
-    !/^1\.1\.0-rc\.9\.1-[0-9]+$/.test(item.folder)
+    !/^1\.1\.0-rc\.9\.5-[0-9]+$/.test(item.folder)
   )
     reject();
   if (item.cliManaged) {

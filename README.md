@@ -1,12 +1,12 @@
 # SIAAS Personal
 
-## Personal 1.1.0-rc.9.1 · Experimental prerelease
+## Personal 1.1.0-rc.9.5 · Experimental candidate · unpublished
 
-Use a fresh profile and synthetic data. RC9 was internal. Keep RC8 and stable installations separate. Follow the [RC9.1 release notes](docs/releases/1.1.0-rc.9.1.md) and [installation checklist](docs/releases/1.1.0-rc.9.1-readiness.md). Use only authenticated assets for that exact version. Only Ubuntu 22.04 x64 with the Chromium sandbox is supported. Use install-rc.sh for a fresh direct installation or CLI 0.3.0 for a fresh primary. Windows is excluded. Keep Windows on RC8. The generic CLI bootstrap follows Latest.
+After publication use a fresh profile and synthetic data. RC9 was internal. Keep RC9.1, RC8 and stable installations separate. Follow the [RC9.5 release notes](docs/releases/1.1.0-rc.9.5.md) and [installation checklist](docs/releases/1.1.0-rc.9.5-readiness.md). Use only authenticated assets for that exact version. Only Ubuntu 22.04 x64 with the Chromium sandbox is supported. Use install-rc.sh for a fresh direct installation or CLI 0.3.1 for a fresh primary. Windows is excluded. Keep Windows on RC8. The generic CLI bootstrap follows Latest.
 
 Use one desktop window at a time. Installed peer consent remains unverified. Read the experimental peer guides in [English](docs/personal-peers-en.md) or [Italian](docs/personal-peers-it.md) before considering any connection.
 
-**Italiano.** Usa profili nuovi e dati di prova. Tieni separate RC8 e stabile. Windows è escluso e resta su RC8. Solo su Ubuntu 22.04 x64 con sandbox Chromium puoi installare l’istanza principale anche tramite CLI 0.3.0. Usa una sola finestra alla volta. Il consenso tra istanze installate resta da verificare.
+**Italiano.** Usa profili nuovi e dati di prova. Tieni separate RC9.1, RC8 e stabile. Windows è escluso e resta su RC8. Solo su Ubuntu 22.04 x64 con sandbox Chromium puoi installare l’istanza principale anche tramite CLI 0.3.1. Usa una sola finestra alla volta. Il consenso tra istanze installate resta da verificare.
 
 ## Earlier versions
 
@@ -26,7 +26,7 @@ After a temporary file lock, close programs using the folder. Only the same veri
 
 Use only a fresh, isolated test account without sensitive data or proxy credentials. Keep diagnostics private. If your environment needs an authenticated proxy, defer installation. Never paste raw logs into public reports.
 
-The desktop uses Electron 44.12.2 with embedded Node 24.23.0. Coverage of the [16 Node 24 security fixes released in December 2026](https://nodejs.org/en/blog/release/v24.24.0) is unverified in Electron. The separate managed Node 24.24.0 service does not correct the embedded runtime. No trigger was identified for 15 cases on the reviewed application paths. Inherited proxy configuration can still expose credentials in error messages (CVE-2026-144275). The test restriction limits exposure. Stable requires verified remediation.
+The RC9.5 candidate pins Electron 44.13.4 with Chromium 152.0.7977.169 and embedded Node 24.24.0. Keep credentials out of proxy settings and test data. Review current [Electron fixes](https://releases.electronjs.org/release/v44.13.4) and [Node security updates](https://nodejs.org/en/blog/release/v24.24.0) before deployment. Stable security clearance remains pending.
 
 SIAAS scripts and locally assembled applications are unsigned by the publisher. Verify the release source, SHA-256 inventory and official runtime hashes. Checksums do not authenticate the publisher. Windows may display SmartScreen warnings or block execution. Stop if your security policy prevents use. Do not disable protections. Preserve LICENSE, THIRD_PARTY_NOTICES.md and supplier notices. Optional downloads remain subject to their own terms.
 
