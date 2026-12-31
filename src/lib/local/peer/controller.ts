@@ -57,7 +57,7 @@ export function peerController(db: LocalDatabase) {
   const folder = basename(dirname(db.directory));
   if (
     basename(db.directory) !== "profile" ||
-    !/^\.siaas-personal-1\.1\.0-rc\.9\.1(?:-secondary)?$/.test(folder)
+    !/^\.siaas-personal-1\.1\.0-rc\.9\.5(?:-secondary)?$/.test(folder)
   )
     throw Error();
   const instance = folder.endsWith("-secondary") ? "primary" : "secondary";

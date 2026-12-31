@@ -235,16 +235,16 @@ async function main() {
     policy.reject();
   // Earlier isolated installations, including interrupted roots without a
   // binding, must never enter the legacy shared-profile lifecycle.
-  const isolated = ["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9", policy.version];
+  const isolated = ["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9", "1.1.0-rc.9.1", policy.version];
   const reserved =
     root.split(/[\\/]/).some((part) =>
       isolated.some((v) => part.toLowerCase() === ".siaas-personal-" + v)) ||
-    root.split(/[\\/]/).some(part => part.toLowerCase() === policy.secondaryLeaf) ||
+    root.split(/[\\/]/).some(part => [".siaas-personal-1.1.0-rc.9.1-secondary", policy.secondaryLeaf].includes(part.toLowerCase())) ||
     isolated.includes(active?.version) ||
     isolated.includes(input?.version) ||
     active?.binding;
   if (reserved) {
-    // Includes recovery from an existing RC9.1 installation without a new manifest.
+    // Includes recovery from an existing RC9.5 installation without a new manifest.
     if (["install", "install-cli", "update", "launch"].includes(action) &&
         (input?.version === policy.version || active?.version === policy.version) &&
         !releaseTargets(policy.version).includes(process.platform + "-" + process.arch))

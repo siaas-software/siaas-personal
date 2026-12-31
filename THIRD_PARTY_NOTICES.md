@@ -88,7 +88,7 @@ server, including notices for JavaScript incorporated into Next.js chunks.
 The application keeps its existing local fonts and Lucide icons. The Fluent UI dependency graph also includes Fluent System Icons.
 Tabster 8.9.0 uses tslib 2.9.1 (0BSD).
 
-Four installed MIT packages omit the license file from their npm archives.
+Four UI packages omit the license file from their npm archives.
 The following original notices are included under `docs/licensing/notices/`.
 
 | Package and version | Included notice | Upstream source |
@@ -156,3 +156,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## RC9.5 Linux source candidate
+
+The locally assembled server carries the Next.js MIT notice for Next.js and
+@next/env in node_modules/next/license.md. The React MIT notice in
+node_modules/react/LICENSE covers React and its client-only and server-only
+markers. The structured parser retains the original isarray README and saxes
+notice. See docs/licensing/notices/README.md. Keep the Electron and Chromium
+notices beside the local executable and the Node license beside the private
+runtime. This source distribution does not grant permission to redistribute
+a locally assembled binary. Review docs/licensing/notices/native/SOURCES.md.

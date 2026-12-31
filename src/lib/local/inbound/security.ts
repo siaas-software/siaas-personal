@@ -241,7 +241,7 @@ export class Security {
     private readonly directory: string,
     private interactive: boolean,
   ) {
-    this.secondary = basename(dirname(directory)) === ".siaas-personal-1.1.0-rc.9.1-secondary";
+    this.secondary = basename(dirname(directory)) === ".siaas-personal-1.1.0-rc.9.5-secondary";
     const file = statSync(join(directory, "siaas.sqlite"), { bigint: true });
     const binding = digest(
       [

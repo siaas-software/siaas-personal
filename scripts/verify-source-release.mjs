@@ -90,19 +90,19 @@ const lock = JSON.parse(
 );
 assert.equal(lock.version, version);
 assert.equal(lock.packages[""].version, version);
-if (["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9", "1.1.0-rc.9.1"].includes(version)) {
+if (["1.1.0-rc.7.1", "1.1.0-rc.7.2", "1.1.0-rc.7.2.1", "1.1.0-rc.8", "1.1.0-rc.9", "1.1.0-rc.9.1", "1.1.0-rc.9.5"].includes(version)) {
   // The byte-identical Git archive must carry all reviewed notice files.
   const path = "docs/licensing/notices/native/";
   const inventory = await readFile(path + "sha256.json");
   assert.equal(
     hash(inventory),
-    "3813b5e92ec5bae232d8bdad5b095b68f416a42b0bbf2ac1d2c9b0167add5dba",
+    "92788b2edf792d9be6df874b7e9d3c72e6c63eb76f7266c03a989453a7fea7bf",
   );
   const ledger = JSON.parse(inventory);
   assert.equal(Object.keys(ledger).length, 8);
   for (const [file, digest] of Object.entries(ledger))
     assert.equal(hash(await readFile(path + file)), digest, file);
-  if (version === "1.1.0-rc.9" || version === "1.1.0-rc.9.1") {
+  if (version === "1.1.0-rc.9" || version === "1.1.0-rc.9.1" || version === "1.1.0-rc.9.5") {
     const {checkSupplements, supplements} = await import("./lib/headless-notices.mjs");
     checkSupplements(".", lock);
     for(const {file} of Object.values(supplements))

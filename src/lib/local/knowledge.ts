@@ -55,7 +55,7 @@ function checkedHash(path:string, expected: ReturnType<typeof lstatSync>){
 // Refuse private WP01 installation trees, including the other slot and
 // its backups. Comparing a path must never require opening the sibling.
 export function privateInstallation(path: string) {
-  return path.split(sep).some(part => /^\.siaas-personal-1\.1\.0-rc\.9\.1(?:-secondary)?$/i.test(part));
+  return path.split(sep).some(part => /^\.siaas-personal-1\.1\.0-rc\.9\.(?:1|5)(?:-secondary)?$/i.test(part));
 }
 
 export function scanFolder(

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "label": "SIAAS Personal RC9.5 draft (managed Linux x64 selection)",
-  "lockSha256": "5280089f3b335108c03ec02b6576fcb27feef499bb295b0f3f839a31d099e5cd",
+  "label": "reviewed checkout",
+  "lockSha256": "5680dfc99a58103bedf238f16e3222fbd5349e2992dab4c03a6da95fe9e6f670",
   "limitations": "Includes all locked platform alternatives. Installed text is inspected only at matching versions. Native subcomponents, model weights and dynamic Python dependencies require separate inventories. No legal clearance is implied.",
   "counts": {
     "(MIT AND Zlib)": 1,
@@ -7114,14 +7114,14 @@
     },
     {
       "name": "electron",
-      "version": "44.12.2",
+      "version": "44.13.4",
       "path": "node_modules/electron",
       "direct": true,
       "scope": "development",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/electron/-/electron-44.12.2.tgz",
-      "integrity": "sha512-jm3jhc6R4Nwi7Cae9V/8BfkDpt62PiwYyWlPSN10mPRp7u+xWSlPcddsYsMT0mGl7GbdlJHfVROo+Vr839132A==",
+      "source": "https://registry.npmjs.org/electron/-/electron-44.13.4.tgz",
+      "integrity": "sha512-jn4JuwIxLxWGrQmQiTuXg5JB4tcQGhPvwW0yZ0gg13es1+9j3aeWYBqu+/R/bvjrmA4JaKXxXjw/GN7yRv7n0A==",
       "upstream": "https://github.com/electron/electron",
       "licenseFiles": [
         {
@@ -9524,14 +9524,14 @@
     },
     {
       "name": "js-yaml",
-      "version": "4.3.2",
+      "version": "4.3.3",
       "path": "node_modules/js-yaml",
       "direct": false,
       "scope": "runtime",
       "optional": false,
       "license": "MIT",
-      "source": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz",
-      "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+      "source": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz",
+      "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
       "upstream": "nodeca/js-yaml",
       "licenseFiles": [
         {

@@ -42,8 +42,8 @@ for (const name of ["logs", "crashDumps"]) {
   policy.identity(path);
   app.setPath(name, path);
 }
-app.setName(secondary ? "SIAAS Personal RC9.1 (2)" : "SIAAS Personal RC9.1");
-if (process.platform === "win32") app.setAppUserModelId(secondary ? "it.siaas.desktop.rc91.secondary" : "it.siaas.desktop.rc91");
+app.setName(secondary ? "SIAAS Personal RC9.5 (2)" : "SIAAS Personal RC9.5");
+if (process.platform === "win32") app.setAppUserModelId(secondary ? "it.siaas.desktop.rc95.secondary" : "it.siaas.desktop.rc95");
 let backend,
   win,
   shuttingDown = false;
